@@ -1,0 +1,30 @@
+{
+  "name": "Exemplu didactic — romb 160 ps x 175 mV",
+  "coordinate_units": [
+    "s",
+    "V"
+  ],
+  "context": "Exemplu geometric la centru 200 ps, 0 V. Nu este certificare PCI-SIG.",
+  "source": "Definit de utilizator; inlocuieste cu documentatia testului tau",
+  "polygons": [
+    [
+      [
+        1.2e-10,
+        0
+      ],
+      [
+        2e-10,
+        0.0875
+      ],
+      [
+        2.8e-10,
+        0
+      ],
+      [
+        2e-10,
+        -0.0875
+      ]
+    ]
+  ],
+  "reference_only": true
+}

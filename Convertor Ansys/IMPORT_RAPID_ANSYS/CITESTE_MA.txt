@@ -1,0 +1,45 @@
+EYE-GRID: VARIANTE PREGATITE PENTRU IMPORT RAPID
+===============================================
+
+Pentru prima incercare in Ansys, foloseste varianta max_20000.
+Ea are rezolutie redusa si mai putine linii pentru import.
+Performanta efectiva a importului nu a fost testata intr-o instalare Ansys.
+
+SURSA 1:
+/Users/andrei/Desktop/Eye--Trace--00000.XMLper--00001_ansys_import.csv
+Original: 212235 puncte, populatie totala 392143.
+
+  Eye_00001_max_20000.csv   -> 17994 puncte
+  Eye_00001_max_50000.csv   -> 41812 puncte
+
+SURSA 2:
+/Users/andrei/Desktop/arduino proiect/Eye--Trace--00000.XMLper--00000_ansys_import.csv
+Original: 282570 puncte, populatie totala 2527757.
+
+  Eye_00000_max_20000.csv   -> 19109 puncte
+  Eye_00000_max_50000.csv   -> 47283 puncte
+
+VERIFICARE:
+Suma populatiilor este identica pentru fiecare sursa si variantele sale.
+Am pastrat unitatile si valorile din exporturile deja convertite:
+nu am ghicit alte unitati dupa protocol.
+Sursa si iesirile complete nu au fost modificate.
+
+CE SE SCHIMBA:
+Celulele vecine sunt grupate; populatiile lor sunt adunate.
+Noile coordonate sunt centrele grupurilor. Se pierde rezolutie spatiala.
+Nu folosi o varianta redusa pentru o concluzie de conformitate/masca.
+
+IMPORT EYE-GRID:
+Circuit > Import Solution > Tabular Data.
+Auto Read Data: debifat.
+Ignore first: 1.
+Until End of File: selectat.
+Total Number of Columns: 3.
+Number of Leftmost Real Columns: 3.
+Column Separator: Comma.
+Data Type of Remaining Columns: Real.
+Sweep Columns: 2 (timp si tensiune; populatia este marimea dependenta).
+
+Raport: X=timp, Y=tensiune, Z=populatie.
+Vezi ghidul complet din folderul parinte pentru surse si diferente de versiune.

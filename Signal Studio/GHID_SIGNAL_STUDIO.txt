@@ -1,0 +1,985 @@
+SIGNAL STUDIO + EXPORT ANSYS — GHID DE UTILIZARE
+===============================================
+
+Locatie:
+Desktop/convertor csv for ansys/Signal Studio
+
+PORNIRE
+-------
+- Convertorul este in folderul vecin "Convertor Ansys".
+- Dublu click pe "Porneste analizorul.command".
+
+Analizorul este o aplicatie separata, locala, cu Python/PySide6,
+NumPy, SciPy si Matplotlib. Bibliotecile numerice sunt instalate
+in .venv; mediul include dependentele aplicatiei.
+Nu se trimit masuratorile catre un serviciu online.
+
+Pentru instalare pe alt calculator:
+    python3 -m venv .venv
+    .venv/bin/python -m pip install -r requirements.txt
+
+Pe Windows se foloseste .venv\Scripts\python.exe in loc de
+.venv/bin/python, iar aplicatia se porneste prin acel Python.
+
+
+1. NUMARAREA PUNCTELOR SI EXPORTUL PENTRU ANSYS
+----------------------------------------------
+In convertor, dupa alegerea sursei, numararea ruleaza in fundal.
+Sunt afisate:
+- toate punctele/celulele din sursa;
+- punctele cu populatie nenula;
+- limita superioara pentru export, in functie de filtrare si grupare.
+
+"Personalizat (eye-grid)" permite orice limita intreaga pozitiva.
+Exemple: 150000, 100000, 50000. Poti scrie si 150.000.
+
+Pasii pentru un eye-grid de aproximativ 220.000 puncte:
+1) Alege presetul protocolului, apoi sursa.
+2) Asteapta mesajul cu numarul complet de puncte.
+3) La Marime import alege Personalizat (eye-grid).
+4) La Limita proprie scrie 150000 sau 100000.
+5) Converteste. Numarul final exact apare dupa grupare.
+
+Limita este MAXIMA, nu obligatia de a crea exact acel numar de randuri.
+Grupurile trebuie sa ramana celule vecine pe doua axe.
+Zerourile omise pot reduce suplimentar numarul exportat.
+Nu se fabrica puncte pentru a atinge artificial limita.
+
+Populatiile celulelor grupate se insumeaza. Rezolutia eye-ului scade.
+Iesirea limitata are un nume separat *_ansys_fast_LIMITA.csv.
+Datele complete raman disponibile pentru analizor.
+
+Un waveform fara o populatie reala nu se reduce prin grupare eye-grid.
+Limita din convertor nu modifica datele incarcate in Signal Studio.
+
+
+2. IMPORTUL IN ANALIZOR
+----------------------
+Apasa "+ Importa CSV". Poti alege mai multe fisiere.
+Pentru fiecare alegi:
+- interpretare: auto, waveform sau eye;
+- structura: auto, eye-grid cu metadate, table sau matrix;
+- separator si caracter zecimal;
+- unitatile SURSA, nu unitatile dorite pe grafic;
+- coloana timp, canalul de tensiune si populatia;
+- un nume pentru semnal.
+
+Coloane: numar de la 1 sau antetul exact. In lista tensiunii apar
+coloanele candidate din antet. Pentru un waveform, populatia poate
+fi "none".
+
+Pentru un CSV care contine Time,Data,Clock:
+- importa o data cu canalul Data;
+- importa din nou acelasi fisier cu canalul Clock;
+- da nume diferite celor doua semnale.
+
+Auto recunoaste grilele si datele cu timpi repetati/populatii.
+Daca ai o histograma in care fiecare rand are populatia 1 si timpii
+sunt totusi unici, selecteaza explicit eye: sensul fizic nu poate
+fi dedus perfect doar din trei coloane.
+
+Fisierele eye-grid contin distributii, NU ordinea cronologica.
+Nu pot fi transformate in waveform si nu pot fi aliniate la un
+clock cronologic pierdut la construirea histogramei.
+
+CSV ANSYS CU AEYEPROBE
+Un antet de forma Time [us], AEYEPROBE(...) [V] poate descrie waveform-ul
+cronologic al probei. Numele probei nu transforma automat datele in
+histograma. La import este sugerat Ansys Eye (din waveform): introdu UI
+pentru eye in ps, exact ca in raportul Ansys. UI nu este detectat automat.
+Pentru afisarea in timp alege waveform; eye simplu este pentru grile deja
+pliate. Nu forta o captura cronologica lunga sa fie tratata ca grila eye.
+
+Tensiunile sunt absolute, fara recentrare sau normalizare automata.
+Niveluri logice pozitive sunt normale daca acestea exista in fisier.
+Time [us] este convertit in secunde. Un UI gresit poate produce benzi de
+nivel prin suprapunerea nepotrivita a fronturilor. Corecteaza UI si Vref
+in Sincronizare. La esantionare uniforma, grila temporala este limitata
+la numarul de esantioane/UI pentru a evita golurile artificiale de faza.
+Cititorul numeric dedicat AEYEPROBE evita construirea a milioane de
+randuri CSV ca liste Python. Datele sursa si amplitudinile sunt pastrate.
+
+Unitati: datele interne sunt in s si V.
+Daca un export fara unitati are valori in ps sau mV, selecteaza
+explicit aceste unitati. Nu ghici unitatea din eticheta protocolului.
+
+
+3. EXEMPLE INCLUSE
+-----------------
+Apasa "Exemple". Se incarca:
+- un waveform Data;
+- un waveform Clock, din aceeasi captura;
+- un eye-grid sintetizat.
+
+Sunt exemple sintetice reproductibile, NU capturi de conformitate.
+UI este 400 ps. Perioada clock-ului este 800 ps.
+Pentru eye referentiat la acest Clock, alege 2 UI pe perioada clock.
+
+
+4. SEMNAL IN TIMP SI SUPRAPUNERI
+-------------------------------
+In lista selectezi semnalul activ. Bifele stabilesc ce este vizibil.
+Poti redenumi semnalele si le poti scoate din sesiune.
+
+In Vizualizare alege "Semnal in timp".
+Waveform-urile bifate se suprapun pe aceleasi axe.
+Histogramele nu sunt desenate drept trase cronologice.
+
+Pentru "mai in detaliu" sau "mai in amplu":
+- rotita mouse-ului face zoom in jurul cursorului;
+- toolbar-ul ofera Pan si Zoom, Home si istoricul vizualizarii;
+- debifeaza Incadreaza automat;
+- seteaza Centru fereastra si Timp/div, ambele in ns.
+Fereastra cuprinde zece diviziuni: latime totala = 10 x Timp/div.
+
+Timp/div NU schimba rata reala de esantionare.
+Pentru trase foarte lungi se reduce numai desenarea, pastrand
+extremele locale. Masuratorile folosesc esantioanele complete.
+
+Unitatea X poate fi s/ms/us/ns/ps, iar Y poate fi V/mV.
+Campurile Centru fereastra si Timp/div raman in ns indiferent
+de unitatea aleasa pentru eticheta axei.
+
+
+5. SINCRONIZARE CU CLOCK SAU ALT SEMNAL
+--------------------------------------
+Capturi cu acelasi trigger si aceeasi baza de timp:
+- pastreaza initial decalajele la zero;
+- selecteaza clock-ul ca referinta;
+- suprapune trasele pentru comparatie.
+
+Capturi care necesita deplasare:
+1) Selecteaza semnalul care trebuie mutat.
+2) La Clock / referinta alege ALT waveform.
+3) Configureaza pragul datelor (Vref/prag date).
+4) Pragul clock-ului poate fi automat din percentilele 5/95%
+   sau poate fi introdus manual.
+5) Apasa Aliniaza primul front la referinta.
+
+Aceasta comanda aliniaza primul front crescator detectat.
+Nu stie daca ai selectat acelasi eveniment fizic in doua capturi.
+La capturi necorelate, primul front poate reprezenta biti diferiti.
+Nu este corelatie pe pattern si nu este recuperare de ceas/CDR.
+
+Decalaj semnal ales (ps) permite si ajustarea manuala.
+Datele originale nu sunt rescrise; decalajul este o transformare
+de afisare/analiza in sesiune.
+
+Pentru eye din waveform:
+- fara clock extern: timpul este pliat modulo UI fata de originea 0;
+- cu clock: faza este raportata la intervalele dintre fronturile
+  crescatoare ale clock-ului;
+- UI pe perioada clock subdivide fiecare perioada. Pentru DDR poate
+  fi 2 daca perioada de clock contine doua intervale de date;
+- esantioanele din afara acoperirii clock-ului sunt excluse.
+
+Plierea pe fronturi compenseaza variatia intervalelor clock-ului.
+Nu o confunda cu un CDR normativ si nu o folosi automat drept
+metoda de masurare a jitter-ului impusa de un standard.
+
+
+6. EYE DIAGRAM
+--------------
+Pentru un eye-grid deja calculat: selecteaza Eye diagram.
+Pentru un waveform: seteaza UI si eventual clock-ul inainte.
+
+UI se introduce in ps:
+    UI = 1 / rata de simboluri
+Pentru NRZ binar, rata de simboluri corespunde ratei transferurilor.
+Nu folosi automat rata utila de payload pentru acest calcul.
+
+Binning X/Y:
+- reprezinta rezolutia histogramei afisate;
+- o rezolutie mai mare consuma mai mult timp si memorie;
+- nu adauga informatie unei grile originale grosiere;
+- masuratorile de deschidere observata depind de aceasta rezolutie.
+
+Densitate logaritmica face vizibile celulele cu populatie mica.
+Nu modifica populatiile.
+
+Suprapune alte ochiuri arata contururi ale celorlalte semnale bifate.
+Selectia activa ramane referinta pentru masuratori si testul mastii.
+
+Seteaza:
+- Centru masurare eye (ps): sectiunea temporala pentru eye height;
+- Vref (V): nivelul la care se observa deschiderea orizontala;
+- Populatie minima ocupata: prag de ocupare a bin-urilor.
+
+Pentru PAM3/PAM5/PAM4 exista mai multe deschideri.
+Alege Vref pentru ochiul dorit. O singura masuratoare la Vref=0 nu
+caracterizeaza toate ochiurile unui semnal multilevel.
+
+
+7. MASURATORI SI INTERPRETARE
+----------------------------
+Valorile numerice din tabel si raport folosesc SI; numele se termina
+cu _v pentru V si _s pentru secunde, _hz pentru Hz.
+
+Comune:
+- min_v / max_v: extreme cu populatie nenula;
+- peak_to_peak_v: max - min;
+- mean_v: media esantioanelor sau media ponderata a histogramei;
+- rms_v: valoare eficace, inclusiv componenta DC;
+- std_v: dispersie fata de medie;
+- population: suma ponderilor/populatiilor.
+
+Pentru waveform:
+- samples, duration_s, sample_step_median_s;
+- threshold_v si numarul fronturilor;
+- period_median_s si frequency_hz, din fronturi crescatoare;
+- duty_cycle_percent;
+- rise_10_90_s / fall_10_90_s;
+- period_jitter_rms_s / period_jitter_pp_s;
+- low_level_p5_v / high_level_p95_v;
+- amplitude_p95_p5_v;
+- overshoot_p95_percent / undershoot_p5_percent.
+
+Nivelurile de referinta pentru fronturi si overshoot folosesc
+percentilele 5 si 95. Nu sunt automat nivelurile cerute de standard.
+Pentru un flux de date, frecventa fronturilor nu este automat baud
+rate si duty cycle nu este automat o proprietate de clock.
+Jitter-ul de perioada nu este Total Jitter si nu este extrapolat la BER.
+
+Pentru eye:
+- eye_height_observed_v: golul observat vertical la centrul ales;
+- eye_width_observed_s: golul observat orizontal la Vref;
+- histogram_bins_x / y si occupancy_threshold documenteaza metoda.
+
+N/A inseamna ca lipseste suportul necesar pentru calcul; nu inseamna
+ca ochiul este infinit deschis sau ca testul a trecut.
+
+Nu sunt implementate: CDR normativ, CTLE/DFE, de-embedding, separare
+RJ/DJ, bathtub extrapolat, BER normativ, validare protocol sau toate
+masuratorile unei suite certificate.
+
+
+8. MARKERE SI ZONE
+-----------------
+Apasa Adauga marker prin click, apoi click in grafic.
+Markerul este liber: nu este obligatoriu lipit de un esantion.
+Poti muta markerul prin drag de la punctul lui galben.
+
+In tabelul Markere / delta:
+- schimba numele;
+- modifica timpul in ns;
+- modifica tensiunea in V;
+- sterge markerul selectat.
+
+Diferenta dintre ultimele doua markere apare in masuratori:
+marker_delta_t_s si marker_delta_v.
+
+Pentru evidentiere:
+1) Scrie numele zonei.
+2) Activeaza Evidentiaza o zona prin drag.
+3) Trage un dreptunghi in grafic.
+4) Poti crea mai multe zone sau le poti sterge.
+
+Pentru punctele din zone se raporteaza statistici separate.
+Rezultatele zonei nu inlocuiesc statistica semnalului complet.
+Markerele si zonele folosesc coordonate SI si raman fixe cand schimbi
+unitatile axelor. Verifica-le daca schimbi sensul axei din timp
+cronologic in faza eye; nu se transforma automat intre aceste spatii.
+
+
+9. MASTI: PRESET-URI, PERSONALIZARE, REZULTATE
+--------------------------------------------
+Tabul Masca ofera referinte PCIe Gen1-5, DDR4 si LPDDR4, plus
+configurare manuala pentru DDR5 si variante Ethernet.
+
+Fiecare referinta are:
+- contextul testului;
+- sursa publica;
+- UI si dimensiuni, acolo unde sunt documentate;
+- forma geometrica folosita de aplicatie.
+
+REFERINTELE NU SUNT UN SET UNIVERSAL DE MINIME PCIe/DDR/ETHERNET.
+Tx/Rx, Base/CEM, punctul de test, egalizarea si rata pot schimba
+conditiile. Aplicatia nu pretinde certificare.
+
+PCIe:
+- Gen1/2: dimensiuni Rx din exemplul NXP i.MX8, nu cerinte universale;
+- Gen3/4/5: valori centrale de calibrare RX stressed-eye Tektronix,
+  nu minime universale Tx;
+- romburile sunt construite din latime/inaltime, nu copiate drept
+  poligoane normative PCI-SIG.
+
+DDR:
+- DDR4-1600: exemplu Rx write-trained;
+- LPDDR4: cazurile read/write specificate in referinta TI;
+- DDR5 necesita documentatia dispozitivului/speed-bin si conditiile;
+- verifica Vref si punctul DRAM BGA/pad.
+
+Ethernet:
+- 100BASE-TX foloseste MLT-3 si template-uri specifice;
+- 1000BASE-T foloseste PAM5 si teste peak/droop/template in moduri PHY;
+- 100/1000BASE-T1 necesita context PAM3/separare semnale.
+Nu se activeaza o geometrie binara inventata pentru aceste cazuri.
+Importa masca documentata sau completeaza explicit dimensiunile.
+
+Forma simpla:
+- diamond: romb;
+- rectangle: dreptunghi;
+- latimea este intreaga deschidere orizontala;
+- inaltimea este intreaga deschidere verticala;
+- centrul X in ps si Y in V.
+
+Un preset fara dimensiuni documentate lasa verificarea dezactivata.
+Daca activezi manual, rezultatul priveste exclusiv geometria introdusa.
+
+JSON:
+Importa masca JSON accepta unul sau mai multe poligoane.
+Varfurile trebuie exprimate in secunde si volti.
+Exemplu: example_mask.json.
+Inlocuieste sursa si contextul cu cele ale testului real.
+
+Rezultate:
+- INTERSECTII: populatie sau segmente de waveform intersecteaza masca;
+- FARA INTERSECTII OBSERVATE: nicio intersectie in datele incarcate;
+- NEDETERMINAT: masca depaseste suportul datelor;
+- eye_height_margin_v / eye_width_margin_s: marje observate fata de
+  dimensiunile simple selectate, daca masuratorile sunt disponibile.
+
+Pentru waveform se verifica si traversarea dintre esantioane.
+Pentru eye-grid se verifica centrele celulelor ponderate.
+Rezolutia celulelor poate limita identificarea unei atingeri.
+
+Un rezultat fara intersectii nu demonstreaza BER sau conformitatea
+unui standard. Fractia ponderata a celulelor in masca NU este BER.
+Analizeaza sursa completa, nu exportul redus, pentru detalii fine.
+
+Modificarea dimensiunilor unui preset face geometria personalizata:
+raportul contine varfurile efective, nu doar numele referintei.
+
+
+10. ASPECT, IMAGINI, RAPOARTE, SESIUNI
+------------------------------------
+REDARE IMBUNATATITA:
+- Trase fine (implicit): segmente liniare intre esantioanele cronologice,
+  pe o imagine de densitate separata 2048 x 768. Genereaza Population din
+  waveform pentru a obtine trasele; acestea nu pot fi deduse dintr-o grila
+  fara ordine temporala. Golurile mari din captura nu sunt conectate.
+  Pastreaza CSV, .population.json si .population.display.npz impreuna.
+  Masuratorile si mastile folosesc in continuare populatiile originale.
+- Persistenta luminoasa: filtrare cosmetica reglabila, numai pe imagine;
+- Fluent: interpolare de culoare intre pixeli;
+- Celule exacte: fara interpolare, pentru verificarea grilei.
+
+Netezire persistenta este masurata in pixeli de histograma.
+Saturatia la percentila stabileste nivelul la care culoarea ajunge
+la maxim, pentru a evidentia distributiile mai slabe. Triunghiul de
+sus al barei de culori indica saturarea. In Celule exacte scara
+foloseste intregul maxim al populatiei.
+
+Aceste controale NU modifica datele, deschiderea eye masurata sau
+testele de masca. In modul de persistenta, bara afiseaza intensitate
+vizuala filtrata, nu o noua masuratoare de populatie.
+
+Trasele in timp folosesc antialias, grosime reglabila si o stralucire
+discreta. Poti afisa si esantioanele cand fereastra are maximum
+5000 de puncte. Nu se aplica interpolare numerica asupra waveform-ului.
+
+In Aspect poti schimba:
+- titlul;
+- numele axelor;
+- fontul axei X, Y si markerelor;
+- paleta de densitate;
+- DPI pentru PNG/JPG.
+
+COMPARAREA CANALELOR
+Navigarea in meniuri cu rotita/trackpad-ul nu modifica valorile din
+campuri, liste sau slidere, inclusiv cand au focus. Foloseste tastatura,
+sagetile campului, selectia din lista sau trage sliderul pentru editare.
+Etichetele sunt asezate deasupra campurilor; meniurile se deruleaza daca
+fereastra este mica. Listele lungi au si tooltip cu optiunea completa.
+
+SCARA SI REVENIREA DIN ZOOM
+- Rotita peste grafic mareste/micsoreaza ambele axe in jurul cursorului.
+- Inapoi/Inainte din bara graficului navigheaza si intre zoomurile cu rotita.
+- Home sau Reset zoom deasupra graficului incadreaza intregul semnal.
+  Aceeasi comanda exista in Vizualizare: Reset zoom / Incadreaza tot.
+- Centru fereastra si Timp/div controleaza axa X, cu 10 diviziuni.
+  Modificarea lor dezactiveaza automat incadrarea automata pe X.
+- Centru Y si Tensiune/div controleaza axa Y, cu 10 diviziuni; unitatea
+  acestor setari este V, chiar daca axa este afisata in mV.
+  Modificarea lor dezactiveaza Scara Y automata.
+- Bifele de incadrare automata permit revenirea separat pentru fiecare axa.
+
+Fiecare import primeste un identificator stabil CH1, CH2 etc. Stergerea
+unui semnal nu renumeroteaza celelalte canale. Culorile initiale sunt
+diferite, iar identificatorul apare in lista, legenda si selectia clock.
+
+1. Importa semnalul masurat si pe cel simulat, apoi bifeaza-le in lista.
+2. Selecteaza primul semnal si alege Tip semnal: Masurat.
+3. Selecteaza al doilea si alege Simulat; poti alege linie intrerupta.
+4. Regleaza Opacitate separat pentru fiecare: 100% inseamna complet
+   vizibil, 0% complet transparent. Incearca 40-60% pentru suprapuneri.
+5. Alege culoarea CH schimba culoarea canalului selectat.
+
+Pentru compararea traseelor, foloseste afisarea in timp si controalele
+existente de sincronizare/decalaj. In eye, canalul selectat este densitate,
+iar celelalte canale compatibile sunt contururi colorate. Transparenta
+modifica doar afisarea; datele si masuratorile raman aceleasi. Legenda
+ramane lizibila inclusiv atunci cand opacitatea unei trase este zero.
+
+Pentru doua sau mai multe diagrame eye, bifeaza Suprapune alte diagrame
+eye si alege Culori suprapunere eye:
+- Contururi CH: densitatea selectata plus contururi in culorile canalelor.
+- Densitati colorate CH: fiecare diagrama are o paleta derivata din
+  culoarea canalului sau. Culoarea se schimba din Alege culoarea CH.
+- Densitati originale: toate diagramele pastreaza paleta de densitate
+  aleasa in Aspect / Paleta eye (de exemplu turbo), fara recolorare CH.
+
+La suprapunerea densitatilor, incearca opacitate 40-60% pe fiecare canal;
+un strat complet opac poate acoperi alt strat. Histogramele sunt afisate
+separat, nu sunt adunate. Bara de intensitate se refera la canalul indicat
+in eticheta ei, iar fiecare strat are propria normalizare a densitatii.
+Masuratorile si testele de masca se refera la semnalul selectat.
+Modul culorilor si scarile manuale sunt pastrate in sesiune.
+
+SETARI DE EXPORT
+Export imagine / vector deschide un dialog pentru PNG/JPG, SVG si PDF.
+In SVG/PDF axele, textul si trasele sunt vectoriale, dar harta de
+densitate este o imagine. Nu se transforma histograma in date noi.
+
+- Fundal: alb, negru, ca pe ecran sau transparent, cu text inchis/deschis.
+  Textele si axele se adapteaza fundalului. JPEG nu accepta transparenta.
+- Dimensiuni: HD, Full HD, 4K, dimensiunile graficului sau personalizate.
+  Latimea si inaltimea definesc exact numarul de pixeli al PNG/JPG.
+- DPI: 72-600, implicit 300. La dimensiuni fixe in pixeli, DPI schimba
+  dimensiunea fizica si marimea relativa a textelor/liniilor, nu adauga
+  esantioane semnalului. Dialogul arata si dimensiunea fizica in cm.
+- Calitate JPEG: 1-100; 95 este o alegere buna. PNG nu pierde informatie
+  prin compresie JPEG si este potrivit pentru grafice cu text.
+- Scara fonturilor: 25-300%, aplicata numai imaginii exportate. Regleaz-o
+  pentru a pastra textele lizibile la rezolutia si DPI-ul alese.
+- Bife separate: legenda, markere, zone selectate, masca si grila.
+
+Apasa Exporta, apoi alege destinatia. Imaginea pastreaza intervalul/zoomul
+curent si opacitatea canalelor. Imaginile nu includ controalele aplicatiei.
+Aspectul graficului din aplicatie este restaurat dupa salvare, inclusiv
+daca salvarea esueaza. Setarile exportului si stilurile canalelor sunt
+pastrate la salvarea sesiunii si incluse in raportul JSON.
+
+Raport JSON contine statistici, mastile efective, contextul,
+fisierele sursa, decalajele si setarile principale de analiza.
+
+Salveaza sesiunea pastreaza si configurarile importurilor, pentru
+reluarea canalelor corecte. Fisierele sursa raman externe:
+nu le muta/sterge daca vrei sa reincarci sesiunea.
+
+
+LEGENDA / CARACTERISTICI ALE SEMNALULUI
+-------------------------------------
+Tabul Legenda / caracteristici, sub grafic, descrie canalul selectat.
+Contine numele caracteristicii, valoarea cu unitate si definitia metodei.
+Grupele se pot restrange/extinde; poti mari panoul tragand separatorul
+orizontal dintre grafic si taburi. Cautarea filtreaza dupa nume, valoare
+sau definitie. Copiaza valorile copiaza randurile filtrate cu explicatii.
+Tabul Masuratori pastreaza si detaliile brute, markerele si statisticile
+zonelor. Masuratorile sunt calculate pe datele integrale, nu pe zoom.
+
+Model timing:
+- General / fara model: statistici generale si intervale intre fronturi.
+  Un interval intre fronturi NRZ poate contine mai multi biti; variatia
+  acestuia nu trebuie interpretata automat ca jitterul unui clock.
+- Clock / periodic: adauga TIE fata de o grila de clock ajustata liniar
+  pe fronturile crescatoare. Ajustarea elimina offsetul si deriva liniara
+  de frecventa; nu este un PLL/CDR si nu este TIE fata de un clock extern.
+- Date NRZ (UI configurat): seteaza UI corect si Vref in Sincronizare.
+  Jitterul de faza UI foloseste fronturi crescatoare si descrescatoare,
+  modulo UI, eliminand faza constanta. Sirurile de mai multi biti nu sunt
+  considerate jitter de perioada. Cu clock extern selectat, faza este
+  raportata si normalizata la intervalele clock, conform plierii eye.
+  Nu este TIE neimpachetat: abaterile de peste o jumatate UI pot fi ambigue.
+  Distributiile prea largi/neconcentrate nu primesc o valoare de jitter UI.
+
+Caracteristici generale disponibile:
+- min/max, amplitudine P2P, medie DC, RMS total, deviatie standard;
+- RMS AC, medie absoluta si factor de creasta pentru waveform;
+- niveluri P5/P95, amplitudine robusta si overshoot/undershoot raportate
+  la acestea, nu la tensiuni nominale configurate;
+- intervale intre fronturi, frecventa fronturilor, rise/fall 10-90%,
+  latimi pozitive/negative min/mediana/max, fractie de timp peste prag;
+- durata, pas temporal min/median/max si rata echivalenta de esantionare.
+Pragul de fronturi este Vref, cu interpolare liniara intre esantioane.
+Semnalele zgomotoase pot traversa pragul de mai multe ori: numarul de
+fronturi si jitterul pot include aceste traversari. Nu se aplica histerezis.
+
+Tipuri de jitter:
+- Jitter interval P2P = max(intervale) - min(intervale).
+- Jitter interval RMS = deviatia standard a intervalelor.
+- Cycle-to-cycle = diferentele intre intervale consecutive; sunt afisate
+  dispersia P2P, deviatia standard (RMS centrat) si varful absolut.
+- TIE ajustat P2P/RMS = dispersia abaterilor fata de clock-ul ajustat.
+- Jitter faza UI P2P/RMS = dispersia circulara a fronturilor NRZ la Vref.
+- Jitter eye din histograma = estimare din distributia ponderata a
+  centrelor bin-urilor temporale in randul Vref. Impachetarea circulara
+  este aplicata numai daca latimea axei X acopera aproximativ un UI
+  configurat (90-110%). RMS este deviatia standard ponderata.
+
+Eye (model binar):
+- deschidere verticala/orizontala observata si raportarea la UI/amplitudine;
+- niveluri 0/1 si dispersii RMS in coloana centrului eye, separate la Vref;
+- amplitudine eye = media nivelului 1 - media nivelului 0;
+- Q estimat = amplitudine / (sigma0 + sigma1); N/A daca suma este zero;
+- eye height 3-sigma = amplitudine - 3*(sigma0 + sigma1), poate fi negativ;
+- rezolutia temporala/de tensiune a histogramei, populatii si celule ocupate;
+- stare masca, marje si intersectii atunci cand masca este activa.
+
+Nivelurile si Q sunt estimari binare, nu o analiza completa PAM4/PAM3.
+Dispersia pe niveluri include si ISI, nu doar zgomot aleator.
+Un eye-grid fara ordine temporala NU permite calcularea perioadelor,
+TIE cronologic, rise/fall sau cycle-to-cycle; aceste randuri sunt N/A.
+Jitterul de histograma este limitat de binning, de latimea randului Vref
+si de suprapunerea fronturilor. O dispersie sub pasul bin-urilor nu
+inseamna ca instrumentul poate masura cu acea rezolutie fizica.
+UI si rata NRZ = 1/UI sunt configurate, nu detectate automat.
+
+RJ separat, DJ separat si TJ la BER tinta sunt afisate N/A: aplicatia
+nu implementeaza separarea statistica si nu extrapoleaza BER. Jitterul
+P2P este observat in captura finita, nu o garantie pentru alte capturi.
+Modelul timing se pastreaza in sesiune si raport, iar valorile calculate
+se gasesc in metrics din raportul JSON.
+
+Definitii de referinta pentru jitter si parametri eye:
+https://www.tek.com/en/documents/application-note/jitter-timing-fundamentals
+https://helpfiles.keysight.com/csg/N1930xB/Analyzing/Analyzing_Data_using_Eye_Diagrams.html
+https://optics.ansys.com/hc/en-us/articles/360036107074-Eye-Diagram-EYE-INTERCONNECT-Element
+Metodele implementate sunt descrise mai sus; nu reproduc integral
+algoritmii sau procedurile de conformitate ale acestor instrumente.
+
+
+WALKTHROUGH COMPLET: IMPORT ANSYS, POPULATION SI TRASE FINE
+---------------------------------------------------------
+Traseul complet pentru un fisier precum WRITE.csv este:
+    Ansys -> export CSV cu timp si tensiune -> Creare Population
+    -> Deschide eye-ul generat -> Grafice & analiza -> Trase fine.
+
+Poti cauta "walkthrough population" in Ajutor (F1) pentru acest tutorial.
+Exemplul de mai jos foloseste UI=2.5e-9 s, confirmat pentru raportul WRITE
+din acest proiect. Pentru alt raport, foloseste UI-ul acelui raport.
+
+PASUL 1 — EXPORTUL DATELOR DIN ANSYS
+Deschide raportul cu semnalul dorit. Foloseste Report2D > Export sau click
+dreapta pe grafic > Export, alege formatul CSV si salveaza, de exemplu,
+WRITE.csv. Exporta datele numerice ale curbei, cu timp si tensiune.
+Daca sunt mai multe canale sau variatii, exporta separat canalul dorit
+sau identifica exact coloana pe care o vei selecta in Signal Studio.
+
+Pentru Creare Population este necesar un waveform cronologic: timpi
+strict crescatori si tensiunea asociata fiecarui moment. Verifica fisierul,
+deoarece numele raportului sau aspectul de eye nu garanteaza acest format.
+Exemplu de antet potrivit pentru exportul tau:
+    "Time [us]","AEYEPROBE(DQ0_5_J1_rx_eye) [V]"
+Valorile sunt tensiuni, chiar daca numele coloanei contine AEYEPROBE.
+Nu trebuie sa existe deja o coloana Population.
+
+Daca timpul revine repetat la inceputul unui UI, fisierul poate contine
+deja curbe pliate. Exporta waveform-ul in timp al aceluiasi semnal pentru
+generarea populatiilor si a traseelor fine. O grila Time,Voltage,Population
+deja agregata se importa direct ca eye; nu o transforma in waveform prin
+sortarea randurilor si nu poti recupera ordinea temporala din ea.
+
+In dialogul Ansys, Export Uniform Points permite alegerea unui pas uniform.
+Pastreaza un pas suficient de mic pentru fronturile semnalului; un pas de
+export mai mic nu garanteaza informatie noua fata de solutia simulata.
+Pastrarea antetelor cu unitati ajuta importul automat.
+Referinta pentru meniul de export: documentatia oficiala Ansys,
+"Exporting Reports":
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Variables/ExportingReports.htm
+
+PASUL 2 — ALEGEREA SURSEI IN SIGNAL STUDIO
+Porneste aplicatia si deschide tabul Creare Population.
+La Sursa CSV > Alege selecteaza WRITE.csv. Daca waveform-ul este deja
+incarcat intr-un grafic, poti apasa Foloseste sursa graficului activ.
+La Canal / coloana tensiune selecteaza semnalul dorit. Pentru exemplul de
+mai sus este coloana AEYEPROBE(...), nu coloana Time.
+Presetul poate ramane Automat; DDR, PCIe sau Ethernet ajuta selectia
+coloanelor, dar nu stabilesc automat UI-ul sau certificarea protocolului.
+
+In Setari manuale lasa detectia automata daca antetele sunt recunoscute.
+Daca trebuie sa configurezi explicit fisierul de mai sus:
+    Structura: Tabel
+    Separator: Virgula
+    Unitate timp sursa: us
+    Unitate tensiune sursa: V
+    Coloana timp: coloana Time [us]
+    Canal / coloana tensiune: coloana AEYEPROBE(...) [V]
+Unitatea sursei descrie numerele DIN FISIER, nu unitatea dorita pe grafic.
+Pentru Time [us], nu alege ns doar pentru ca vrei axa finala in ns.
+Schimbarea unitatii afisate pe grafic se face ulterior, separat.
+
+PASUL 3 — UNIT INTERVAL SI CENTRAREA
+Ia Unit Interval din configuratia raportului eye din Ansys. Axa X in ns
+arata unitatea de afisare; lungimea intregii axe poate contine mai multe UI.
+In Calculator UI scrie 2.5e-9, selecteaza s si apasa Converteste si aplica UI.
+Poti scrie direct si 2.5 ns sau 2500 ps, cu unitatea inclusa in text.
+Pentru acest exemplu rezultatul trebuie sa fie:
+    1 UI = 2.5e-9 s = 2.5 ns = 2500 ps
+    Fereastra 2 UI = 5 ns; nu introduce 5000 ps la UI pentru doua UI.
+
+Setarile de pornire recomandate pentru acest WRITE sunt:
+    Fereastra eye: 2 UI — fereastra completa
+    Aranjament temporal: Automat — un ochi central
+    Centreaza automat eye-ul dupa fronturi: bifat
+    Ignora inceputul capturii (ns): 0, daca vrei intreaga captura
+    Celule timp X: 256; Celule tensiune Y: 256
+    Limiteaza X la esantioanele reale / UI: bifat
+    Include celulele cu populatie zero: bifat
+Originea manuala ramane dezactivata cat timp auto-centrarea este bifata.
+Daca rezumatul spune ca estimarea fazei nu este sigura, verifica UI-ul si
+fronturile capturii; poti debifa auto-centrarea pentru un offset cunoscut.
+
+La UI=2500 ps, aranjamentul central cu doua UI acopera -1.25 ... +3.75 ns,
+cu centrul ochiului la 1.25 ns. Timpul negativ reprezinta faza relativa;
+nu schimba tensiunea semnalului si nu inseamna timp negativ al simularii.
+
+PASUL 4 — CREAREA POPULATIILOR SI VERIFICAREA REZUMATULUI
+Verifica Destinatie CSV, de exemplu WRITE_eye_population.csv. Pastreaza
+waveform-ul original separat. Apasa Creeaza Population si asteapta Gata.
+La o captura mare sunt necesare citirea datelor, numararea populatiilor si
+generarea imaginii de trase fine. Operatia ruleaza in fundal; nu apasa din
+nou butonul doar fiindca dureaza cateva secunde.
+
+Verifica rezumatul:
+    Esantioane sursa = dimensiunea capturii originale.
+    Esantioane ignorate = punctele eliminate prin durata initiala aleasa.
+    Populatie totala = esantioane sursa minus esantioane ignorate.
+    Grila efectiva = numarul real de celule folosit la numarare.
+Pentru WRITE-ul tau complet: 8,388,576 esantioane, daca nu ignori inceputul.
+Pasul este 78.125 ps, deci sunt 32 de esantioane pe UI de 2500 ps.
+Cu limitarea nativa bifata, fereastra de doua UI foloseste cel mult 64 de
+celule X, chiar daca ai cerut 256. Acest lucru este normal.
+
+Un rand din CSV reprezinta o celula, nu obligatoriu un esantion original:
+    Time_s,Voltage_V,Population
+Population numara esantioanele observate in celula. La grila 64 x 256 cu
+celule goale incluse sunt 16384 randuri de date, iar suma Population poate
+fi 8,388,576. Alegerea a doua UI nu dubleaza populatia capturii.
+
+PASUL 5 — DESCHIDEREA EYE-ULUI SI AFISAREA FINA
+Apasa Deschide eye-ul generat. Rezultatul este incarcat in analiza cu
+UI-ul, centrul si fereastra completa folosite la generare.
+In Aspect > Redare alege Trase fine daca nu este deja selectat.
+Acest mod uneste liniar esantioanele consecutive din waveform pe o imagine
+separata, de rezolutie mai mare. Evita aspectul de celule groase sau
+"margele" pe fronturi. Interpolarea este numai vizuala: nu creeaza
+esantioane masurate noi, nu modifica Population si nu inlocuieste datele
+folosite pentru amplitudine, jitter, deschiderea eye sau testarea mastii.
+Celule exacte arata grila folosita pentru calcule. Persistenta luminoasa
+netezește imaginea celulelor; aceasta netezire nu reconstruieste traseele.
+Reset zoom / Home revine la incadrarea automata daca ai marit o zona.
+
+PASUL 6 — FISIERELE DE PASTRAT SI REIMPORTUL ULTERIOR
+Langa waveform-ul original, generarea produce trei fisiere asociate:
+    WRITE_eye_population.csv
+        Celulele si populatiile originale pentru analiza.
+    WRITE_eye_population.population.json
+        UI, centrare, limite temporale si identificarea fisierelor asociate.
+    WRITE_eye_population.population.display.npz
+        Imaginea traseelor fine, calculata din waveform-ul cronologic.
+Cand muti rezultatul, copiaza toate cele trei fisiere in acelasi folder,
+pastrand numele. Pastreaza si waveform-ul original pentru regenerare sau
+analiza in timp; el nu este necesar doar pentru afisarea imaginii salvate.
+
+La urmatoarea pornire: Grafice & analiza > Importa CSV > alege numai
+WRITE_eye_population.csv. Lasa interpretarea auto; nu importa JSON si NPZ
+drept semnale. Aplicatia citeste automat fisierele asociate si configureaza
+eye-ul. Daca deschizi o sesiune veche cu alt stil de redare salvat, alege
+din nou Aspect > Redare > Trase fine.
+
+PASUL 7 — COMPARAREA CU MASURAREA SI REZOLVAREA PROBLEMELOR
+Importa si captura masurata in Grafice & analiza. Pentru o grila eye cu
+Population existenta foloseste importul direct, cu unitatile ei corecte.
+Poti folosi doua grafice pentru vederi separate sau suprapunerea eye pentru
+comparatie; alege culori CH si opacitati diferite pentru a distinge sursele.
+Fiecare grafic are propriile setari; verifica UI si canalul activ in ambele.
+Compararea presupune aceeasi rata si conditii de test compatibile. Nu
+alinia artificial tensiunile doar pentru a obtine aceeasi forma vizuala.
+
+Daca apar iar pete sau dungi: verifica Trase fine si prezenta NPZ + JSON.
+Un Population vechi fara imagine de trase se regenereaza din waveform;
+cresterea celulelor sau a netezirii nu recupereaza ordinea esantioanelor.
+Daca ai doar CSV-ul, el ramane utilizabil ca histograma, fara trase fine.
+Daca CSV, JSON sau imaginea au fost schimbate, legatura poate fi invalida;
+regenereaza rezultatul din sursa cu setarile dorite.
+Daca vezi o parte din eye: verifica UI, fereastra 2 UI, aranjamentul central
+si Reset zoom. Selectarea unitatii ns pe axa nu stabileste valoarea UI.
+Daca vezi o amplitudine de 1000 de ori prea mare/mica: verifica V versus mV
+la import. Pentru timp verifica s, us, ns si ps in antetul sursei.
+Daca masurarea are tensiuni negative si simularea pozitive: centrarea pe
+timp nu schimba referinta electrica a semnalului; verifica semnalul exportat
+si modul diferential/single-ended inainte de a interpreta diferentele.
+
+
+CREARE POPULATION DIN WRITE.CSV
+------------------------------
+Tabul Creare Population este separat de convertorul clasic si de analiza.
+Primeste waveform cronologic cu timp si tensiune; nu necesita o coloana
+Population in sursa. Nu foloseste grile eye deja agregate ca waveform.
+
+1. Alege WRITE.csv sau Foloseste sursa graficului activ. Confirma canalul
+   si unitatile sursa. Time [us] este recunoscut automat ca microsecunde.
+2. Introdu UI din Ansys (ps). Valoarea este obligatorie; nu este detectata
+   automat. De exemplu, UI=2500 ps se introduce numai daca acesta este
+   UI-ul raportului tau, nu pentru ca fisierul se numeste WRITE.csv.
+   Calculator UI accepta direct 2.5e-9 cu unitatea s, 2.5 ns sau 2500 ps.
+   Converteste si aplica UI transforma valoarea in ps, fara calcul manual.
+   Fereastra eye permite 1 UI sau 2 UI, implicit 2 UI: UI=2500 ps ramane
+   durata unui bit, iar fereastra de doua UI are 5000 ps = 5 ns.
+   Aranjamentul implicit Automat — un ochi central incepe la -0.5 UI si
+   se termina la +1.5 UI pentru fereastra de doua UI: -1.25 ... +3.75 ns
+   la UI=2500 ps. Deschiderea centrala este la 1.25 ns; marginile arata
+   portiuni vecine, ca intr-o captura eye cu un singur ochi central.
+   La un UI, aranjamentul central este -UI/2 ... +UI/2, cu centrul zero.
+   De la zero permite revenirea la aranjamentul anterior.
+   Sunt folosite toate esantioanele ramase din captura, nu doar primele UI.
+   Population nu se dubleaza la alegerea a doua UI.
+   Centreaza automat eye-ul dupa fronturi estimeaza faza circulara a
+   tranzitiilor. Daca faza este concentrata, tranzitiile sunt aliniate la
+   marginile UI; deschiderea eye devine vizibila in centrul fiecarui UI.
+   Daca sunt prea putine fronturi sau fazele sunt dispersate, programul
+   pastreaza originea manuala si explica motivul. UI nu este estimat sau
+   schimbat prin auto-centrare; aceasta nu este recuperare PLL/CDR.
+3. Origine faza / offset (ps): faza = (timp - origine) modulo UI.
+4. Ignora inceputul capturii (ns): elimina aceasta durata de la primul
+   esantion, pentru a omite eventualul regim tranzitoriu initial.
+5. Celule timp X / tensiune Y: rezolutia ceruta, implicit 256 x 256.
+   Cu limitarea la esantioanele reale/UI activata, un export AEYEPROBE
+   uniform poate folosi mai putine celule X, fara rezolutie artificiala.
+6. Include celulele cu populatie zero pastreaza grila completa. Daca
+   debifezi, sunt scrise numai celulele ocupate, cu aceeasi populatie totala.
+7. Verifica destinatia, implicit NUME_eye_population.csv, apoi apasa
+   Creeaza Population. Operatia ruleaza in fundal; poti continua analiza.
+8. Rezumatul arata esantioanele sursa, cele ignorate, grila efectiva,
+   celulele ocupate si populatia totala. Programul verifica:
+       suma Population = numarul esantioanelor utilizate.
+9. Deschide eye-ul generat il importa in analiza cu acelasi UI.
+   Incadrarea automata X/Y este reactivata, iar axa X acopera fereastra
+   completa: -1.25 ... +3.75 ns pentru aranjamentul central, UI=2500 ps
+   si fereastra de doua UI. Vechea
+   selectie de zoom nu taie afisarea noului rezultat.
+
+Fisierul are exact trei coloane:
+    Time_s,Voltage_V,Population
+Timpul si tensiunea reprezinta centrele celulelor, in secunde si volti.
+Population este numarul intreg de esantioane cazute in celula dupa pliere,
+nu o valoare 1 atasata fiecarui rand original. Nu se aplica normalizare de
+amplitudine, nu se adauga zgomot si nu se interpoleaza tranzitii.
+Este histograma capturii observate; nu este BER sau probabilitatea unui
+model statistic Ansys. UI-ul gresit nu este corectat prin adaugarea populatiei.
+
+Sursa nu este suprascrisa. Fisierul rezultat este scris separat si inlocuit
+numai dupa incheierea cu succes. Daca destinatia exista, interfata cere
+confirmarea inlocuirii. Setarile tabului sunt pastrate in sesiune; operatia
+nu reporneste automat cand incarci sesiunea.
+
+Langa CSV este creat un fisier cu acelasi nume si extensia .population.json.
+Acesta pastreaza UI-ul, limitele temporale si centrul eye; la reimport
+aplicatia configureaza automat graficul. Pastreaza CSV-ul si metadatele
+impreuna cand le muti. Metadatele sunt legate de continutul exact al CSV;
+daca datele sunt modificate, nu se aplica configuratia veche.
+
+Se genereaza si .population.display.npz: densitatea traseelor liniare din
+esantioane consecutive, pentru modul Aspect > Redare > Trase fine.
+Este numai o reprezentare vizuala; nu inlocuieste Population si nu este
+folosita pentru masuratori, jitter sau testele de masca. Golurile mari nu
+sunt conectate. Reprezentarea este calculata in fundal o singura data.
+Pastreaza cele trei fisiere impreuna. Daca imaginea lipseste, este corupta
+sau nu corespunde metadatelor, aplicatia afiseaza grila originala.
+Un CSV Population vechi necesita regenerare din waveform pentru trase fine.
+Timpul negativ este faza relativa din jurul ferestrei eye. Tensiunile
+raman cele ale sursei; centrarea temporala nu compenseaza diferenta dintre
+o captura cu tensiuni negative si un waveform Ansys cu tensiuni pozitive.
+
+
+SPATIU DE LUCRU: GRAFICE INDEPENDENTE SI CONVERTOR INTEGRAT
+---------------------------------------------------------
+La pornire apar taburile Grafice & analiza, Convertor Ansys si Creare Population.
+Bara principala este compacta; pictogramele sunt mai mici, pentru a
+pastra mai mult spatiu pentru grafice. Importa adauga semnale in analiza;
+in tabul convertorului, Importa alege sursa CSV pentru conversie.
+
+ARANJAREA GRAFICELOR
+Din lista de sus alege:
+- 1 grafic: un singur panou mare;
+- 2 coloane: doua panouri alaturate;
+- 2 randuri: doua panouri unul sub altul;
+- 3 coloane: trei panouri unul langa altul;
+- 3 randuri: trei panouri unul sub altul;
+- 1 + 2: un panou mare si doua panouri in coloana alaturata.
+
+Fiecare G1/G2/G3 are selectie de canal si mod Timp/Eye in antet.
+X din antet inchide panoul: 3 -> 2 -> 1. Cel putin un panou ramane deschis.
+Datele si configuratia nu sunt sterse. Din meniul Panouri poti redeschide
+G1/G2/G3; presetul cu trei grafice redeschide panourile necesare.
+Starea panourilor inchise este pastrata in sesiune.
+Apasa pe G1/G2/G3, in grafic sau in tabel pentru a-l activa. Panoul Setari
+din stanga afiseaza setarile graficului activ. UI, Vref, clock, scala,
+culorile, opacitatea, mastile, markerele si zoomul sunt independente.
+Datele sursa pot fi partajate in memorie, fara copiere inutila, dar
+modificarea setarilor unui panou nu rescrie setarile celorlalte.
+
+Canalele importate sunt disponibile in toate cele trei panouri.
+Redenumirea si stergerea unui canal se propaga intre panouri; la stergere,
+referinta clock ramane legata de acelasi canal daca acesta inca exista.
+
+Pictogramele din antetul fiecarui grafic:
+- maner cu sageti: trage peste alt panou pentru schimbarea pozitiilor;
+- G1/G2/G3: activeaza panoul;
+- lista CH: alege canalul principal pentru acel panou;
+- Timp/Eye: alege afisarea pentru panoul respectiv;
+- semnal: activeaza/dezactiveaza suprapunerea canalelor bifate;
+- document: caracteristicile complete, modele timing, markere si jurnal;
+- export: exporta acel grafic cu setarile lui;
+- lupa/maximizare: afiseaza doar acel panou, apoi revine la aranjament.
+
+SUPRAPUNERE SI TABELE
+Fara suprapunere, graficul arata doar canalul principal. Cu suprapunere,
+modul Timp adauga waveform-urile bifate; modul Eye foloseste contururi
+sau densitati conform Culori suprapunere eye. Pentru doua eye-uri
+masurat/simulat, alege culori CH si opacitati diferite in setarile panoului.
+Masuratorile din tabel raman pentru canalul principal, nu pentru suma
+canalelor suprapuse. Fiecare panou are propriul tabel cu unitati si tooltip.
+Pentru toate definitiile, cautare si editorul markerelor foloseste
+pictograma document din antet; aceasta deschide detaliile panoului intr-o
+fereastra separata care poate ramane deschisa langa grafic.
+
+REDIMENSIONARE SI MODUL DOAR GRAFICE
+Trage separatoarele dintre panouri pentru a modifica latimea/inaltimea.
+Trage separatorul dintre desen si tabel pentru a schimba proportiile.
+Setari ascunde/arata panoul lateral, Tabele ascunde/arata tabelele.
+Panoul Setari poate fi tras de bara de titlu in dreapta sau lasat flotant.
+Doar grafice sau F11 ascunde simultan setarile si tabelele, pastrand
+bara compacta si selectoarele. F11 sau Esc restaureaza vizibilitatea
+anterioara. Esc poate reveni si din maximizarea unui panou.
+Pentru ecrane mai mici, 1 + 2 sau modul Doar grafice ofera mai mult loc.
+
+SALVARE SI EXPORT
+Salveaza pastreaza cele trei sesiuni, canalul activ, aranjamentul,
+ordinea, dimensiunile, zoomul si setarile convertorului. Deschide accepta
+si sesiunile mai vechi cu un singur grafic, preluand acea configuratie.
+Sursele raman fisiere externe: nu le sterge/muta daca vrei sa le reincarci.
+Raport JSON include trei rapoarte distincte, identificate prin G1/G2/G3.
+Export sau exportul din antet salveaza graficul activ/indicat, fara
+tabelul si butoanele interfetei. Foloseste raportul pentru valorile numerice.
+
+TABUL CONVERTOR ANSYS
+Este o interfata Qt integrata, cu acelasi motor local de conversie.
+Programul separat din folderul vecin ramane disponibil independent.
+1. Alege sursa CSV sau Foloseste sursa graficului activ. Aceasta comanda
+   preia fisierul original si maparea coloanelor/unitatilor; nu aplica
+   zoomul, decalajele sau markerii graficului.
+2. Alege Automat, PCIe, DDR / RAM, Ethernet, USB sau Manual. Presetul
+   sugereaza canalul numai daca alegerea este neambigua.
+3. Verifica previzualizarea si canalul. Setari manuale include structura,
+   separatorul, zecimalele, unitatile sursa, coloana timp/populatie si
+   multiplicatorii. Coloana se poate introduce prin numar sau antet.
+4. Numararea punctelor ruleaza in fundal. Alege Complet, o limita rapida
+   sau Personalizat si numarul dorit. Reducerea se aplica numai datelor
+   eye-grid cu populatie reala; nu transforma waveform-ul in histograma.
+5. Verifica destinatia si apasa Converteste pentru Ansys. Conversia ruleaza
+   in fundal. Poti continua lucrul in tabul de analiza. Sursa nu este
+   suprascrisa. Daca rezultatul exista, aplicatia cere inlocuirea lui.
+6. Numarul final poate fi sub limita deoarece se grupeaza celule vecine
+   pe ambele axe si se pot omite celulele cu populatie zero. Populatiile
+   se insumeaza, fara normalizarea amplitudinii.
+7. Deschide rezultatul in analiza importa CSV-ul rezultat ca un canal nou,
+   disponibil in toate cele trei grafice.
+
+Pasi pentru importul in Ansys sunt in sectiunile anterioare ale ghidului.
+
+
+AJUTOR IN APLICATIE SI NOUA INTERFATA
+-----------------------------------
+Butonul Ajutor · F1 din antet deschide un centru de ajutor local.
+Cautarea acopera acest ghid, fiecare control documentat si definitiile
+caracteristicilor semnalului. Ignora diacriticele si literele mari/mici.
+Exemple: jitter RMS, export transparent, prag clock, unitati sursa.
+Toate cuvintele cautate trebuie sa existe in articol; titlurile relevante
+apar primele. Sterge cautarea pentru cuprinsul complet.
+
+Selecteaza un control si apasa F1 pentru ajutor contextual. In tabul
+Legenda / caracteristici poti selecta un rand si folosi F1 pentru
+definitia sa. In dialogurile de import/export exista si buton Ajutor.
+Command+F pe Mac / Ctrl+F pe alte sisteme selecteaza cautarea in ajutor.
+Esc inchide fereastra de ajutor. Salveaza ghid TXT exporta toate
+articolele, inclusiv dictionarul masuratorilor, intr-un document text.
+Exista si o copie inclusa, GHID_INTERFATA_SIGNAL_STUDIO.txt.
+
+Butoanele principale au nume mai scurte si pictograme vectoriale:
+- Importa CSV: deschide selectia surselor.
+- Exemple: incarca datele demonstrative.
+- Export: toate setarile de imagine/vector.
+- Raport JSON: masuratori si context.
+- Salveaza: sesiunea, fara copierea fisierelor sursa.
+- Deschide: reincarca o sesiune.
+
+Bara graficului foloseste pictograme pentru Home, Inapoi, Inainte,
+Deplasare, Zoom, configurare si Salvare rapida. Lasa cursorul peste
+pictograma pentru explicatie. Pentru exportul avansat foloseste Export
+din bara principala. Panourile au colturi rotunjite si separatoare
+redimensionabile. Rotita peste controale continua sa deruleze meniul
+fara sa editeze valorile; rotita peste grafic face zoom.
+
+
+11. SURSE PUBLICE PENTRU REFERINTE
+----------------------------------
+NXP — i.MX8QuadMax 1.3 GHz, tabelul 93:
+https://www.nxp.com/docs/en/data-sheet/IMX8QM1P3AEC.pdf
+
+Tektronix — PCI Express Receiver Test Suite, calibrare stressed eye:
+https://download.tek.com/datasheet/PCIExpress-Rx-Test-Suite-Datasheet-EN-US-61W-73782-7.pdf
+
+Tektronix — Memory Interface Verification and Debug:
+https://download.tek.com/document/DDR1.pdf
+
+Texas Instruments — SPRACN9, LPDDR4, tabelul 3-3:
+https://www.ti.com/lit/an/spracn9e/spracn9e.pdf
+
+Microchip — AN2686, Ethernet:
+https://www.microchip.com/content/dam/mchp/documents/OTH/ApplicationNotes/ApplicationNotes/AN2686-Ethernet-Compliance-Test-10BASET-100BASETX-1000BASET.pdf
+
+Tektronix — 1000BASE-T compliance:
+https://www.tek.com/en/documents/application-note/physical-layer-compliance-testing-1000base-t-ethernet
+
+Tektronix — Automotive Ethernet PAM3 analysis:
+https://www.tek.com/en/datasheet/tekexpress-automotive-ethernet-signal-separation-and-pam3-analysis
+
+Consultate la implementare. Foloseste revizia standardului si
+documentatia dispozitivului aplicabile testului tau real.
+
+
+12. TESTARE
+-----------
+Convertor:
+    cd "Convertor Ansys"
+    python3 -m unittest -v
+
+Analiza numerica:
+    cd "Signal Studio"
+    .venv/bin/python -m unittest -v
+
+Interfata, PNG/JPG si raport:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_gui
+
+Ajutor, cautare si export TXT:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_help_gui
+
+Spatiu de lucru, trei grafice si convertor integrat:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_workspace
+
+Doua grafice, inchidere/redeschidere si import AEYEPROBE:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_two_plots
+
+Creare Population din waveform, verificarea sumei si importul rezultatului:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_population_tab
+
+Comenzile pentru fiecare program se ruleaza din folderul sau principal.
+Fisierele de test sunt in teste/, separate pe categorii cu nume explicite.
+In teste/rezultate/interfata sunt imagini, rapoarte si sesiuni generate din
+date sintetice; in teste/rezultate/ajutor sunt capturile verificarii ajutorului.
+In teste/rezultate/workspace sunt scenariile integrate cu mai multe grafice.
+Aceste rezultate sunt separate de fisierele principale si pot fi regenerate.
+
+Fisierele sursa nu sunt modificate de analizor.

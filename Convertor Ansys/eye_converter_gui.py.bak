@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Interfata grafica minimalista pentru convert_eye_csv_for_ansys.py.
+
+Pune acest fisier in ACELASI folder cu convert_eye_csv_for_ansys.py si ruleaza:
+    python eye_converter_gui.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import queue
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from convert_eye_csv_for_ansys import convert
+
+
+def run_conversion(src: Path, out_dir: Path, skip_zero: bool,
+                   time_scale: float, volt_scale: float) -> tuple[Path, int, str]:
+    """Returns (output_path, rows_written, warnings). Raises on error."""
+    out = out_dir / (src.stem + "_ansys_import.csv")
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rows = convert(src, out, skip_zero, time_scale, volt_scale)
+    return out, rows, err.getvalue().strip()
+
+
+class App(tk.Tk):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title("Eye CSV -> Ansys")
+        self.resizable(False, False)
+
+        self.src = tk.StringVar()
+        self.dst = tk.StringVar()
+        self.skip_zero = tk.BooleanVar(value=True)
+        self.time_scale = tk.StringVar(value="1")
+        self.volt_scale = tk.StringVar(value="1")
+
+        pad = {"padx": 8, "pady": 4}
+        frm = ttk.Frame(self, padding=10)
+        frm.grid()
+
+        ttk.Label(frm, text="Fisier CSV:").grid(row=0, column=0, sticky="w", **pad)
+        ttk.Entry(frm, textvariable=self.src, width=55).grid(row=0, column=1, **pad)
+        ttk.Button(frm, text="Alege...", command=self.pick_file).grid(row=0, column=2, **pad)
+
+        ttk.Label(frm, text="Folder export:").grid(row=1, column=0, sticky="w", **pad)
+        ttk.Entry(frm, textvariable=self.dst, width=55).grid(row=1, column=1, **pad)
+        ttk.Button(frm, text="Alege...", command=self.pick_folder).grid(row=1, column=2, **pad)
+
+        opts = ttk.Frame(frm)
+        opts.grid(row=2, column=0, columnspan=3, sticky="w", **pad)
+        ttk.Checkbutton(opts, text="Omite punctele cu populatie 0",
+                        variable=self.skip_zero).grid(row=0, column=0, padx=(0, 20))
+        ttk.Label(opts, text="Scara timp:").grid(row=0, column=1)
+        ttk.Entry(opts, textvariable=self.time_scale, width=8).grid(row=0, column=2, padx=(2, 12))
+        ttk.Label(opts, text="Scara tensiune:").grid(row=0, column=3)
+        ttk.Entry(opts, textvariable=self.volt_scale, width=8).grid(row=0, column=4, padx=2)
+
+        self.btn = ttk.Button(frm, text="Converteste", command=self.start)
+        self.btn.grid(row=3, column=0, columnspan=3, **pad)
+
+        self.results: queue.Queue = queue.Queue()
+        self.status = tk.StringVar(value="Alege fisierul si folderul de export.")
+        ttk.Label(frm, textvariable=self.status, wraplength=560,
+                  justify="left").grid(row=4, column=0, columnspan=3, sticky="w", **pad)
+
+    def pick_file(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Alege CSV-ul eye-grid",
+            filetypes=[("CSV", "*.csv *.CSV"), ("Toate fisierele", "*.*")],
+        )
+        if path:
+            self.src.set(path)
+            if not self.dst.get():
+                self.dst.set(str(Path(path).parent))
+
+    def pick_folder(self) -> None:
+        path = filedialog.askdirectory(title="Alege folderul de export")
+        if path:
+            self.dst.set(path)
+
+    def start(self) -> None:
+        src, dst = self.src.get().strip(), self.dst.get().strip()
+        if not src or not dst:
+            messagebox.showwarning("Lipsesc date", "Alege fisierul sursa si folderul de export.")
+            return
+        try:
+            ts = float(self.time_scale.get().replace(",", "."))
+            vs = float(self.volt_scale.get().replace(",", "."))
+            if ts <= 0 or vs <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Scara invalida", "Scarile trebuie sa fie numere pozitive (ex. 1 sau 1e-6).")
+            return
+
+        self.btn.state(["disabled"])
+        self.status.set("Se converteste...")
+        threading.Thread(
+            target=self.worker,
+            args=(Path(src), Path(dst), self.skip_zero.get(), ts, vs),
+            daemon=True,
+        ).start()
+        self.after(100, self.poll)
+
+    def poll(self) -> None:
+        """Runs in the GUI thread; picks up the worker's result."""
+        try:
+            ok, error = self.results.get_nowait()
+        except queue.Empty:
+            self.after(100, self.poll)
+            return
+        self.done(ok, error)
+
+    def worker(self, src, dst, skip_zero, ts, vs) -> None:
+        try:
+            out, rows, warn = run_conversion(src, dst, skip_zero, ts, vs)
+            msg = f"Gata: {rows} randuri\n{out}"
+            if warn:
+                msg += f"\n{warn}"
+            self.results.put((msg, None))
+        except Exception as exc:  # show any failure to the user
+            self.results.put((None, str(exc)))
+
+    def done(self, ok: str | None, error: str | None) -> None:
+        self.btn.state(["!disabled"])
+        if error:
+            self.status.set("Eroare: " + error)
+            messagebox.showerror("Eroare", error)
+        else:
+            self.status.set(ok)
+
+
+if __name__ == "__main__":
+    App().mainloop()

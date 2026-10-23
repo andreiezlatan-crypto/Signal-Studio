@@ -1,0 +1,177 @@
+"""Readable measurement legend with definitions and explicit unavailable values."""
+from PySide6 import QtWidgets as Q, QtCore
+from matplotlib.ticker import EngFormatter
+from signal_characteristics import MODELS
+
+# key, display name, definition
+GROUPS={
+"Amplitudine si niveluri":[
+("min_v","Minim","Cea mai mica tensiune cu populatie nenula."),
+("max_v","Maxim","Cea mai mare tensiune cu populatie nenula."),
+("peak_to_peak_v","Amplitudine P2P","Maxim minus minim; nu este jitter temporal."),
+("mean_v","Medie / componenta DC","Medie ponderata cu populatia pentru eye-grid."),
+("rms_v","RMS total","Radacina mediei patratelor tensiunii; include componenta DC."),
+("std_v","Deviatie standard tensiune","Dispersia tensiunii in captura; include si modulatia, nu doar zgomotul."),
+("ac_rms_v","RMS AC","RMS dupa eliminarea mediei."),
+("mean_abs_v","Medie absoluta","Media valorilor absolute ale tensiunii."),
+("crest_factor","Factor de creasta","Maxim absolut / RMS total, fara unitate."),
+("low_level_p5_v","Nivel P5","Percentila 5 a tensiunii din waveform."),
+("high_level_p95_v","Nivel P95","Percentila 95 a tensiunii din waveform."),
+("amplitude_p95_p5_v","Amplitudine P95-P5","Diferenta dintre percentilele 95 si 5."),
+("overshoot_p95_percent","Overshoot fata de P95","(Max-P95)/(P95-P5) x 100. Referinta robusta, nu rail nominal."),
+("undershoot_p5_percent","Undershoot fata de P5","(P5-Min)/(P95-P5) x 100.")],
+"Timing si impulsuri (waveform)":[
+("threshold_v","Prag fronturi","Pragul Vref ales in Sincronizare; interpolare liniara intre esantioane."),
+("rising_edges","Fronturi crescatoare","Numarul trecerilor crescatoare prin prag."),
+("falling_edges","Fronturi descrescatoare","Numarul trecerilor descrescatoare prin prag."),
+("frequency_hz","Frecventa fronturilor cresc.","1 / interval median intre fronturi crescatoare. Pentru date NRZ nu este rata de biti."),
+("period_median_s","Interval median fronturi","Distanta mediana intre doua fronturi crescatoare consecutive."),
+("period_mean_s","Interval mediu fronturi","Media intervalelor intre fronturi crescatoare."),
+("period_min_s","Interval minim fronturi","Cel mai scurt interval intre fronturi crescatoare."),
+("period_max_s","Interval maxim fronturi","Cel mai lung interval intre fronturi crescatoare."),
+("rise_10_90_s","Rise time 10-90%","Mediana duratelor 10-90%, niveluri calculate din P5/P95."),
+("fall_10_90_s","Fall time 90-10%","Mediana duratelor 90-10%, niveluri calculate din P5/P95."),
+("positive_pulse_median_s","Impuls pozitiv median","Durata dintre frontul crescator si urmatorul front descrescator."),
+("positive_pulse_min_s","Impuls pozitiv minim","Cea mai scurta durata pozitiva observata."),
+("positive_pulse_max_s","Impuls pozitiv maxim","Cea mai lunga durata pozitiva observata."),
+("negative_pulse_median_s","Impuls negativ median","Durata dintre frontul descrescator si urmatorul front crescator."),
+("negative_pulse_min_s","Impuls negativ minim","Cea mai scurta durata negativa observata."),
+("negative_pulse_max_s","Impuls negativ maxim","Cea mai lunga durata negativa observata."),
+("time_high_percent","Timp peste prag","Fractia din durata capturii peste Vref, cu interpolarea traversarilor."),
+("duty_cycle_percent","Duty cycle periodic","Mediana latimilor pozitive / perioada mediana; interpretabil pentru clock periodic.")],
+"Jitter observat (fara extrapolare BER)":[
+("period_jitter_pp_s","Jitter interval P2P","Max(interval)-min(interval), fronturi crescatoare; jitter de perioada doar pentru clock periodic."),
+("period_jitter_rms_s","Jitter interval RMS","Deviatia standard a intervalelor; pentru NRZ include si lungimea sirurilor de biti."),
+("cycle_jitter_pp_s","Cycle-to-cycle P2P","Max-min din diferentele dintre intervale consecutive; relevant pentru clock."),
+("cycle_jitter_rms_s","Cycle-to-cycle RMS","Deviatia standard a diferentelor dintre intervale consecutive."),
+("cycle_jitter_peak_s","Cycle-to-cycle varf absolut","Maximul absolut al diferentei dintre doua intervale consecutive."),
+("tie_fitted_pp_s","TIE ajustat P2P","Disponibil in model Clock / periodic: abateri ale fronturilor crescatoare fata de grila liniara ajustata."),
+("tie_fitted_rms_s","TIE ajustat RMS","Deviatia standard a abaterilor fata de clock-ul ajustat; deriva liniara este eliminata, fara PLL/CDR."),
+("fitted_clock_frequency_hz","Frecventa clock ajustat","Panta ajustarii liniare a fronturilor; model Clock / periodic."),
+("ui_phase_jitter_pp_s","Jitter faza UI P2P","Model Date NRZ: dispersia fronturilor la Vref modulo UI, cu faza constanta eliminata. Nu este TIE neimpachetat."),
+("ui_phase_jitter_rms_s","Jitter faza UI RMS","Dispersie de faza, cu fronturi crescatoare si descrescatoare. Cu clock extern: faza normalizata la clock."),
+("ui_phase_edges","Fronturi pentru faza UI","Numarul de fronturi folosite; concentratia de faza trebuie sa fie suficienta."),
+("eye_hist_jitter_pp_s","Jitter eye P2P (histograma)","Largimea observata a distributiei temporale la randul Vref, pe centrele bin-urilor, circular pe un UI. Estimare limitata de binning."),
+("eye_hist_jitter_rms_s","Jitter eye RMS (histograma)","Dispersia ponderata a centrelor bin-urilor la Vref; nu separa fronturile crescatoare/descrescatoare."),
+("random_jitter_rms_s","RJ separat","N/A: nu exista model de separare RJ/DJ implementat."),
+("deterministic_jitter_pp_s","DJ separat","N/A: nu exista model de separare RJ/DJ implementat."),
+("total_jitter_ber_s","TJ la BER tinta","N/A: necesita model statistic si o tinta BER; nu se deduce din P2P observat.")],
+"Eye / niveluri binare la centru":[
+("configured_ui_s","UI configurat","Valoarea din Sincronizare; nu este rata masurata automat."),
+("configured_bit_rate_hz","Rata NRZ configurata (bit/s)","1/UI; numai interpretare NRZ, nu rata de simbol/biti pentru orice modulatie."),
+("eye_height_observed_v","Eye height observat","Spatiul liber vertical la centru, folosind pragul de ocupare al histogramei."),
+("eye_width_observed_s","Eye width observat","Spatiul liber orizontal la Vref; limitat de rezolutia si suportul histogramei."),
+("eye_width_percent","Eye width / UI","Latimea observata impartita la UI configurat, x 100."),
+("eye_level_zero_v","Nivel logic 0 estimat","Media ponderata a tensiunilor sub Vref in coloana centrului eye."),
+("eye_level_one_v","Nivel logic 1 estimat","Media ponderata a tensiunilor deasupra Vref in coloana centrului eye."),
+("eye_amplitude_v","Amplitudine eye","Media nivelului 1 minus media nivelului 0, la centru."),
+("eye_noise_zero_rms_v","Zgomot nivel 0 RMS","Dispersia ponderata a nivelului 0 la centru; include ISI, nu doar zgomot aleator."),
+("eye_noise_one_rms_v","Zgomot nivel 1 RMS","Dispersia ponderata a nivelului 1 la centru; include ISI."),
+("eye_q_factor","Factor Q estimat","(Media1-Media0)/(Sigma1+Sigma0), model binar. N/A daca dispersia este zero. Nu reprezinta BER masurat."),
+("eye_height_3sigma_v","Eye height 3-sigma estimat","Amplitudine eye - 3*(Sigma1+Sigma0), model binar; poate fi negativ."),
+("eye_opening_percent","Deschidere verticala / amplitudine","Eye height observat / amplitudine eye x 100."),
+("eye_bin_time_s","Rezolutie histograma X","Latimea maxima a unui bin temporal; limiteaza masuratorile fine."),
+("eye_bin_voltage_v","Rezolutie histograma Y","Latimea maxima a unui bin de tensiune."),
+("eye_center_population","Populatie la centru","Suma ponderilor din coloana aleasa pentru nivelurile logice."),
+("eye_crossing_population","Populatie la Vref","Suma ponderilor din randul utilizat pentru jitterul de histograma."),
+("eye_populated_cells","Celule eye ocupate","Numarul celulelor cu populatie nenula."),
+("eye_total_population","Populatie eye totala","Suma ponderilor histogramei afisate.")],
+"Captura si esantionare":[
+("point_count","Puncte sursa","Numarul de inregistrari originale, independent de zoom."),
+("population","Populatie sursa","Suma ponderilor pozitive; pentru eye-grid nu este numarul de celule."),
+("duration_s","Durata capturii","Ultimul minus primul timp, numai pentru waveform cronologic."),
+("sample_step_median_s","Pas temporal median","Mediana diferentelor de timp dintre esantioane."),
+("sample_step_min_s","Pas temporal minim","Cel mai mic pas temporal din waveform."),
+("sample_step_max_s","Pas temporal maxim","Cel mai mare pas temporal din waveform."),
+("sample_rate_median_hz","Rata esantionare echivalenta","Inversul pasului median; nu implica esantionare uniforma."),
+("offset_s","Decalaj aplicat","Decalajul canalului fata de timpii sursei.")],
+"Masca si marje":[
+("mask_status","Stare masca","Rezultatul observat pentru masca si datele selectate."),
+("eye_height_margin_v","Marja verticala","Eye height observat minus inaltimea mastii."),
+("eye_width_margin_s","Marja orizontala","Eye width observat minus latimea mastii."),
+("mask_population_hits","Populatie in masca","Suma ponderilor punctelor din interiorul sau de pe conturul mastii."),
+("mask_segment_hits","Segmente intersectate","Intersectii dintre segmentele waveform si masca; nu reprezinta BER.")]
+}
+
+
+def format_value(key,value):
+    if value is None:return "N/A"
+    if isinstance(value,bool):return "Da" if value else "Nu"
+    if isinstance(value,(int,float)):
+        if key=="configured_bit_rate_hz":return EngFormatter(unit="bit/s",places=3)(value)
+        if key.endswith("_s"):return EngFormatter(unit="s",places=3)(value)
+        if key.endswith("_v"):return EngFormatter(unit="V",places=3)(value)
+        if key.endswith("_hz"):return EngFormatter(unit="Hz",places=3)(value)
+        if key.endswith("_percent"):return f"{value:.4g} %"
+        return f"{value:.7g}"
+    return str(value)
+
+
+class CharacteristicsPanel(Q.QWidget):
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        layout=Q.QVBoxLayout(self);layout.setSpacing(5)
+        self.heading=Q.QLabel("Selecteaza un semnal.");self.heading.setWordWrap(True);layout.addWidget(self.heading)
+        row=Q.QHBoxLayout();layout.addLayout(row)
+        row.addWidget(Q.QLabel("Model timing:"))
+        self.model=Q.QComboBox();self.model.addItems(MODELS);row.addWidget(self.model,1)
+        copy=Q.QPushButton("Copiaza valorile");copy.clicked.connect(self.copy_values);row.addWidget(copy)
+        self.search=Q.QLineEdit();self.search.setPlaceholderText("Cauta: jitter, RMS, eye height, amplitudine...")
+        self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
+        self.tree=Q.QTreeWidget();self.tree.setHeaderLabels(["Caracteristica","Valoare","Definitie / interpretare"])
+        self.tree.setWordWrap(True);self.tree.setAlternatingRowColors(True)
+        self.tree.setMinimumHeight(145)
+        self.tree.setColumnWidth(0,235);self.tree.setColumnWidth(1,145)
+        self.tree.header().setStretchLastSection(True);layout.addWidget(self.tree,1)
+        self.note=Q.QLabel("N/A = masuratoare indisponibila sau model nepotrivit. Valorile folosesc datele integrale.")
+        self.note.setWordWrap(True);layout.addWidget(self.note)
+
+    def update_values(self,data,metrics,eye_mode):
+        scroll=self.tree.verticalScrollBar().value()
+        collapsed={self.tree.topLevelItem(i).text(0) for i in range(self.tree.topLevelItemCount())
+                   if not self.tree.topLevelItem(i).isExpanded()}
+        self.heading.setText(f"CH{data.channel} — {data.name} | {data.role} | "+
+                             ("Eye diagram" if eye_mode else "Semnal in timp"))
+        self.tree.clear()
+        for group,rows in GROUPS.items():
+            if group.startswith("Eye /") and not eye_mode:continue
+            if group.startswith("Masca") and "mask_status" not in metrics:continue
+            parent=Q.QTreeWidgetItem(self.tree,[group]);parent.setFirstColumnSpanned(True)
+            font=parent.font(0);font.setBold(True);parent.setFont(0,font)
+            parent.setExpanded(group not in collapsed)
+            for key,label,definition in rows:
+                value=metrics.get(key)
+                reason=definition
+                if value is None:
+                    if data.kind=="eye" and group in ("Timing si impulsuri (waveform)","Captura si esantionare") and key not in ("point_count","population","offset_s"):
+                        reason="N/A: eye-grid fara ordine temporala. "+definition
+                    else:reason="N/A: model neales, date insuficiente sau masuratoare neimplementata. "+definition
+                item=Q.QTreeWidgetItem(parent,[label,format_value(key,value),reason])
+                item.setData(0,QtCore.Qt.UserRole,key)
+                for col in range(3):item.setToolTip(col,reason)
+        self.filter_rows();self.tree.verticalScrollBar().setValue(scroll)
+        self.note.setText("Masuratori pe sursa integrala; zoomul nu schimba rezultatele. "+
+            ("Eye-grid: fara ordine temporala. Jitter eye = estimare din bin-uri la Vref; UI trebuie configurat corect. " if data.kind=="eye" else "")+
+            "Modelul binar nu descrie complet PAM4/PAM3. N/A = indisponibil; RJ/DJ/TJ la BER nu sunt extrapolate.")
+
+    def filter_rows(self):
+        query=self.search.text().strip().casefold()
+        for i in range(self.tree.topLevelItemCount()):
+            parent=self.tree.topLevelItem(i);visible=False
+            for j in range(parent.childCount()):
+                item=parent.child(j)
+                match=not query or query in " ".join(item.text(c) for c in range(3)).casefold()
+                item.setHidden(not match);visible|=match
+            parent.setHidden(not visible)
+            if query and visible:parent.setExpanded(True)
+
+    def copy_values(self):
+        lines=[self.heading.text(),"Model timing: "+self.model.currentText()]
+        for i in range(self.tree.topLevelItemCount()):
+            parent=self.tree.topLevelItem(i)
+            if parent.isHidden():continue
+            lines.append("\n"+parent.text(0))
+            for j in range(parent.childCount()):
+                item=parent.child(j)
+                if not item.isHidden():lines.append(item.text(0)+": "+item.text(1)+" — "+item.text(2))
+        Q.QApplication.clipboard().setText("\n".join(lines))

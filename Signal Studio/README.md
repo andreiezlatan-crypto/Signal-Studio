@@ -1,0 +1,148 @@
+# Signal Studio
+
+Dublu click pe **Porneste analizorul.command**.
+
+Aplicatia are trei taburi: **Grafice & analiza**, **Convertor Ansys** si
+**Creare Population**.
+Convertorul integrat este nativ Qt si foloseste motorul local de conversie;
+nu necesita pornirea programului separat din folderul vecin.
+
+In **Creare Population**, alege `WRITE.csv`, confirma canalul/unitatile,
+introdu **UI din Ansys (ps)** si apasa **Creeaza Population**.
+Rezultatul implicit este `WRITE_eye_population.csv`, cu coloanele
+`Time_s,Voltage_V,Population`. Populatia reprezinta numarul real de
+esantioane din fiecare celula; suma ei este verificata fata de numarul
+esantioanelor utilizate. Timpul si tensiunea sunt centrele celulelor.
+Poti seta offsetul de faza, eliminarea inceputului, rezolutia X/Y si
+includerea celulelor goale. **Deschide eye-ul generat** il adauga in analiza.
+Generarea ruleaza in fundal, iar UI-ul nu este presupus automat.
+Calculatorul accepta direct **2.5e-9 s** si aplica **2500 ps**. Fereastra
+implicita **2 UI** afiseaza **5 ns**, cu auto-centrare dupa faza fronturilor.
+Aranjamentul implicit **Automat — un ochi central** afiseaza **-1,25 ... +3,75 ns**
+pentru UI=2500 ps: un ochi central si portiuni vecine la margini. UI-ul,
+fereastra si centrarea sunt salvate in fisierul **.population.json** de langa
+CSV si sunt preluate automat la reimport. Muta cele doua fisiere impreuna.
+Toata captura ramasa este agregata; populatia nu este duplicata. La
+deschiderea rezultatului se reseteaza incadrarea X/Y pentru a vedea
+intreaga fereastra, chiar daca graficul precedent avea zoom manual.
+
+Din bara compacta alegi **1 grafic**, **2 coloane**, **2 randuri**, **3 coloane**, **3 randuri** sau
+**1 + 2**. Fiecare G1/G2/G3 are canal, mod Timp/Eye, setari, zoom, markere
+si tabel propriu. Click intr-un panou il activeaza; **Setari** urmareste
+graficul activ. Pictograma semnal din antet activeaza suprapunerea in acel
+grafic; pictograma document deschide caracteristicile complete si editorul
+markerelor. Pictogramele de export si maximizare se aplica acelui panou.
+
+**X** din antet inchide un panou: din trei raman doua, apoi unul.
+**Panouri → Arata / redeschide G1/G2/G3** il readuce cu configuratia lui.
+Inchiderea panourilor se pastreaza in sesiune si nu sterge fisierele CSV.
+
+Pentru exporturi cu **Time [us], AEYEPROBE(...) [V]**, importul sugereaza
+**Ansys Eye (din waveform)**. Introdu **UI pentru eye (ps)** exact ca in
+Ansys: aceste CSV-uri pot contine timp cronologic si tensiuni absolute,
+nu o histograma deja pliata. Un UI nepotrivit poate produce benzi de nivel.
+Cititorul numeric dedicat suporta si fisiere mari fara a materializa toate
+randurile CSV ca liste de text. Alege **waveform** pentru vizualizarea in timp.
+
+Trage separatoarele pentru redimensionare si manerul cu sageti din antet
+peste alt grafic pentru schimbarea pozitiilor. **Setari** si **Tabele** pot
+fi ascunse separat. **Doar grafice / F11** le ascunde simultan; **Esc** sau
+F11 revine. **Salveaza** pastreaza toate cele trei configuratii, ordinea,
+dimensiunile, zoomul si setarile convertorului. **Raport** include cele trei
+rapoarte; **Export** salveaza graficul activ.
+
+In **Convertor Ansys**, alege sursa sau **Foloseste sursa graficului activ**,
+apoi presetul, canalul si limita punctelor. Numararea si conversia ruleaza
+in fundal. **Deschide rezultatul in analiza** importa CSV-ul rezultat ca un
+canal nou. Setarile manuale includ format, separator, coloane, unitati si
+multiplicatori; sursa originala si populatia eye-grid-ului sunt pastrate.
+
+Interfata foloseste panouri rotunjite, tema intunecata si pictograme
+vectoriale compacte. Bara principala: **Importa**, **Exemple**, **Export**,
+**Raport JSON**, **Salveaza** (sesiune), **Deschide** (sesiune).
+
+**Ajutor · F1** deschide ghidul local cu cuprins si cautare fara diacritice.
+Selecteaza un control si apasa **F1** pentru explicatia lui. Ajutor exista
+si in dialogurile Import/Export. In ajutor, **Command+F / Ctrl+F** selecteaza
+cautarea, iar **Salveaza ghid TXT** creeaza un document text complet.
+O copie este inclusa: [GHID_INTERFATA_SIGNAL_STUDIO.txt](GHID_INTERFATA_SIGNAL_STUDIO.txt).
+
+In tabul **Aspect**, sectiunea **Redare** ofera:
+- **Persistenta luminoasa** (implicit): densitate cu netezire cosmetica;
+- **Fluent**: interpolare a culorilor, cu histograma numerica intacta;
+- **Celule exacte**: grila afisata fara netezire.
+
+Poti regla netezirea, saturatia culorilor si grosimea trasei.
+Masuratorile si verificarile de masca folosesc datele nefiltrate in toate
+modurile. Setarile vizuale se pastreaza in sesiune si in raport.
+Fiecare semnal are un identificator stabil CH1, CH2 etc. Selecteaza-l din
+lista si foloseste **Canal selectat** pentru culoare, opacitate, tipul
+Masurat/Simulat si linie continua/intrerupta. Bifeaza semnalele pentru
+suprapunere; identificatorii si culorile apar si in legenda.
+
+**Export imagine / vector** deschide setari pentru PNG/JPG/SVG/PDF,
+fundal alb/negru/ca pe ecran/transparent, dimensiuni HD/Full HD/4K sau
+personalizate, DPI, calitate JPEG si scara fonturilor. Poti include separat
+legenda, markerele, zonele, masca si grila. SVG/PDF pastreaza axele,
+textul si trasele vectoriale; densitatea eye ramane imagine.
+Setarile canalelor si exportului se pastreaza in sesiune.
+
+In **Vizualizare**, **Reset zoom / Incadreaza tot** (sau Home/Reset zoom
+deasupra graficului) revine la intregul semnal. Poti seta centrul si
+timpul/diviziune pe X, respectiv centrul si tensiunea/diviziune pe Y.
+Rotita peste controale deruleaza meniul fara sa schimbe valorile.
+Pentru mai multe diagrame eye, bifeaza suprapunerea si alege intre
+**Contururi CH**, **Densitati colorate CH** si **Densitati originale**.
+
+Sub grafic, **Legenda / caracteristici** grupeaza amplitudinea, RMS,
+timingul, jitterul, caracteristicile eye si marjele mastii. Fiecare valoare
+are unitati si definitie; cautarea filtreaza caracteristicile, iar
+**Copiaza valorile** copiaza randurile filtrate cu explicatii.
+Pentru TIE ajustat alege **Clock / periodic**; pentru dispersia fronturilor
+fata de UI alege **Date NRZ (UI configurat)** si seteaza UI/Vref corect in
+Sincronizare. Un eye-grid permite estimari de histograma, fara reconstructia
+ordinii temporale. Valorile indisponibile sunt N/A; nu se extrapoleaza BER
+si nu se separa RJ/DJ. Modelul se salveaza in sesiune; masuratorile sunt in JSON.
+
+Acest folder contine codul, cititorul CSV, bibliotecile in `.venv`,
+exemplele, mastile si verificarile aplicatiei. Nu necesita folderul convertorului.
+
+Ghid: [GHID_SIGNAL_STUDIO.txt](GHID_SIGNAL_STUDIO.txt).
+
+Afisarea **Trase fine** foloseste segmente liniare intre esantioanele
+cronologice, pe o imagine separata de 2048 x 768 pixeli. La creare Population
+se salveaza CSV + `.population.json` + `.population.display.npz`; pastreaza-le
+impreuna pentru reimport. Masuratorile si mastile folosesc populatiile originale.
+
+Pornire din terminal, in acest folder:
+
+```sh
+.venv/bin/python signal_studio.py
+```
+
+Teste:
+
+```sh
+.venv/bin/python -m unittest discover -s teste -p 'test_*.py'
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_gui
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_help_gui
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_workspace
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_two_plots
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_population_tab
+# Cu un CSV Population generat pentru care exista si imaginea de trase:
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_trace_display /cale/NUME_eye_population.csv
+```
+
+Testele sunt separate in [teste/](teste/), pe categorii: analiza semnalului,
+afisare, export, ajutor, conversie Ansys si interfata. Capturile, rapoartele si sesiunile de
+verificare sunt generate in `teste/rezultate/<categorie>/`; previzualizarea
+traseelor fine este in `teste/rezultate/afisare_trase/`.
+Datele demonstrative din `examples/` sunt folosite
+de butonul Exemple al aplicatiei.
+
+Daca muti folderul in alta locatie, interpretorul folosit de lansator
+ramane in `.venv/bin/python`. Pentru mutarea pe alt calculator sau daca
+mediul nu mai functioneaza, recreeaza-l folosind `requirements.txt`.
+
+Rezultatele analizei sunt observationale, pentru datele si masca selectate;
+nu reprezinta certificare PCI-SIG/JEDEC/IEEE.

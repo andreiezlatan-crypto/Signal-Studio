@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Convert an Ansys eye-grid CSV export to Time_s,Voltage_V,Population CSV.
+
+Only the standard library is used. The source file is never modified.
+
+Usage:
+    python convert_eye_csv_for_ansys.py input.csv [-o output.csv] [--skip-zero]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+OUTPUT_HEADER = ("Time_s", "Voltage_V", "Population")
+
+
+def open_text(path: Path):
+    """Open the file with the right encoding (oscilloscopes often write UTF-16)."""
+    with path.open("rb") as f:
+        head = f.read(4)
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")):
+        enc = "utf-16"
+    else:
+        enc = "utf-8-sig"
+    return path.open("r", encoding=enc, errors="replace", newline="")
+
+
+def detect_delimiter(path: Path) -> str:
+    with open_text(path) as f:
+        sample = "".join(f.readline() for _ in range(12))
+    return ";" if sample.count(";") > sample.count(",") else ","
+
+
+def num(text: str, what: str, decimal_comma: bool) -> float:
+    t = text.strip()
+    if decimal_comma:
+        t = t.replace(",", ".")
+    try:
+        v = float(t)
+    except ValueError as exc:
+        raise ValueError(f"Valoare numerica invalida pentru {what}: {text!r}") from exc
+    if not math.isfinite(v):
+        raise ValueError(f"Valoare non-finita pentru {what}: {text!r}")
+    return v
+
+
+def clean(row: list[str]) -> list[str]:
+    """Strip cells and drop trailing empty cells (rows often end with a comma)."""
+    row = [c.strip() for c in row]
+    while row and row[-1] == "":
+        row.pop()
+    return row
+
+
+def merge_decimal_commas(row: list[str], expected: int) -> list[str]:
+    """Some exports write metadata floats with a decimal comma although ',' is also
+    the field separator: '3,895183E-5,-4,985834E-3' is really 2 numbers, not 4.
+    If a line has exactly 2*expected tokens, glue the tokens back together in pairs."""
+    if len(row) == 2 * expected:
+        return [f"{row[2 * k]}.{row[2 * k + 1]}" for k in range(expected)]
+    return row
+
+
+def fmt(x: float) -> str:
+    return format(x, ".12g")
+
+
+def convert(input_path: Path, output_path: Path, skip_zero: bool = False,
+            time_scale: float = 1.0, volt_scale: float = 1.0) -> int:
+    input_path = input_path.resolve()
+    output_path = output_path.resolve()
+    if input_path == output_path:
+        raise ValueError("Fisierul de iesire nu poate fi cel sursa")
+    if not input_path.is_file():
+        raise FileNotFoundError(f"Fisierul nu exista: {input_path}")
+    if not output_path.parent.is_dir():
+        raise FileNotFoundError(f"Folderul de iesire nu exista: {output_path.parent}")
+
+    delim = detect_delimiter(input_path)
+    dec_comma = delim == ";"
+
+    # ---- read metadata + data ------------------------------------------------
+    headers: list[list[str]] = []
+    values: list[list[str]] = []
+    data: list[list[str]] = []
+    with open_text(input_path) as src:
+        for raw in csv.reader(src, delimiter=delim):
+            row = clean(raw)
+            if not row:
+                continue  # blank line
+            if row[0].startswith("%"):
+                headers.append(row)
+                continue
+            if not headers:
+                continue  # title / junk before the metadata
+            if len(values) < 4:
+                values.append(row)
+            else:
+                data.append(row)
+
+    if not headers or "Time_Per_Column" not in headers[0][0]:
+        raise ValueError(
+            "Nu e un export 'eye grid' (lipseste linia '%Time_Per_Column,...'). "
+            "Un CSV brut de osciloscop (timp,tensiune) nu poate fi convertit cu acest script."
+        )
+    if len(values) < 4:
+        raise ValueError(f"Metadate incomplete: {len(values)} din 4 linii de valori")
+    if not data:
+        raise ValueError("Nu exista randuri de populatie dupa metadate")
+
+    # ---- metadata ------------------------------------------------------------
+    def need(row, n, what):
+        if len(row) < n:
+            raise ValueError(f"{what}: {len(row)} campuri, minim {n} necesare")
+
+    if not dec_comma:
+        values[0] = merge_decimal_commas(values[0], 4)
+        values[1] = merge_decimal_commas(values[1], 4)
+    need(values[0], 4, "linia pas/origine")
+    need(values[2], 4, "linia indecsi grid")
+    need(values[3], 3, "linia dimensiuni totale")
+
+    time_step = num(values[0][0], "time step", dec_comma)
+    time_origin = num(values[0][1], "time origin", dec_comma)
+    volt_step = num(values[0][2], "volts per row", dec_comma)
+    volt_origin = num(values[0][3], "voltage of row 0", dec_comma)
+    time_step *= time_scale
+    time_origin *= time_scale
+    volt_step *= volt_scale
+    volt_origin *= volt_scale
+    if time_step <= 0 or volt_step <= 0:
+        raise ValueError("Pasii pe timp/tensiune trebuie sa fie pozitivi")
+
+    grid_rows = int(num(values[2][0], "rows in grid", dec_comma))
+    first_row = int(num(values[2][1], "first row index", dec_comma))
+    grid_cols = int(num(values[2][2], "cols in grid", dec_comma))
+    first_col = int(num(values[2][3], "first col index", dec_comma))
+    total_cols = int(num(values[3][1], "total columns", dec_comma))
+    total_rows = int(num(values[3][2], "total rows", dec_comma))
+
+    n_rows = len(data)
+    n_cols = max(len(r) for r in data)
+
+    # Decide how the data block maps onto the grid
+    if (n_rows, n_cols) == (grid_rows, grid_cols):
+        row_off, col_off = first_row, first_col
+    elif (n_rows, n_cols) == (total_rows, total_cols):
+        row_off, col_off = 0, 0
+    else:
+        row_off, col_off = 0, 0
+        print(
+            f"Atentie: datele au {n_rows}x{n_cols} (randuri x coloane), dar metadatele "
+            f"declara grid {grid_rows}x{grid_cols} / total {total_rows}x{total_cols}. "
+            f"Folosesc dimensiunea reala, fara offset.",
+            file=sys.stderr,
+        )
+
+    # ---- write ---------------------------------------------------------------
+    temp_name = None
+    written = 0
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", newline="", prefix=output_path.name + ".",
+            suffix=".tmp", dir=output_path.parent, delete=False,
+        ) as tmp:
+            temp_name = tmp.name
+            w = csv.writer(tmp, lineterminator="\n")
+            w.writerow(OUTPUT_HEADER)
+            for i, row in enumerate(data):
+                v = volt_origin + (row_off + i) * volt_step
+                for j in range(n_cols):
+                    text = row[j] if j < len(row) else "0"
+                    if text == "":
+                        text = "0"
+                    pop = num(text, f"populatie r{i + 1} c{j + 1}", dec_comma)
+                    if pop < 0:
+                        raise ValueError(f"Populatie negativa la r{i + 1} c{j + 1}")
+                    if skip_zero and pop == 0:
+                        continue
+                    t = time_origin + (col_off + j) * time_step
+                    w.writerow((fmt(t), fmt(v), fmt(pop)))
+                    written += 1
+        os.replace(temp_name, output_path)
+        temp_name = None
+    finally:
+        if temp_name:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+    return written
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("input_csv", type=Path)
+    p.add_argument("-o", "--output", type=Path)
+    p.add_argument("--time-scale", type=float, default=1.0,
+                   help="inmultire valori timp (ex. 1e-12 daca fisierul e in ps)")
+    p.add_argument("--volt-scale", type=float, default=1.0,
+                   help="inmultire valori tensiune (ex. 1e-6 daca fisierul e in uV)")
+    p.add_argument("--skip-zero", action="store_true", help="omite punctele cu populatie 0")
+    a = p.parse_args()
+    out = a.output or a.input_csv.with_name(a.input_csv.stem + "_ansys_import.csv")
+    try:
+        n = convert(a.input_csv, out, a.skip_zero, a.time_scale, a.volt_scale)
+    except (OSError, ValueError, csv.Error) as exc:
+        p.error(str(exc))
+    print(f"Creat: {out.resolve()}")
+    print(f"Randuri de date: {n}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

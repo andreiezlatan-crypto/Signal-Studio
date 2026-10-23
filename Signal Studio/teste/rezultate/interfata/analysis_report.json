@@ -1,0 +1,199 @@
+{
+  "tool": "Signal Studio",
+  "scope": "Exploratory analysis; not standards certification",
+  "metrics": {
+    "name": "Eye",
+    "kind": "eye",
+    "point_count": 28800,
+    "offset_s": 0.0,
+    "min_v": -0.3827134907375743,
+    "max_v": 0.3803039586099154,
+    "peak_to_peak_v": 0.7630174493474897,
+    "mean_v": -0.012263240342297083,
+    "rms_v": 0.3414140458885281,
+    "std_v": 0.34119373333383635,
+    "population": 40000.0,
+    "configured_ui_s": 4e-10,
+    "configured_bit_rate_hz": 2500000000.0,
+    "eye_height_observed_v": 0.6628714091206318,
+    "eye_width_observed_s": null,
+    "eye_center_s": 2e-10,
+    "vref_v": -0.001205,
+    "histogram_bins_x": 180,
+    "histogram_bins_y": 160,
+    "occupancy_threshold": 1.0,
+    "eye_status": "Deschidere observata la rezolutia histogramei; fara estimare BER.",
+    "eye_bin_time_s": 2.209876543209913e-12,
+    "eye_bin_voltage_v": 0.004768859058421837,
+    "eye_populated_cells": 2703,
+    "eye_total_population": 40000.0,
+    "eye_center_population": 59.0,
+    "eye_level_zero_v": -0.348023886941635,
+    "eye_noise_zero_rms_v": 0.00895943690111009,
+    "eye_level_one_v": 0.34658131241107554,
+    "eye_noise_one_rms_v": 0.006914090496161529,
+    "eye_amplitude_v": 0.6946051993527105,
+    "eye_noise_sum_v": 0.01587352739727162,
+    "eye_q_factor": 43.75871738956402,
+    "eye_height_3sigma_v": 0.6469846171608956,
+    "eye_crossing_population": 32.0,
+    "eye_hist_jitter_pp_s": 4.419753086419748e-12,
+    "eye_hist_jitter_rms_s": 1.987161672854111e-12,
+    "eye_opening_percent": 95.43139178030185,
+    "mask_population_hits": 0.0,
+    "mask_segment_hits": 0,
+    "mask_status": "FARA INTERSECTII OBSERVATE",
+    "mask_covered": true,
+    "mask_result_scope": "Masca selectata, date finite; NU certificare de standard sau BER.",
+    "eye_height_margin_v": 0.48787140912063176,
+    "eye_width_margin_s": null,
+    "opening_limits_result": "NEDETERMINAT"
+  },
+  "markers": [
+    {
+      "name": "Setup",
+      "t": 1e-10,
+      "v": 0.1
+    },
+    {
+      "name": "Hold",
+      "t": 3e-10,
+      "v": -0.1
+    }
+  ],
+  "regions": [
+    {
+      "name": "ROI",
+      "bounds": [
+        5e-11,
+        3.5e-10,
+        -0.2,
+        0.2
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "path": "/Users/andrei/Desktop/convertor csv for ansys/Signal Studio/examples/waveform_data.csv",
+      "name": "Data",
+      "kind": "waveform",
+      "offset_s": 0.0,
+      "note": "Waveform cronologic.",
+      "import_options": {
+        "voltage_column": "2"
+      },
+      "channel": 1,
+      "color": "#4ad9ee",
+      "opacity": 0.45,
+      "role": "Masurat",
+      "line_style": "-",
+      "initial_view": {}
+    },
+    {
+      "path": "/Users/andrei/Desktop/convertor csv for ansys/Signal Studio/examples/waveform_data.csv",
+      "name": "Clock",
+      "kind": "waveform",
+      "offset_s": 0.0,
+      "note": "Waveform cronologic.",
+      "import_options": {
+        "voltage_column": "3"
+      },
+      "channel": 2,
+      "color": "#ffb35c",
+      "opacity": 0.8,
+      "role": "Referinta / clock",
+      "line_style": "--",
+      "initial_view": {}
+    },
+    {
+      "path": "/Users/andrei/Desktop/convertor csv for ansys/Signal Studio/examples/eye_grid.csv",
+      "name": "Eye",
+      "kind": "eye",
+      "offset_s": 0.0,
+      "note": "Histograma: ordinea temporala nu este disponibila.",
+      "import_options": {},
+      "channel": 3,
+      "color": "#ab91ff",
+      "opacity": 1.0,
+      "role": "Nespecificat",
+      "line_style": "-",
+      "initial_view": {}
+    }
+  ],
+  "export_settings": {
+    "format": "png",
+    "background": "white",
+    "width": 960,
+    "height": 640,
+    "dpi": 100,
+    "jpeg_quality": 95,
+    "font_scale": 100,
+    "legend": true,
+    "markers": true,
+    "regions": true,
+    "mask": true,
+    "grid": true
+  },
+  "measurement_model": "Date NRZ (UI configurat)",
+  "measurement_scope": "Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
+  "ui_s": 4e-10,
+  "clock_reference": "Clock",
+  "clock_ui_divisions": 2,
+  "clock_threshold_auto": true,
+  "clock_threshold_v": 0.0,
+  "mask_enabled": true,
+  "mask_polygons": [
+    [
+      [
+        1.2e-10,
+        0.0
+      ],
+      [
+        2e-10,
+        0.08750000000000001
+      ],
+      [
+        2.8e-10,
+        0.0
+      ],
+      [
+        2e-10,
+        -0.08750000000000001
+      ]
+    ]
+  ],
+  "mask_custom": false,
+  "mask_geometry": {
+    "shape": "diamond",
+    "width_ps": 160.0,
+    "height_mv": 175.0,
+    "center_ps": 200.0,
+    "center_v": 0.0,
+    "preset_index": 0
+  },
+  "mask_provenance": {
+    "name": "PCIe Gen1 — NXP i.MX8 Rx (referinta)",
+    "ui_ps": 400,
+    "width_ps": 160,
+    "height_mv": 175,
+    "shape": "diamond",
+    "source": "https://www.nxp.com/docs/en/data-sheet/IMX8QM1P3AEC.pdf",
+    "context": "Exemplu Rx Gen1 din datasheet i.MX8QM1P3AEC, tabel 93. Romb construit din dimensiuni; nu geometrie PCI-SIG certificata."
+  },
+  "test_context": "",
+  "histogram_resolution": [
+    512,
+    256
+  ],
+  "eye_center_s": 2e-10,
+  "vref_v": -0.001205,
+  "occupancy_threshold": 1.0,
+  "display_rendering": {
+    "style": "Persistenta luminoasa",
+    "persistence_sigma_px": 0.65,
+    "contrast_percentile": 99.5,
+    "waveform_width": 1.25,
+    "sample_points": false,
+    "measurements_use_unfiltered_data": true
+  }
+}

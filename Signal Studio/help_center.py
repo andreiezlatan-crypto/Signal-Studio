@@ -1,0 +1,321 @@
+"""Offline, searchable help built from the guide, control notes and metric definitions."""
+from dataclasses import dataclass
+from pathlib import Path
+import html
+import re
+import unicodedata
+from PySide6 import QtCore, QtGui, QtWidgets as Q
+from characteristics_panel import GROUPS
+from studio_theme import icon
+
+ROOT=Path(__file__).resolve().parent
+CONTROL_HELP={
+"mode":("Afisare: waveform sau eye", "Semnal in timp arata ordinea cronologica. Eye diagram pliaza un waveform pe UI sau afiseaza histograma importata. Un eye-grid nu poate fi reconstruit cronologic."),
+"xunit":("Unitate X", "Schimba numai unitatea afisata pe axa temporala: s, ms, us, ns sau ps. Nu schimba unitatea sursei sau valorile interne."),
+"yunit":("Unitate Y", "Afiseaza tensiunea in V sau mV. Datele interne raman in volti."),
+"auto_view":("Incadreaza automat / scara X", "Incadreaza orizontal datele. Dezactiveaza pentru centru si timp/div manual. Reset zoom sau Home reactiveaza incadrarea pe ambele axe."),
+"center":("Centru fereastra (ns)", "Centrul axei X in nanosecunde. Modificarea valorii activeaza scara X manuala. Intervalul este centru +/- 5 x timp/div."),
+"tdiv":("Timp/div (ns)", "Durata unei diviziuni; sunt folosite 10 diviziuni pe latimea ferestrei. Un numar mai mic arata mai multe detalii. Nu schimba pasul temporal al sursei."),
+"auto_y":("Scara Y automata", "Incadreaza vertical datele. Debifeaza pentru centru Y si tensiune/div manuale."),
+"ycenter":("Centru Y (V)", "Centrul vertical in volti, chiar daca axa Y este afisata in mV. Modificarea valorii dezactiveaza scara Y automata."),
+"vdiv":("Tensiune/div (V)", "Tensiunea pe o diviziune, cu 10 diviziuni in total. Intervalul este centru Y +/- 5 x tensiune/div."),
+"binx":("Binning X", "Numarul maxim de celule temporale ale histogramei eye. Mai multe celule inseamna rezolutie mai fina, dar nu creeaza date noi. O grila discreta nu este supraesantionata artificial."),
+"biny":("Binning Y", "Numarul maxim de celule de tensiune. Afecteaza deschiderea si estimarile din histograma; alege in functie de rezolutia capturii."),
+"log_density":("Densitate logaritmica", "Comprima vizual raportul dintre populatiile mari si mici. Evidentiaza evenimente rare. Nu modifica populatiile sau calculele."),
+"eye_overlay":("Suprapune alte diagrame eye", "Suprapune canalele bifate peste eye-ul selectat. Alege contururi sau densitati din Culori suprapunere eye. Masuratorile raman pentru canalul selectat."),
+"eye_colors":("Culori suprapunere eye", "Contururi CH: densitate selectata si contururi colorate. Densitati colorate CH: paleta proprie fiecarei culori de canal. Densitati originale: paleta aleasa in Aspect, fara recolorare CH. Incearca opacitate 40-60% pentru comparatii."),
+"channel_role":("Tip semnal: Masurat / Simulat / Referinta", "Eticheta descriptiva afisata in lista si legenda. Nu schimba automat calculele, modelul timing sau canalul clock. Alege separat modelul din Legenda / caracteristici."),
+"channel_opacity":("Opacitate / transparenta canal", "100% = complet vizibil; 0% = complet transparent. Regleaza separat fiecare canal pentru comparatii masurat versus simulat. Nu modifica datele sau masuratorile."),
+"opacity_value":("Opacitate numerica (%)", "Aceeasi opacitate ca sliderul, introdusa numeric. Editarea cu rotita este blocata pentru a evita modificari accidentale."),
+"channel_line":("Stil linie canal", "Continua, Intrerupta, Punctata sau Punct-linie. Se aplica waveform-ului si contururilor eye, nu schimba pixelii unei harti de densitate."),
+"channel_color":("Culoare CH", "Alege culoarea canalului selectat. Se aplica identificatorului CH, waveform-ului, contururilor si densitatilor colorate CH."),
+"marker_mode":("Adauga marker prin click", "Activeaza, apoi apasa pe grafic. Trage markerul pentru mutare; numele si coordonatele se pot edita in tabul Markere / delta. Ultimele doua markere dau delta timp si delta tensiune."),
+"roi_mode":("Evidentiaza o zona prin drag / ROI", "Activeaza, apoi trage un dreptunghi pe grafic. Zona are nume, este pastrata in sesiune si poate aparea la export. Statisticile zonei sunt in Masuratori."),
+"zone_name":("Nume zona", "Numele urmatoarei zone evidentiate prin drag. Alege nume diferite pentru a distinge statisticile zonelor."),
+"clock":("Clock / referinta", "Alege un waveform cronologic de referinta. In eye, faza datelor este raportata si normalizata la intervalele clock. Fara clock extern se foloseste timpul modulo UI."),
+"ui":("Unit interval UI (ps)", "Durata unui simbol NRZ in picosecunde. Exemplu: 2.5 Gbit/s inseamna UI = 400 ps. UI este configurat, nu detectat automat; seteaza-l corect inainte de eye sau jitter NRZ."),
+"divisions":("UI pe perioada clock", "Cate intervale unitare incap intre doua fronturi crescatoare de clock. Exemplu: clock la jumatate din rata datelor -> 2 UI/perioada. Este necesar un intreg pozitiv."),
+"clock_auto":("Prag clock automat (5/95%)", "Foloseste mijlocul dintre percentilele 5 si 95 ale tensiunii clock. Debifeaza pentru a introduce Prag clock manual."),
+"clock_threshold":("Prag clock (V)", "Nivelul traversat crescator pentru detectarea fronturilor clock, folosit cand pragul automat este dezactivat."),
+"offset":("Decalaj semnal ales (ps)", "Adauga un offset temporal numai canalului selectat. Nu rescrie fisierul sursa. Util pentru alinierea capturilor masurate si simulate."),
+"align_button":("Aliniaza primul front la referinta", "Deplaseaza primul front crescator al canalului selectat peste primul front al referintei clock. Necesita doua waveform-uri; nu corecteaza diferenta de frecventa si nu este clock recovery."),
+"vref":("Vref / prag date (V)", "Prag pentru fronturi, separarea nivelurilor 0/1 si masurarea latimii eye. O valoare in afara amplitudinii semnalului poate lasa timingul indisponibil."),
+"eye_center":("Centru masurare eye (ps)", "Pozitia orizontala unde se masoara inaltimea eye si nivelurile logice. Uzual este UI/2 pentru un eye cu tranzitiile la margini."),
+"occupancy":("Populatie minima ocupata", "Populatia minima a unei celule pentru a o considera ocupata la masurarea deschiderii eye. O valoare mare poate ignora evenimente rare; nu este o tinta BER."),
+"preset":("Referinta masca / preset protocol", "Incarca geometria si contextul unei referinte. Citeste conditiile si sursa; un nume PCIe/DDR/Ethernet nu reprezinta o limita universala pentru toate punctele de test."),
+"mask_enabled":("Afiseaza si verifica masca", "Deseneaza masca si calculeaza intersectiile observate. Fara intersectii intr-o captura finita nu inseamna certificare sau BER garantat."),
+"shape":("Forma masca", "diamond = romb; rectangle = dreptunghi. O masca importata JSON poate contine poligoane personalizate."),
+"mask_width":("Latime masca (ps)", "Dimensiunea orizontala completa a mastii, in picosecunde. Nu este semilatimea."),
+"mask_height":("Inaltime masca (mV)", "Dimensiunea verticala completa a mastii, in milivolti. Nu este semiinaltimea."),
+"mask_cx":("Centru masca X (ps)", "Pozitia orizontala a centrului mastii in picosecunde."),
+"mask_cy":("Centru masca Y (V)", "Pozitia verticala a centrului mastii in volti. Atentie: inaltimea mastii foloseste mV, centrul Y foloseste V."),
+"test_context":("Punct test / conditii", "Descriere pentru raport: punctul de masura, terminatie, amplitudine, egalizare, mod de test si alte conditii relevante."),
+"render_style":("Redare: Trase fine / Fluent / Persistenta / Celule exacte", "Trase fine deseneaza o densitate de segmente liniare intre esantioanele consecutive din waveform, pe o imagine separata de 2048 x 768 pixeli. Evita fronturile formate din celule groase, fara overshoot de interpolare cubica. Necesita Population generat cu fisierele .population.json si .population.display.npz; daca lipsesc, afiseaza grila fara a inventa trase din populatii. Fluent interpoleaza culorile; Persistenta luminoasa adauga netezire cosmetica; Celule exacte arata grila fara netezire. Datele numerice si testele de masca folosesc populatiile originale, nu densitatea de trase."),
+"smoothing":("Netezire persistenta (px)", "Latimea filtrarii cosmetice in pixeli de histograma. Folosita in Persistenta luminoasa. Nu imbunatateste rezolutia reala a capturii."),
+"contrast":("Saturatie la percentila", "Stabileste plafonul vizual al paletei. Un plafon mai mic face vizibile distributiile slabe, dar satureaza populatiile mari. In Celule exacte se foloseste maximul complet."),
+"line_width":("Grosime traseu", "Grosimea waveform-ului si a contururilor eye. Afecteaza prezentarea, nu amplitudinea numerica."),
+"sample_points":("Arata esantioanele la zoom", "Deseneaza punctele originale cand fereastra randata contine maximum 5000 de puncte. Ajuta la evaluarea rezolutiei temporale."),
+"title":("Titlu grafic", "Textul de titlu; numele canalului selectat este adaugat pe grafic."),
+"xlabel":("Eticheta X", "Numele axei orizontale; unitatea selectata este adaugata automat."),
+"ylabel":("Eticheta Y", "Numele axei verticale; unitatea selectata este adaugata automat."),
+"xfont":("Font axa X", "Marimea textelor axei X, inclusiv valorile gradatiilor."),
+"yfont":("Font axa Y", "Marimea textelor axei Y, inclusiv valorile gradatiilor."),
+"mfont":("Font markere", "Marimea etichetelor markerelor si zonelor."),
+"dpi":("Rezolutie export (DPI)", "Densitatea de export. Dimensiunile finale in pixeli, fundalul si calitatea sunt configurate in Export. Mai multi DPI nu creeaza esantioane noi."),
+"cmap":("Paleta eye", "turbo, viridis, inferno, plasma sau cividis. Controleaza densitatea originala; in modul Densitati colorate CH se folosesc culorile canalelor."),
+}
+
+
+@dataclass(frozen=True)
+class Article:
+    title: str
+    body: str
+    category: str
+
+
+def normalize(text):
+    return "".join(c for c in unicodedata.normalize("NFKD",text.casefold()) if not unicodedata.combining(c))
+
+
+def build_articles():
+    articles=[Article("Creare Population: WRITE.csv -> eye-grid", "Tabul separat Creare Population transforma un waveform cronologic cu timp si tensiune intr-un CSV Time_s,Voltage_V,Population. "
+        "Nu este necesara o coloana Population in sursa. Pentru tutorialul complet, de la exportul Ansys pana la reimport si Trase fine, "
+        "cauta walkthrough population in Ajutor; sectiunea WALKTHROUGH COMPLET include toate etapele si exemplul WRITE cu UI=2500 ps.\n\n"
+        "1. Alege WRITE.csv sau Foloseste sursa graficului activ. Confirma canalul si unitatile sursa; pentru Time [us], unitatea auto citeste microsecundele. "
+        "Setari manuale permite maparea timpului, tensiunii, separatorului si multiplicatorilor.\n"
+        "2. Calculator UI accepta direct 2.5e-9 cu unitatea s, sau 2.5 ns ori 2500 ps. Apasa Converteste si aplica UI. "
+        "Valoarea este obligatorie si nu este ghicita automat din fisier.\n"
+        "Fereastra eye permite 1 UI sau 2 UI (implicit 2). La UI=2500 ps, doua UI acopera 5 ns, fara schimbarea ratei bitilor. "
+        "Aranjamentul implicit Automat — un ochi central foloseste timp negativ in stanga: la 2 UI si UI=2500 ps, axa este -1.25 ... +3.75 ns, "
+        "cu deschiderea centrala la 1.25 ns si portiuni vecine la margini. La 1 UI, fereastra este simetrica in jurul lui zero. "
+        "De la zero pastreaza aranjamentul vechi, cu doua ochiuri complete la 2 UI.\n"
+        "Centreaza automat eye-ul dupa fronturi estimeaza faza tranzitiilor; daca acestea sunt concentrate, le plaseaza la marginile UI "
+        "pentru ca deschiderea eye sa nu fie taiata de marginea ferestrei. Daca estimarea nu este sigura, ramane originea manuala si apare o explicatie.\n"
+        "3. Origine faza / offset aplica faza = (timp - origine) modulo UI. Ignora inceputul capturii elimina durata specificata in ns, masurata de la primul esantion.\n"
+        "4. Alege celulele X si Y, implicit 256 x 256. Limiteaza X la esantioanele reale / UI poate reduce automat X pentru un export AEYEPROBE cu pas uniform. "
+        "Include celulele cu populatie zero pastreaza grila completa; debifata exporta numai celulele ocupate.\n"
+        "5. Verifica destinatia, implicit NUME_eye_population.csv, si apasa Creeaza Population. Generarea ruleaza in fundal.\n"
+        "6. Deschide eye-ul generat importa rezultatul in analiza, cu UI-ul folosit la creare.\n\n"
+        "Population este numarul intreg de esantioane observate in celula, nu o valoare 1 adaugata fiecarui rand sursa. "
+        "Programul verifica suma Population = numarul esantioanelor utilizate. Sunt agregate toate esantioanele ramase din captura, inclusiv la fereastra 2 UI; "
+        "populatia nu este dublata pentru desen. Deschide eye-ul generat incadreaza automat fereastra completa, inclusiv daca vechiul grafic era marit prin zoom. "
+        "Timpul si tensiunea din CSV reprezinta centrele celulelor, "
+        "in secunde si volti; amplitudinea nu este normalizata. Nu se adauga esantioane prin interpolare si nu se separa RJ/DJ. "
+        "Rezultatul este o histograma a capturii, nu un export statistic nativ Ansys si nu o probabilitate BER. "
+        "Sursa ramane intacta. UI-ul corect este necesar chiar daca fisierul final are Population. "
+        "Langa CSV este creat un fisier .population.json cu UI, axa timpului si aranjamentul. La reimport acestea sunt aplicate automat; "
+        "Se creeaza si .population.display.npz pentru Trase fine: o imagine de densitate din segmente liniare intre esantioanele consecutive, "
+        "separata de populatiile CSV. Pastreaza toate cele trei fisiere impreuna daca le muti; waveform-ul original nu mai este necesar pentru afisare. "
+        "Daca imaginea lipseste sau este modificata, se afiseaza grila originala. Metadatele sunt legate de continutul CSV si sunt ignorate daca acesta a fost schimbat. "
+        "Centrarea pe timp nu recentreaza tensiunea: axa Y foloseste valorile fizice din date. "
+        "Salveaza sesiunea pastreaza si setarile acestui tab; generarea nu reporneste automat la deschidere.","Creare Population"),
+        Article("Spatiu de lucru: 1, 2 sau 3 grafice independente", "Bara de sus permite 1 grafic, 2 coloane, 2 randuri, 3 coloane, 3 randuri sau 1 + 2. "
+        "Fiecare panou G1/G2/G3 are propriul canal, mod Timp/Eye, UI, Vref, referinta clock, masca, markere, zoom, opacitate si tabel. "
+        "Apasa intr-un grafic sau pe G1/G2/G3 pentru a-l activa. Setarile din panoul lateral urmaresc graficul activ.\n\n"
+        "Canalele importate apar in toate cele trei selectoare. Datele numerice pot fi partajate in memorie, dar setarile de afisare si masuratorile sunt separate. "
+        "Redenumirea si stergerea unui canal se propaga intre grafice.\n\n"
+        "Manerul cu sageti din antet se poate trage peste alt panou pentru a schimba pozitiile. "
+        "Separatoarele dintre grafice si dintre grafic/tabel se trag pentru redimensionare. "
+        "Pictograma de maximizare din antet afiseaza numai acel grafic; apasa din nou sau Esc pentru revenire.\n\n"
+        "Salveaza pastreaza toate cele trei configuratii, pozitiile, dimensiunile, zoomul si setarile convertorului. "
+        "Deschide accepta si sesiunile mai vechi cu un singur grafic.","Spatiu de lucru"),
+        Article("Inchide si redeschide grafice: 3 -> 2 -> 1", "X din antet inchide numai panoul respectiv. Din trei grafice ramai cu doua, apoi cu unul. "
+                "Programul pastreaza cel putin un panou deschis. Configuratia, canalul, markerele si tabelul panoului inchis raman in memorie si in sesiune. "
+                "Meniul Panouri > Arata / redeschide G1/G2/G3 il adauga din nou in aranjament. "
+                "Alegerea unui preset cu trei grafice redeschide panourile necesare. "
+                "Setarile 2 coloane si 2 randuri sunt disponibile direct in lista de aranjamente. "
+                "Sterge din lista canalelor este o alta comanda: elimina canalul din catalogul tuturor graficelor.","Spatiu de lucru"),
+        Article("Ansys AEYEPROBE: vad niveluri de tensiune, nu eye", "Un CSV cu Time [us] si AEYEPROBE(...) [V] poate contine waveform cronologic, nu o histograma eye deja pliata. "
+                "In WRITE.csv verificat local, timpul creste continuu, iar tensiunea este absoluta; nivelurile logice nu sunt recentrate automat la zero.\n\n"
+                "La import alege Ansys Eye (din waveform) si introdu UI pentru eye in ps, exact ca in raportul Ansys. "
+                "Interpretarea este sugerata pentru antetele AEYEPROBE; UI nu este detectat automat. Alegerea eye simpla este pentru o grila deja pliata. "
+                "Cu UI nepotrivit fronturile se suprapun gresit si pot ramane vizibile mai ales benzi/niveluri. "
+                "UI si Vref se pot corecta si dupa import, in Sincronizare, cu afisarea Eye selectata.\n\n"
+                "Time [us] se converteste in secunde la citire, iar tensiunile [V] se pastreaza. "
+                "Cititorul numeric dedicat evita construirea a milioane de randuri de text in memorie. "
+                "La esantionare uniforma, binning-ul temporal al unui eye fara clock extern este limitat la numarul de esantioane/UI, "
+                "pentru a evita golurile artificiale dintre fazele esantionate. Rezolutia fizica nu este imbunatatita prin netezire.\n\n"
+                "Referinta Ansys pentru UI si offset: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v242/en/Subsystems/HFSS/Content/Circuit/2DandCircuitEyeDiagramPlot.htm", "Import Ansys"),
+        Article("Tabele pe grafice si caracteristici complete", "Fiecare grafic are un tabel propriu cu valori si unitati. Tabelul nu descrie celelalte canale suprapuse: masuratorile sunt pentru canalul principal selectat in antet. "
+        "Trage separatorul dintre desen si tabel pentru a mari zona dorita. Butonul global Tabele ascunde/arata toate tabelele.\n\n"
+        "Pictograma raport/document din antetul unui grafic deschide caracteristicile complete, cautarea, modelele timing, editorul de markere si jurnalul acelui grafic. "
+        "Graficul activ este indicat in titlul panoului Setari si in bara de stare. Raport salveaza rapoartele celor trei grafice; Export salveaza graficul activ.","Spatiu de lucru"),
+        Article("Suprapunere in fiecare grila", "Pictograma semnal din antetul fiecarui panou activeaza Suprapune canalele bifate. "
+        "Dezactivata: se deseneaza numai canalul principal. Activata in Timp: waveform-urile bifate sunt suprapuse. "
+        "Activata in Eye: se folosesc contururile sau densitatile alese in Culori suprapunere eye. "
+        "Setarile sunt independente intre G1/G2/G3. Opacitatea si culoarea se regleaza din panoul Setari al graficului activ.","Spatiu de lucru"),
+        Article("Doar grafice, Setari si redimensionare", "Setari ascunde sau arata panoul lateral, lasand mai mult loc graficelor. "
+        "Panoul poate fi tras de bara de titlu in dreapta sau lasat flotant. Tabele controleaza separat tabelele compacte.\n\n"
+        "Doar grafice sau F11 ascunde simultan setarile si tabelele. Apasa din nou F11 sau Esc pentru revenire la vizibilitatea anterioara. "
+        "Bara compacta de sus si selectoarele canalelor raman accesibile. Maximizarea unui singur panou este separata de modul Doar grafice.","Spatiu de lucru"),
+        Article("Convertor Ansys integrat", "Tabul Convertor Ansys este in aceeasi aplicatie. Nu deschide un program Tk separat.\n\n"
+        "1. Alege un CSV sau Foloseste sursa graficului activ. Se foloseste sursa originala si maparea coloanelor, fara zoomul, markerii sau decalajele graficului.\n"
+        "2. Alege presetul: Automat, PCIe, DDR / RAM, Ethernet, USB sau Manual. Presetul sugereaza canalul doar cand alegerea este neambigua.\n"
+        "3. Verifica structura, separatorul, coloanele, unitatile si multiplicatorii din Setari manuale. Populatie poate fi none pentru waveform.\n"
+        "4. Numarul de puncte este calculat in fundal. Alege Complet sau o limita, inclusiv Personalizat. Reducerea necesita populatii reale de eye-grid si pastreaza suma lor.\n"
+        "5. Verifica destinatia si apasa Converteste pentru Ansys. Sursa nu este suprascrisa. Numarul final poate fi sub limita; celulele cu populatie zero pot fi omise.\n"
+        "6. Deschide rezultatul in analiza il importa ca un canal nou, disponibil in toate graficele.\n\n"
+        "Numararea si conversia ruleaza in fundal; poti reveni la analiza. Lista de canale se actualizeaza si cand schimbi separatorul. "
+        "Un waveform fara populatie nu este grupat artificial ca eye-grid. "
+        "Importul Ansys este descris in ghidul complet din ajutor.","Convertor Ansys"),
+        Article("Pornire rapida", "1. Importa CSV si confirma coloanele si unitatile sursa.\n"
+        "2. Selecteaza un canal CH din lista. Bifele aleg canalele suprapuse.\n"
+        "3. Alege Semnal in timp sau Eye diagram. Pentru eye seteaza UI si Vref.\n"
+        "4. Compara canalele prin culoare, linie, opacitate si decalaj.\n"
+        "5. Citeste Legenda / caracteristici si alege modelul timing corect.\n"
+        "6. Exporta graficul, raportul JSON sau salveaza sesiunea.\n\n"
+        "F1: ajutor pentru controlul selectat. Rotita peste meniuri deruleaza, fara editarea valorilor. "
+        "Rotita peste grafic face zoom; Home / Reset zoom incadreaza tot. "
+        "Trage separatorul dintre grafic si caracteristici pentru a mari panoul dorit.","Introducere"),
+        Article("Cum caut in ajutor", "Scrie unul sau mai multe cuvinte: jitter RMS, export transparent, prag clock, UI, sincronizare, masca. "
+                "Cautarea ignora diacriticele si diferenta dintre litere mari/mici. Toate cuvintele trebuie sa fie prezente in articol. "
+                "Selecteaza un rezultat din stanga. Sterge cautarea pentru cuprinsul complet. "
+                "Ctrl+F sau Command+F selecteaza cautarea. Esc inchide ajutorul. "
+                "Salveaza ghid TXT exporta ghidul si definitiile intr-un document text.","Introducere"),
+        Article("Model timing: General, Clock periodic, Date NRZ", "General / fara model: masuratori generale si intervale intre fronturi. Pentru date NRZ, intervalele variabile pot fi siruri de mai multi biti.\n\n"
+                "Clock / periodic: calculeaza TIE fata de o grila ajustata liniar pe fronturile crescatoare. Se elimina offsetul si deriva liniara; nu este PLL/CDR si nu este TIE fata de clock-ul extern.\n\n"
+                "Date NRZ (UI configurat): seteaza UI si Vref in Sincronizare. Jitterul de faza foloseste fronturi crescatoare si descrescatoare modulo UI; cu referinta externa faza este normalizata la intervalele clock. Nu este TIE neimpachetat.\n\n"
+                "Tipul Masurat / Simulat / Referinta este o eticheta separata si nu selecteaza modelul timing. "
+                "Un eye-grid importat nu are ordine temporala; valorile cronologice sunt N/A. RJ/DJ/TJ la BER nu sunt extrapolate.","Masuratori"),
+        Article("Bara graficului: pictograme si navigare", "Home / Reset zoom: incadreaza toate datele pe X si Y.\n"
+                "Inapoi / Inainte: revine intre vederile din istoricul zoomului.\n"
+                "Deplasare (pan): activeaza si trage graficul pentru deplasarea axelor.\n"
+                "Zoom dreptunghiular: activeaza si trage peste zona dorita.\n"
+                "Configurare subplot / axe: comenzile Matplotlib pentru organizarea graficului.\n"
+                "Salvare rapida: dialogul standard Matplotlib. Pentru fundal, pixeli, DPI, JPEG si straturi, "
+                "foloseste butonul Export din partea de sus a aplicatiei.\n"
+                "Dezactiveaza pan/zoom pentru a adauga sau muta markere. "
+                "Caracteristicile sunt calculate pe sursa integrala, independent de zoom.","Navigare"),
+        Article("Export: fiecare setare", "Format: PNG fara pierderi, JPEG comprimat, SVG/PDF cu axe si trase vectoriale; densitatea ramane imagine.\n"
+                "Fundal: alb, negru, ca pe ecran sau transparent cu text inchis/deschis. JPEG necesita fundal opac.\n"
+                "Dimensiuni: HD, Full HD, 4K, dimensiunea graficului sau Personalizat. Latime/inaltime stabilesc pixelii PNG/JPEG.\n"
+                "DPI: densitatea fizica; la pixeli fixi schimba dimensiunea fizica si marimea relativa a textelor.\n"
+                "Calitate JPEG: 1-100; 95 este implicit.\n"
+                "Scara fonturilor: 25-300%, numai pentru export.\n"
+                "Include in export: legenda CH, markere, zone, masca si grila pot fi ascunse separat.\n"
+                "Alege fisierul: deschide destinatia; extensia trebuie sa corespunda formatului.\n"
+                "Aspectul din aplicatie este restaurat dupa salvare.","Export"),
+        Article("Depanare: N/A, eye gol, suprapunere, zoom", "N/A: model timing neales, lipsa fronturilor, prea putine date sau informatie indisponibila in eye-grid. Citeste definitia randului.\n"
+                "Eye gol/incorect: verifica unitatile SURSA, interpretarea waveform/eye, UI, Vref si centrul masurarii.\n"
+                "Un canal acopera altul: bifeaza canalele, activeaza suprapunerea eye si coboara opacitatea la 40-60%.\n"
+                "Nu revii din zoom: apasa Home sau Reset zoom; se reactiveaza scara automata pe ambele axe.\n"
+                "Nu se aliniaza: eye-grid nu are ordine temporala; pentru aliniere sunt necesare doua waveform-uri si un prag traversat.\n"
+                "Fara intersectii nu certifica standardul: verifica punctul de test si suportul datelor.\n"
+                "Fisiere mutate: sesiunea contine cai catre surse, nu copiile datelor.\n"
+                "Valori care se schimbau la scroll: rotita peste controale este blocata intentionat; foloseste tastatura, sagetile sau sliderul.","Depanare")]
+    guide=ROOT/"GHID_SIGNAL_STUDIO.txt"
+    if guide.exists():
+        lines=guide.read_text(encoding="utf-8").splitlines();sections=[];start=0;title="Ghid general"
+        for i in range(len(lines)-1):
+            if lines[i].strip() and re.fullmatch(r"[-=]{3,}",lines[i+1].strip()):
+                if i>start and "\n".join(lines[start:i]).strip():sections.append(Article(title,"\n".join(lines[start:i]).strip(),"Ghid complet"))
+                title=lines[i].strip();start=i+2
+        if start<len(lines):sections.append(Article(title,"\n".join(lines[start:]).strip(),"Ghid complet"))
+        articles.extend(sections)
+    articles.extend(Article(title,body,"Controale si setari") for title,body in CONTROL_HELP.values())
+    for group,rows in GROUPS.items():
+        articles.extend(Article(label,definition+"\n\nGrup: "+group+
+            "\nGasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; "
+            "pentru detalii cauta model timing sau sectiunea de masuratori din ghid.","Dictionar masuratori")
+            for _,label,definition in rows)
+    return articles
+
+
+def search_articles(articles,query):
+    tokens=normalize(query).split()
+    scored=[]
+    for i,article in enumerate(articles):
+        title=normalize(article.title);text=title+" "+normalize(article.body)+" "+normalize(article.category)
+        if all(token in text for token in tokens):
+            score=sum(4 if token in title else 1 for token in tokens)
+            scored.append((-score,i,article))
+    return [(i,a) for _,i,a in sorted(scored)]
+
+
+def guide_text():
+    return "SIGNAL STUDIO — AJUTOR SI REFERINTA COMPLETA\n"+"="*48+"\n\n"+"\n\n".join(
+        f"{a.category} / {a.title}\n{'-'*len(a.title)}\n{a.body}" for a in build_articles())
+
+
+def attach_control_help(studio):
+    for attr,(title,body) in CONTROL_HELP.items():
+        widget=getattr(studio,attr,None)
+        if widget is not None:
+            widget.setProperty("help_query",title);widget.setProperty("help_description",body)
+            widget.setToolTip(title+"\n\n"+body+"\n\nF1: deschide ajutorul.")
+            widget.setWhatsThis(body)
+    studio.characteristics.model.setProperty("help_query","Model timing")
+    tree=studio.characteristics.tree
+    tree.itemSelectionChanged.connect(lambda:tree.setProperty("help_query",tree.currentItem().text(0) if tree.currentItem() else ""))
+
+
+class HelpCenter(Q.QDialog):
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Signal Studio — Ajutor");self.resize(1080,760)
+        screen=QtGui.QGuiApplication.primaryScreen()
+        if screen:
+            available=screen.availableGeometry()
+            self.resize(min(1080,available.width()-40),min(760,available.height()-60))
+        self.articles=build_articles()
+        outer=Q.QVBoxLayout(self);outer.setContentsMargins(20,20,20,16);outer.setSpacing(12)
+        heading=Q.QLabel("Ajutor & ghid de utilizare");heading.setObjectName("brandTitle");outer.addWidget(heading)
+        sub=Q.QLabel("Controale explicate, definitii si pasi de lucru • disponibil local, fara internet")
+        sub.setObjectName("muted");sub.setWordWrap(True);outer.addWidget(sub)
+        self.search=Q.QLineEdit();self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText("Cauta in tot ghidul: jitter, UI, export transparent, clock...")
+        self.search.addAction(icon("search"),Q.QLineEdit.LeadingPosition);outer.addWidget(self.search)
+        split=Q.QSplitter();outer.addWidget(split,1)
+        self.results=Q.QListWidget();self.results.setWordWrap(True);split.addWidget(self.results)
+        self.browser=Q.QTextBrowser();self.browser.setOpenExternalLinks(True);split.addWidget(self.browser)
+        self.browser.document().setDefaultStyleSheet("body {color:#dce7f5;font-size:14px;} h1 {color:#78e0e6;font-size:23px;} p {line-height:1.5;} a {color:#6cdae3;}")
+        split.setSizes([320,740])
+        bottom=Q.QHBoxLayout();outer.addLayout(bottom)
+        self.count=Q.QLabel();self.count.setObjectName("muted");bottom.addWidget(self.count,1)
+        save=Q.QPushButton("Salveaza ghid TXT");save.setIcon(icon("export"));save.clicked.connect(self.save_guide);bottom.addWidget(save)
+        close=Q.QPushButton("Inchide");close.clicked.connect(self.close);bottom.addWidget(close)
+        self.search.textChanged.connect(self.update_results)
+        self.results.currentItemChanged.connect(self.show_article)
+        self.find_shortcut=QtGui.QShortcut(QtGui.QKeySequence.Find,self)
+        self.find_shortcut.activated.connect(self.focus_search)
+        self.update_results()
+
+    def focus_search(self):
+        self.search.setFocus();self.search.selectAll()
+
+    def update_results(self):
+        previous=self.results.currentItem()
+        previous=previous.data(QtCore.Qt.UserRole) if previous else None
+        matches=search_articles(self.articles,self.search.text())
+        self.results.blockSignals(True);self.results.clear();current=0
+        for row,(i,article) in enumerate(matches):
+            item=Q.QListWidgetItem(article.title+"\n"+article.category)
+            item.setData(QtCore.Qt.UserRole,i);item.setToolTip(article.title)
+            self.results.addItem(item)
+            if i==previous:current=row
+        self.results.blockSignals(False)
+        self.count.setText(f"{len(matches)} articole" if not self.search.text().strip() else f"{len(matches)} rezultate")
+        if matches:self.results.setCurrentRow(current)
+        else:self.browser.setHtml("<h1>Niciun rezultat</h1><p>Incearca mai putine cuvinte sau termeni precum UI, jitter, export, clock ori masca.</p>")
+
+    def show_article(self,item,*_):
+        if item is None:return
+        article=self.articles[item.data(QtCore.Qt.UserRole)]
+        paragraphs=[]
+        for part in article.body.split("\n\n"):
+            escaped=html.escape(part).replace("\n","<br>")
+            escaped=re.sub(r"(https?://[^\s<]+)",r'<a href="\1">\1</a>',escaped)
+            paragraphs.append("<p>"+escaped+"</p>")
+        self.browser.setHtml("<body><p>"+html.escape(article.category)+"</p><h1>"+html.escape(article.title)+"</h1>"+"".join(paragraphs)+"</body>")
+        self.browser.verticalScrollBar().setValue(0)
+
+    def open_topic(self,topic=""):
+        self.search.setText(topic)
+        if self.results.count():self.results.setCurrentRow(0)
+        self.show();self.raise_();self.activateWindow();self.focus_search()
+
+    def save_guide(self):
+        path,_=Q.QFileDialog.getSaveFileName(self,"Salveaza ghidul","GHID_INTERFATA_SIGNAL_STUDIO.txt","Text (*.txt)")
+        if not path:return
+        try:Path(path).write_text(guide_text(),encoding="utf-8")
+        except OSError as exc:Q.QMessageBox.warning(self,"Salvarea ghidului",str(exc))

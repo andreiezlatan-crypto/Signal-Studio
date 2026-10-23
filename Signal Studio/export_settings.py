@@ -1,0 +1,142 @@
+"""Export customization with guaranteed restoration of the on-screen figure."""
+from __future__ import annotations
+from contextlib import contextmanager
+from dataclasses import dataclass, fields
+from pathlib import Path
+import math
+from matplotlib.text import Text
+from matplotlib import rc_context, rcParams
+
+
+@dataclass
+class ExportSettings:
+    format: str = "png"
+    background: str = "white"
+    width: int = 1920
+    height: int = 1080
+    dpi: int = 300
+    jpeg_quality: int = 95
+    font_scale: int = 100
+    legend: bool = True
+    markers: bool = True
+    regions: bool = True
+    mask: bool = True
+    grid: bool = True
+
+    @classmethod
+    def from_dict(cls,value):
+        names={f.name for f in fields(cls)}
+        return cls(**{k:v for k,v in value.items() if k in names})
+
+    def validate(self):
+        if self.format not in ("png","jpg","svg","pdf"):
+            raise ValueError("Format de export necunoscut.")
+        if self.background not in ("screen","white","black","transparent","transparent_dark"):
+            raise ValueError("Fundal de export necunoscut.")
+        for value,minimum,maximum,name in (
+            (self.width,64,8192,"latime"),(self.height,64,8192,"inaltime"),
+            (self.dpi,72,600,"DPI"),(self.jpeg_quality,1,100,"calitate JPEG"),
+            (self.font_scale,25,300,"scara font")):
+            if not isinstance(value,int) or not minimum<=value<=maximum:
+                raise ValueError(f"Valoare invalida pentru {name}.")
+        if self.format=="jpg" and self.background.startswith("transparent"):
+            raise ValueError("JPEG nu accepta fundal transparent. Alege PNG sau un fundal alb/negru.")
+
+
+def tag_artist(artist,category):
+    artist.set_gid(f"ss-{category}-{id(artist):x}")
+    return artist
+
+
+@contextmanager
+def export_appearance(figure,settings):
+    """Change presentation temporarily; every changed property is rolled back."""
+    settings.validate()
+    original_size=figure.get_size_inches().copy()
+    original_dpi=figure.dpi
+    changes=[]
+    axes_state=[]
+    def change(obj,prop,value):
+        getter=getattr(obj,"get_"+prop)
+        changes.append((obj,prop,getter()))
+        getattr(obj,"set_"+prop)(value)
+    transparent=settings.background.startswith("transparent")
+    white=settings.background in ("white","transparent")
+    foreground="#162432" if white else "#e5eef6"
+    background="none" if transparent else "#ffffff" if white else "#000000"
+    gridcolor="#536679" if white else "#617b92"
+    try:
+        figure.canvas.draw()  # Ensure labels/ticks/legends exist before snapshot.
+        figure.set_size_inches(settings.width/settings.dpi,settings.height/settings.dpi,forward=False)
+        if settings.background!="screen":
+            change(figure,"facecolor",background)
+            change(figure,"edgecolor",background)
+        for ax in figure.axes:
+            ticks=[(axis,which,axis.get_tick_params(which=which).copy())
+                   for axis in (ax.xaxis,ax.yaxis) for which in ("major","minor")]
+            for axis,which,values in ticks:
+                available=axis.get_major_ticks() if which=="major" else axis.get_minor_ticks()
+                available=available or axis.get_major_ticks()
+                color=available[0].tick1line.get_color() if available else rcParams[axis.axis_name+"tick.color"]
+                label=available[0].label1.get_color() if available else color
+                values.setdefault("color",color)
+                values.setdefault("labelcolor",label)
+            axes_state.append((ax,ax.get_position().frozen(),ax.get_xlim(),ax.get_ylim(),ax.get_in_layout(),ticks))
+            if settings.background!="screen":
+                change(ax,"facecolor",background)
+                for spine in ax.spines.values():change(spine,"edgecolor",gridcolor)
+                for axis in (ax.xaxis,ax.yaxis):
+                    axis.set_tick_params(which="both",colors=foreground)
+            for axis in (ax.xaxis,ax.yaxis):
+                for tick in [*axis.get_major_ticks(),*axis.get_minor_ticks()]:
+                    if settings.background!="screen":change(tick.gridline,"color",gridcolor)
+                    if not settings.grid:change(tick.gridline,"visible",False)
+            legend=ax.get_legend()
+            if legend:
+                if not settings.legend:change(legend,"visible",False)
+                if settings.background!="screen":
+                    change(legend.get_frame(),"facecolor",background)
+                    change(legend.get_frame(),"edgecolor",gridcolor)
+        for text in figure.findobj(match=Text):
+            if settings.background!="screen":
+                change(text,"color",foreground)
+                bbox=text.get_bbox_patch()
+                if bbox is not None:
+                    change(bbox,"facecolor",background)
+                    change(bbox,"edgecolor","none")
+            change(text,"fontsize",text.get_fontsize()*settings.font_scale/100)
+        for artist in figure.findobj():
+            gid=artist.get_gid() or ""
+            for category,include in (("marker",settings.markers),("region",settings.regions),("mask",settings.mask)):
+                if gid.startswith(f"ss-{category}-") and not include:
+                    change(artist,"visible",False)
+        yield
+    finally:
+        for obj,prop,value in reversed(changes):
+            getattr(obj,"set_"+prop)(value)
+        for ax,position,xlim,ylim,in_layout,ticks in axes_state:
+            for axis,which,values in ticks:
+                axis.set_tick_params(which=which,**values)
+            ax.set_position(position,which="both")
+            ax.set_in_layout(in_layout)
+            ax.set_xlim(xlim);ax.set_ylim(ylim)
+        figure.set_size_inches(original_size,forward=False)
+        figure.set_dpi(original_dpi)
+
+
+def export_figure(figure,path,settings):
+    settings.validate()
+    path=Path(path)
+    allowed={"png":(".png",),"jpg":(".jpg",".jpeg"),"svg":(".svg",),"pdf":(".pdf",)}[settings.format]
+    if path.suffix.lower() not in allowed:
+        raise ValueError(f"Extensia trebuie sa fie {allowed[0]} pentru formatul ales.")
+    kwargs=dict(dpi=settings.dpi,format="jpeg" if settings.format=="jpg" else settings.format,
+                transparent=settings.background.startswith("transparent"))
+    if settings.format=="jpg":
+        kwargs["pil_kwargs"]=dict(quality=settings.jpeg_quality,optimize=True)
+    try:
+        with rc_context({"savefig.bbox":None}):
+            with export_appearance(figure,settings):
+                figure.savefig(path,facecolor=figure.get_facecolor(),edgecolor=figure.get_edgecolor(),**kwargs)
+    finally:
+        figure.canvas.draw_idle()

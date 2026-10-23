@@ -1,0 +1,853 @@
+GHID COMPLET — CONVERTOR CSV SI IMPORT IN ANSYS ELECTRONICS DESKTOP
+=================================================================
+Aplicatie: eye_converter_gui.py
+Folder actual: Desktop/convertor csv for ansys/Convertor Ansys
+Pentru numarare automata, limita proprie si analizorul separat,
+vezi si GHID_SIGNAL_STUDIO.txt din folderul vecin "Signal Studio".
+Documentatie Ansys consultata: Circuit Help 2024 R2 si 2025 R2.
+Limita verificarii: pasii Ansys sunt bazati pe documentatia oficiala,
+nu pe o executie intr-o instalare Ansys locala. Denumirile sau pozitia
+comenzilor pot varia in versiunea ta.
+
+CUPRINS
+-------
+ACTUALIZARE: EYE-GRID CU SUTE DE MII DE PUNCTE
+---------------------------------------------
+In aplicatie exista acum Marime import: Complet, maximum 20.000,
+50.000 sau 100.000 puncte. Pentru un import care se blocheaza,
+incepe cu 20.000 si verifica interpretarea axelor, apoi incearca 50.000.
+
+Reducerea grupeaza celule vecine pe ambele axe si aduna populatiile.
+Totalul aparitiilor se pastreaza. Coordonatele devin centrele grupurilor:
+forma fina, varfurile locale si marginile exacte pot fi modificate.
+Aceste variante sunt pentru vizualizare rapida, nu pentru confirmarea
+unei masti sau a unor limite de conformitate.
+
+Iesirea rapida se numeste *_ansys_fast_LIMITA.csv, unde LIMITA este
+numarul ales. Iesirea completa si sursa raman separate.
+Formatul final ramane de trei coloane, deci reteta de import eye-grid
+din sectiunea 8 se aplica si variantelor rapide.
+
+In folderul IMPORT_RAPID_ANSYS sunt patru variante deja pregatite;
+CITESTE_MA.txt indica sursa si numarul exact de puncte.
+
+CUPRINSUL GHIDULUI
+-----------------
+1. Ce face convertorul si ce trebuie sa stii despre date
+2. Pornire si conversie rapida
+3. Explicatia tuturor preset-urilor si controalelor principale
+4. Explicatia tuturor setarilor manuale
+5. Cum arata fiecare format de intrare
+6. Ce contine fisierul exportat
+7. Walkthrough Ansys: proiect nou, Circuit, Import Solution
+8. Reteta Data Table Import: rows, columns, sweep
+9. Cum alegi graficul dupa import
+10. Exemplu complet PCIe
+11. Exemplu complet DDR / RAM
+12. Exemplu complet Ethernet
+13. USB si alte semnale
+14. Erori frecvente si diagnostic
+15. Lista finala de verificare
+16. Surse oficiale
+
+
+1. CE FACE CONVERTORUL SI CE TREBUIE SA STII DESPRE DATE
+======================================================
+
+Convertorul transforma masuratori numerice intr-un CSV standardizat:
+
+    Time_s,Voltage_V,Population
+
+Sufixele s si V spun ce unitati contine efectiv fisierul de iesire:
+secunde si volti. Population este numarul sau ponderea aparitiilor
+intr-un punct al unei grile. Nu este o alta tensiune.
+
+Cele doua tipuri principale de masuratori:
+
+A. WAVEFORM
+   O succesiune de esantioane timp/tensiune, de exemplu:
+
+       timp        tensiune
+       0 ns        -100 mV
+       1 ns         150 mV
+       2 ns         -50 mV
+
+   Daca sursa nu contine populatie, convertorul adauga Population=1.
+   Pentru vizualizarea semnalului folosesti timpul si tensiunea.
+
+B. EYE-GRID / HISTOGRAMA
+   Fiecare combinatie timp/tensiune are o populatie. Timpul poate fi
+   deja raportat la un interval de bit, fata de centrul ochiului.
+   Pentru vizualizarea grilei folosesti timpul, tensiunea si populatia.
+
+IMPORTANT:
+Un waveform cu Population=1 nu devine automat o diagrama eye.
+Pentru a construi un eye din waveform ai nevoie de perioada simbolului
+sau UI, referinta de temporizare si o procedura de suprapunere/binning.
+Convertorul actual nu face recuperare de ceas, aliniere DQ/DQS,
+egalizare, calcul BER sau verificare de masca.
+
+Import Solution introduce date pentru postprocesare/rapoarte.
+Nu creeaza automat un model de canal, excitatii sau o simulare
+de conformitate PCIe/DDR/Ethernet.
+
+
+2. PORNIRE SI CONVERSIE RAPIDA
+==============================
+
+1) Deschide un terminal in folderul aplicatiei.
+
+2) Ruleaza:
+
+       python3 eye_converter_gui.py
+
+   Pe un sistem unde comanda Python se numeste python:
+
+       python eye_converter_gui.py
+
+3) Selecteaza bulina protocolului: PCIe, DDR / RAM, Ethernet sau USB.
+   Pentru alte masuratori foloseste Automat / altele.
+
+4) La Fisier CSV apasa Alege... si selecteaza sursa.
+
+5) Citeste mesajul de detectare.
+   Daca exista mai multe canale, selecteaza cel dorit.
+
+6) La Salveaza in poti alege un folder.
+   Daca lasi gol, se foloseste folderul fisierului sursa.
+
+7) Verifica unitatile. Daca sursa nu are unitati in antet, foloseste
+   Setari manuale... si selecteaza unitatile reale ale exportului.
+
+8) Apasa Converteste CSV.
+
+9) La succes apare numarul punctelor si calea fisierului:
+
+       nume_sursa_ansys_import.csv
+
+10) Deschide iesirea intr-un editor text si verifica antetul si cateva
+    valori inainte de importul in Ansys.
+
+Fisierul sursa nu se modifica. Daca iesirea exista deja, o conversie
+reusita o inlocuieste. La eroare, iesirea existenta ramane intacta.
+Pentru a pastra mai multe variante, foloseste foldere de export diferite.
+
+
+3. PRESET-URI SI CONTROALELE PRINCIPALE
+======================================
+
+3.1 Automat / altele
+-------------------
+Porneste detectarea structurii, separatorului si unitatilor din antet.
+Este potrivit si pentru alte semnale electrice timp/tensiune.
+
+3.2 PCIe
+--------
+Sugereaza un canal al carui antet indica PCIe sau tensiune diferentiala,
+daca exista o singura potrivire.
+Nu selecteaza generatia PCIe, viteza, masca sau impedanta canalului.
+
+3.3 DDR / RAM
+-------------
+Sugereaza canale cu nume DQ, DQS, DDR sau DRAM, daca alegerea este unica.
+Pentru mai multe linii DQ sau pentru DQ si DQS in acelasi export trebuie
+sa selectezi semnalul dorit.
+Nu presupune o valoare de alimentare, o generatie DDR sau Vref.
+
+3.4 Ethernet
+------------
+Sugereaza un canal MDI, Ethernet/ETH sau diferential, daca este unic.
+Nu selecteaza automat standardul fizic sau rata de simboluri.
+Un CSV de pachete/cadre Ethernet nu este o masuratoare timp/tensiune
+si nu poate fi interpretat corect prin aceste preset-uri.
+
+3.5 USB
+-------
+Sugereaza un canal USB sau diferential, daca este unic.
+Nu impune generatia USB sau o viteza de transmisie.
+
+3.6 Manual
+----------
+Deschide toate setarile. Alegerea Manual pastreaza valorile curente,
+ca sa poti ajusta o conversie deja configurata.
+
+Selectarea unui alt preset automat reseteaza formatul, separatorii,
+coloanele si unitatile pe automat, multiplicatorii pe 1 si omiterea
+populatiilor zero pe activ. Alege deci presetul INAINTEA ajustarilor.
+
+Preset-urile folosesc acelasi motor numeric.
+O singura coloana recunoscuta generic drept Voltage poate fi sugerata
+indiferent de preset. Numele protocolului nu garanteaza ca semnalul
+ales este cel pe care intentionezi sa il analizezi.
+
+3.7 Fisier CSV / Alege...
+------------------------
+Alege fisierul de intrare. Pot fi CSV, TSV sau TXT, daca structura este
+unul dintre formatele acceptate.
+
+3.8 Salveaza in / Alege...
+-------------------------
+Alege folderul de iesire. Numele iesirii se genereaza automat.
+
+3.9 Semnal / canal
+-----------------
+Lista coloanelor candidate gasite in antet.
+Exemplu: "3. DQ1 [mV]" inseamna a treia coloana din sursa.
+
+Aceasta alegere identifica tensiunea. Nu concateneaza semnalele
+si nu calculeaza diferenta dintre doua canale.
+
+Pentru P si N separate, tensiunea diferentiala trebuie calculata
+inainte, de exemplu Vdiff=VP-VN, daca aceasta este marimea necesara.
+Nu alege doar VP presupunand ca aplicatia scade automat VN.
+
+3.10 Detecteaza
+---------------
+Reciteste un esantion de la inceputul sursei si actualizeaza formatul,
+separatorul si lista canalelor. Este util daca ai tastat calea manual
+sau ai modificat separatorul.
+
+Detectarea examineaza un esantion; conversia verifica toate datele.
+
+3.11 Vezi fisierul
+-----------------
+Afiseaza primele 25 de linii, fara a modifica sursa.
+Verifica antetul, separatorul, unitatile si prezenta metadatelor.
+
+3.12 Setari manuale...
+---------------------
+Deschide configurarea completa si cand ai selectat un preset.
+Gata inchide fereastra; valorile introduse sunt deja legate de setari.
+
+3.13 Converteste CSV, bara de progres si status
+---------------------------------------------
+Converteste cu setarile curente. Butoanele se dezactiveaza pe durata
+operatiei. Bara indica activitatea, nu un procent exact.
+Statusul afiseaza rezultatul, numarul de puncte si eventualele erori.
+
+
+4. TOATE SETARILE MANUALE
+=========================
+
+4.1 FORMAT
+----------
+Automat:
+    Detecteaza eye-grid dupa metadatele Time_Per_Column.
+    Detecteaza o matrice cand prima celula a primei linii este goala.
+    In celelalte cazuri incearca un tabel.
+
+Eye-grid (metadate):
+    Pentru exportul legacy cu patru linii de valori de metadate,
+    origini, pasi, dimensiuni si matricea populatiilor.
+    Dimensiunile si offseturile trebuie sa corespunda sursei.
+
+Tabel timp / tensiune:
+    Fiecare linie este o masuratoare.
+    Coloanele de timp/tensiune sunt obligatorii.
+    Populatia este optionala.
+
+Matrice cu axe:
+    Prima linie: o celula de eticheta/goala, apoi valorile timpului.
+    Urmatoarele linii: tensiunea, apoi populatiile.
+    Pentru orientarea inversa, transpune sursa inainte.
+    O matrice cu eticheta nenula in prima celula se selecteaza explicit.
+
+4.2 SEPARATOR CSV
+-----------------
+Este caracterul dintre coloane:
+    Virgula ,              1,-0.2,5
+    Punct si virgula ;     1;-0,2;5
+    TAB                    coloane separate de tabulator
+    Bara |                 1|-0.2|5
+
+Automat incearca detectarea. Daca toate datele apar intr-o singura
+coloana sau detectarea esueaza, selecteaza separatorul explicit.
+
+4.3 SEPARATOR ZECIMAL
+--------------------
+Este caracterul din interiorul unui numar:
+    Punct:   -0.25
+    Virgula: -0,25
+
+In modul auto, pentru CSV separat prin virgula se presupune punct
+zecimal; pentru ceilalti separatori sunt acceptate si virgule zecimale.
+
+Un numar cu virgula zecimala intr-un CSV separat tot prin virgula
+trebuie incadrat corect intre ghilimele. Exista o compatibilitate
+speciala pentru anumite metadate legacy eye-grid, nu o reparatie
+generala pentru orice CSV ambiguu.
+
+Aplicatia nu ghiceste separatori de mii.
+
+4.4 UNITATEA TIMPULUI
+--------------------
+Este unitatea datelor SURSA:
+
+    s   = 1 secunda
+    ms  = 1e-3 s
+    us  = 1e-6 s
+    ns  = 1e-9 s
+    ps  = 1e-12 s
+    fs  = 1e-15 s
+
+auto citeste unitatea din antet, de exemplu Time [ns] sau Time_ps.
+Simbolurile µ si μ din antete sunt recunoscute pentru micro.
+Fara unitati recunoscute se presupun secunde.
+
+Nu selecta ns doar pentru ca graficul trebuie afisat in ns.
+Selecteaza ns numai daca valorile din sursa sunt exprimate in ns.
+Afisarea axei poate fi schimbata ulterior in Ansys.
+
+4.5 UNITATEA TENSIUNII
+---------------------
+Unitatea valorilor SURSA:
+
+    V   = 1 volt
+    mV  = 1e-3 V
+    uV  = 1e-6 V
+    nV  = 1e-9 V
+
+auto foloseste antete precum Voltage [mV]. Fara unitati se presupun V.
+
+Exemplu:
+    valoarea sursa -125, unitatea mV -> iesire -0.125 V.
+    valoarea sursa -0.125, unitatea V -> aceeasi iesire.
+
+4.6 MULTIPLICATOR TIMP / MULTIPLICATOR TENSIUNE
+---------------------------------------------
+Formula:
+    timp_iesire = timp_sursa × factor_unitate_timp × multiplicator_timp
+    volt_iesire = volt_sursa × factor_unitate_volt × multiplicator_volt
+
+In mod normal ambii multiplicatori sunt 1.
+
+Nu dubla conversia:
+    sursa in ps -> alege ps si multiplicator 1;
+    nu alege ps si multiplicator 1e-12 in acelasi timp.
+
+Multiplicatorii trebuie sa fie finiti si strict pozitivi.
+Semnul negativ al datelor se pastreaza fara un multiplicator negativ.
+
+Timp in UI:
+    Daca sursa contine unitati UI, trebuie sa cunosti durata unui UI.
+    Selecteaza s si pune perioada UI in secunde la multiplicator.
+    Exemplu matematic: 1 UI = 100 ps -> multiplicator 1e-10.
+    Convertorul nu deduce perioada din numele presetului.
+
+4.7 COLOANA TIMP
+----------------
+Gol inseamna detectare automata.
+Poti introduce numarul de la 1 sau antetul exact.
+
+    1           -> prima coloana
+    Time [ns]   -> coloana care are exact acel antet
+
+Nu se numara liniile de metadate. Selectia se refera la coloane.
+
+4.8 COLOANA TENSIUNE
+-------------------
+Aceeasi regula. Pentru o sursa Time,DQ0,DQ1:
+    1 = timp; 2 = DQ0; 3 = DQ1.
+
+Converteste fiecare semnal separat, daca doresti rapoarte separate.
+Poti folosi foldere diferite pentru a pastra fiecare iesire.
+
+4.9 COLOANA POPULATIE
+--------------------
+Gol:
+    Detectare din antete uzuale Population/Count/Hits/etc.
+    Pentru un tabel fara antet cu exact trei coloane, a treia este
+    interpretata drept populatie.
+
+Numar sau antet:
+    Alegere explicita.
+
+none:
+    Populatia devine 1 pentru fiecare esantion.
+    Util pentru waveform-uri sau cand a treia coloana este alt semnal.
+
+Atentie la un tabel FARA ANTET cu Time,DQ0,DQ1: nu il lasa sa para
+un tabel Time,Voltage,Population. Selecteaza tensiunea explicit
+si scrie none la populatie.
+
+Valorile negative sunt valide pentru timp si tensiune.
+Populatia negativa genereaza eroare: poate indica un canal mapat gresit.
+
+4.10 OMITE DOAR PUNCTELE CU Population = 0
+-----------------------------------------
+Activ:
+    Nu scrie punctele cu populatie zero. Reduce un eye-grid rar.
+
+Dezactivat:
+    Pastreaza toate celulele, inclusiv zerourile.
+    Recomandat pentru prima verificare a unei grile complete si pentru
+    o reprezentare de suprafata cu un dreptunghi complet de puncte.
+
+Nu elimina tensiunile 0 V sau timpii 0 s.
+Nu are efect asupra waveform-ului cu populatie 1.
+
+
+5. CUM ARATA FORMATELE SURSA
+============================
+
+5.1 Tabel waveform, doua coloane
+--------------------------------
+    Time [ns];Voltage [mV]
+    -2,5;-100
+    0;250
+    2,5;-50
+
+Format: Tabel sau Automat.
+Unitati: auto daca sunt recunoscute din antet.
+Populatie: none sau detectare fara coloana de populatie.
+
+5.2 Tabel cu populatie
+----------------------
+    Time_s,Voltage_V,Population
+    -1e-9,-0.2,12
+    0,0,0
+    1e-9,0.2,8
+
+Acesta poate reprezenta puncte eye daca timpul si populatia sunt
+deja rezultatul unei astfel de masuratori.
+
+5.3 Mai multe canale
+--------------------
+    Time [ns],DQ0 [mV],DQ1 [mV]
+    0,-100,200
+    1,100,-200
+
+Selecteaza DQ0 sau DQ1. Nu presupune ca ambele vor fi exportate.
+Fiecare iesire are o singura coloana de tensiune.
+
+5.4 Matrice cu axe
+------------------
+    ;-1;0;1
+    -100;0;2;0
+    100;3;0;4
+
+Aici trebuie sa cunosti unitatile. De exemplu, ns pentru prima
+linie si mV pentru prima coloana.
+Celulele 2, 3 si 4 sunt populatii, nu tensiuni.
+
+5.5 Eye-grid legacy
+-------------------
+Metadatele indica pasul si originea axelor si dimensiunile matricei.
+Convertorul combina indicii cu pasul si originea.
+Pasii pot fi negativi pentru o axa descrescatoare, dar nu pot fi zero.
+
+Nu introduce manual Rows/Columns din metadatele sursei in Ansys
+dupa conversie. Iesirea este un tabel nou cu TREI coloane.
+Numarul de linii exportate este afisat de aplicatie.
+
+
+6. FISIERUL EXPORTAT
+====================
+
+Exemplu:
+    Time_s,Voltage_V,Population
+    -1.0000000000000001e-09,-0.125,12
+    0,0,5
+    1.0000000000000001e-09,0.125,9
+
+Reprezentarile lungi provin din precizia numerelor in virgula mobila;
+1e-9 si 1.0000000000000001e-09 au practic aceeasi interpretare aici.
+
+    coloana 1: timpul, in secunde
+    coloana 2: tensiunea, in volti
+    coloana 3: populatia, numar/pondere fara unitate electrica
+
+Intotdeauna:
+    o linie de antet;
+    trei coloane;
+    separator virgula;
+    punct zecimal;
+    valori numerice reale.
+
+
+7. WALKTHROUGH ANSYS: PROIECT NOU SI IMPORT SOLUTION
+===================================================
+
+1) Deschide Ansys Electronics Desktop.
+
+2) Creeaza un proiect nou: File > New, in functie de versiune.
+
+3) Insereaza un design Circuit:
+       Project > Insert Circuit Design
+   sau comanda echivalenta Insert ... din meniul contextual.
+   Activeaza designul Circuit si foaia sa schematica.
+
+4) Salveaza proiectul, de exemplu:
+       Masuratori_PCIe.aedt
+       Masuratori_DDR.aedt
+       Masuratori_Ethernet.aedt
+
+5) Deschide:
+       Circuit > Import Solution
+
+   Alternativa documentata:
+       in arbore, Analysis > Import Solution.
+
+   [S1] confirma ambele cai de acces. Este import pentru postprocesare;
+   nu este necesar sa presupui ca ai simulat deja o schema pentru
+   a interpreta masuratorile ca date importate.
+
+6) In Import Solution selecteaza Tabular Data.
+   Continua cu reteta din sectiunea urmatoare.
+
+Nu selecta import de date de retea/Touchstone pentru acest CSV:
+aceasta iesire nu contine parametri S sau un model N-port.
+
+
+8. DATA TABLE IMPORT — ROWS, COLUMNS, SWEEP
+==========================================
+
+Baza documentara: [S2]. Valorile de mai jos sunt recomandarea noastra
+pentru iesirea concreta a convertorului.
+
+Camp                                  Valoare recomandata
+---------------------------------------------------------
+File Name                             *_ansys_import.csv
+Link to file                          debifat pentru import incorporat
+Auto Read Data                        debifat, pentru configurare explicita
+Ignore first                          1
+Until End of File                     selectat
+Number of Rows                        nefolosit cand citesti pana la final
+Total Number of Columns               3
+Number of Leftmost Real Columns       3
+Column Separator                      Comma
+Data Type of Remaining Columns        Real
+Sweep Columns                         2 pentru grila timp/tensiune/populatie
+                                      1 pentru waveform timp/tensiune
+
+Ignore first sare peste antet. Number of Rows ar limita inregistrarile.
+Total Number of Columns descrie latimea tabelului; Leftmost Real
+identifica partea reala. La trei coloane reale nu raman date complexe.
+Sweep Columns reprezinta axe independente din stanga.
+
+Auto Read trateaza prima coloana drept X, restul drept Y.
+Pentru trei coloane asta poate amesteca interpretarea tensiunii cu
+populatia. Modul explicit evita aceasta alegere implicita.
+Link to file pastreaza dependenta de fisierul extern. [S2]
+
+Interpretarea recomandarii, dedusa din structura iesirii:
+- Grila: doua coordonate independente, timp si tensiune; valoarea
+  dependenta este populatia.
+- Waveform: o coordonata independenta, timpul; trasezi tensiunea.
+  Coloana Population=1 nu este semnalul.
+Confirma axele oferite de versiunea ta dupa import. Pentru un import
+automat cu Sweep Columns=0, verifica separat selectiile X/Y.
+
+Nu pune la Columns numarul coloanelor matricei originale.
+Nu pune la Number of Rows numarul randurilor grilei originale.
+
+Exemplu de aritmetica, pentru propria verificare:
+    grila cu 200 niveluri de tensiune si 500 pozitii temporale:
+    200 × 500 = 100000 puncte, daca toate celulele sunt exportate.
+    Dupa conversie: 3 coloane si 100000 randuri numerice, plus antet.
+    Daca omiti populatiile zero, numarul de randuri poate fi mai mic.
+
+Pentru o grila/suprafata dreptunghiulara, incepe cu zerourile pastrate.
+Daca datasetul este rar sau nu are toate combinatiile timp/tensiune,
+verifica modul in care Ansys il reprezinta. Nu inventa puncte prin
+completare/interpolare fara sa stii ce inseamna fizic lipsa lor.
+
+
+9. CUM AFISEZI DATELE DUPA IMPORT
+=================================
+
+9.1 Verificarea importului
+--------------------------
+Conform [S3]:
+- cauta solutia importata sub Analysis;
+- creeaza un raport din Results;
+- alege solutia importata in lista Solution/Solutions a raportului.
+Foloseste numele reale afisate de versiunea ta, nu numele unei solutii
+simulate care nu are legatura cu CSV-ul.
+
+9.2 Waveform — grafic 2D
+------------------------
+Alege raportul standard Rectangular Plot, daca este disponibil pentru
+solutia importata. In unele versiuni comanda este sub:
+    Results > Create Standard Report > Rectangular Plot.
+In altele apare prin Create Report. [S3, S5]
+
+Maparea dorita:
+    X / Primary Sweep = coloana de timp
+    Y / Quantity      = coloana de tensiune
+    Population        = nu o adauga ca tensiune
+
+Pastreaza functia de valoare reala/identitate pentru prima verificare.
+Nu aplica modul/abs sau dB pentru a face valorile negative pozitive.
+
+9.3 Eye-grid — reprezentare cu trei marimi
+------------------------------------------
+Pentru o reprezentare 3D, documentatia [S4] descrie selectarea
+Primary Sweep, Secondary Sweep si a marimii Z.
+
+Maparea recomandata pentru datele noastre:
+    X / Primary Sweep   = Time_s
+    Y / Secondary Sweep = Voltage_V
+    Z / Quantity        = Population
+
+Alege solutia importata si creeaza raportul. Daca un tip contour este
+oferit de context, aceeasi interpretare poate fi folosita pentru o
+harta timp/tensiune colorata dupa populatie; disponibilitatea si
+interpolarea trebuie verificate in versiunea ta.
+
+Daca variabilele nu apar cu numele originale, identifica-le din
+ordinea coloanelor si din valori. Nu presupune un sufix identic in
+toate versiunile.
+
+Un grafic al unei histograme importate nu este automat un raport
+nativ Eye Diagram cu recuperare de ceas, masca si masuratori BER.
+
+9.4 Verificare numerica
+-----------------------
+Compara trei puncte din fisier cu raportul sau un Data Table:
+- un timp negativ, daca exista;
+- tensiunea maxima/minima;
+- o populatie nenula.
+
+Daca sursa are -100 mV, fisierul convertit trebuie sa contina -0.1 V.
+Daca sursa are 2 ns, iesirea trebuie sa fie aproximativ 2e-9 s.
+
+Pentru afisare poti dori ns si mV pe axe, dar datele deja convertite
+nu se mai inmultesc din nou cu factorii ns/mV.
+
+
+10. WALKTHROUGH COMPLET PCIe
+============================
+
+Scenariul A: ai deja un export eye-grid PCIe
+-------------------------------------------
+1) Porneste convertorul.
+2) Selecteaza bulina PCIe.
+3) Alege exportul cu metadate eye-grid.
+4) Confirma ca detectarea spune eye-grid.
+5) Verifica unitatile din documentatia exportului. Daca metadatele
+   sunt in s si V, pastreaza s/V sau auto; daca nu, seteaza unitatile.
+6) Pentru primul import de grila pastreaza populatiile zero:
+   Setari manuale... > debifeaza omiterea zerourilor.
+7) Converteste si verifica iesirea cu trei coloane.
+8) Creeaza proiectul Circuit si urmeaza sectiunile 7 si 8, cazul grila.
+9) In raport foloseste maparea timp/tensiune/populatie din 9.3.
+
+Scenariul B: ai un waveform diferential PCIe
+-------------------------------------------
+Exemplu de sursa:
+    Time [ps],PCIe Diff [mV]
+    -20,-180
+    0,160
+    20,-120
+
+1) Selecteaza PCIe si fisierul.
+2) Alege canalul diferential, daca nu este deja sugerat.
+3) Pastreaza unitatile auto daca antetele sunt recunoscute.
+4) Pentru un tabel fara populatie se va folosi Population=1.
+5) Dupa conversie, primul punct are aproximativ:
+       timp = -2e-11 s; tensiune = -0.18 V.
+6) Importa dupa reteta waveform din sectiunea 8.
+7) Creeaza graficul 2D din 9.2.
+
+Daca ai separat P/N, pregateste mai intai marimea diferentiala necesara.
+Pentru waveform-ul brut nu alege reteta de grila doar fiindca este PCIe.
+Nu se deduc viteza legaturii sau limitele de conformitate din fisier.
+
+
+11. WALKTHROUGH COMPLET DDR / RAM
+==================================
+
+Scenariul A: waveform cu mai multe linii
+---------------------------------------
+Exemplu:
+    Time [ns],DQ0 [mV],DQ1 [mV],DQS [mV]
+    0,100,-100,200
+    0.1,900,800,-200
+
+1) Selecteaza DDR / RAM.
+2) Alege fisierul.
+3) Selecteaza DQ0, DQ1 sau DQS din lista. Mai multe semnale nu se
+   combina automat. Alege intentionat semnalul pe care il verifici.
+4) Unitatile ns/mV se pot detecta din antete.
+5) In Setari manuale..., coloana populatie poate fi none pentru a
+   afirma explicit ca este waveform.
+6) Converteste.
+7) Creeaza proiect nou cu design Circuit.
+8) Importa dupa cazul waveform din sectiunile 7 si 8.
+9) Alege timpul si tensiunea in raportul 2D.
+
+Primul esantion DQ0 din exemplu devine 0 s, 0.1 V, Population=1.
+
+Pentru a exporta si DQ1, schimba canalul si folderul de iesire, apoi
+converteste din nou. Astfel nu suprascrii rezultatul pentru DQ0.
+
+Scenariul B: eye-grid DDR deja calculat
+--------------------------------------
+1) Selecteaza DDR / RAM si exportul eye-grid.
+2) Confirma formatul si unitatile.
+3) Converteste cu zerourile pastrate pentru prima verificare.
+4) Importa dupa cazul grila.
+5) Foloseste timpul, tensiunea si populatia din raportul 3D.
+
+Momentul de esantionare, referinta DQS si nivelul Vref tin de
+masuratoarea DDR. Presetul nu calculeaza aceste referinte.
+Nu centra automat semnalul in zero daca sursa are un nivel DC valid.
+
+
+12. WALKTHROUGH COMPLET ETHERNET
+=================================
+
+Scenariul A: waveform electric Ethernet
+---------------------------------------
+Exemplu:
+    Time [ns],MDI0 [mV],MDI1 [mV]
+    -1,-250,300
+    0,0,-100
+    1,250,100
+
+1) Selecteaza Ethernet.
+2) Alege fisierul.
+3) Selecteaza MDI0 sau MDI1. Cu doua canale similare alegerea nu
+   trebuie ghicita automat.
+4) Verifica daca marimea exportata este single-ended sau diferentiala.
+   Eticheta MDI singura nu garanteaza operatia matematica necesara.
+5) Lasa auto pentru ns/mV daca antetele sunt recunoscute.
+6) Pentru waveform foloseste Population=1; seteaza none daca exista
+   risc de interpretare a unei alte coloane drept populatie.
+7) Converteste si verifica, de exemplu:
+       -1 ns -> -1e-9 s; -250 mV -> -0.25 V.
+8) Proiect nou AEDT > design Circuit > importul din sectiunea 7.
+9) Aplica reteta waveform din 8 si raportul 2D din 9.2.
+
+Scenariul B: histograma/eye-grid Ethernet deja calculat
+------------------------------------------------------
+Selecteaza formatul real al sursei, converteste si urmeaza cazul grila.
+Nu reconstrui un waveform cronologic unind celulele unei histograme.
+
+Ethernet include formate electrice si moduri de semnalizare diferite.
+Nu folosi o rata de simboluri, perioada UI sau masca universala
+bazata exclusiv pe eticheta Ethernet. Foloseste documentatia masurarii.
+
+
+13. USB SI ALTE SEMNALE
+=======================
+
+USB:
+- selecteaza USB si canalul potrivit;
+- verifica daca este waveform sau grila;
+- aplica reteta corespunzatoare structurii, ca in exemplele precedente.
+
+Alte semnale:
+- Automat / altele pentru detectare;
+- Manual pentru antete neuzuale, unitati sau coloane explicite.
+
+CSV-uri de frecventa, parametri S, putere in dBm, loguri de pachete
+sau alte marimi nu se transforma fizic in timp/tensiune doar prin
+redenumirea coloanelor. Conversia actuala are acest domeniu precis.
+
+
+14. ERORI FRECVENTE SI DIAGNOSTIC
+=================================
+
+"Valoare numerica invalida"
+    Verifica separatorul, zecimalul, antetul si celulele lipsa.
+    Nu elimina minusul pentru a ocoli eroarea.
+
+"Populatie negativa"
+    Verifica daca ai ales din greseala o tensiune ca populatie.
+    Pentru waveform seteaza populatia none.
+    Nu transforma o tensiune negativa in valoare absoluta.
+
+"Coloanele sunt ambigue"
+    Selecteaza canalul sau scrie numerele coloanelor in Manual.
+
+"Unitate nerecunoscuta"
+    Confirma marimea fizica. Daca este timp in UI, trebuie sa cunosti
+    perioada UI si sa configurezi explicit conversia.
+    Nu eticheta dBm drept V fara o conversie fizica adecvata.
+
+"Dimensiuni eye-grid neconforme"
+    Verifica exportul original. Nu folosi dimensiuni inventate.
+    Convertorul nu completeaza automat punctele lipsa cu zero.
+
+Ansys afiseaza populatia ca a doua curba de tensiune
+    Verifica maparea marimilor: coloana a treia este populatie.
+    Reia reteta potrivita din sectiunile 8 si 9.
+
+Ansys afiseaza un zigzag neasteptat
+    Poate fi o histograma interpretata drept waveform. Timpul se poate
+    repeta pentru fiecare nivel de tensiune. Foloseste interpretarea
+    de grila, nu ordinea liniilor drept istoric cronologic.
+
+Scara gresita de 1000 sau 1000000000
+    Verifica unitatile sursei si multiplicatorii.
+    Iesirea este deja in s si V.
+
+Nu gasesc datele importate in raport
+    Verifica solutia sub Analysis si selectia Solution in raport.
+    Verifica designul activ si mesajele Ansys.
+    Consulta Help-ul versiunii tale daca tipurile de raport difera.
+
+Graficul de grila are goluri
+    Verifica daca au fost omise populatiile zero.
+    O sursa incompleta nu devine completa prin schimbarea afisarii.
+
+Datele se schimba/dispar cand mut CSV-ul
+    Verifica daca ai ales legarea la fisierul extern in locul unui
+    import incorporat. Pastreaza sursa externa sau reimporta datele.
+
+
+15. LISTA FINALA DE VERIFICARE
+==============================
+
+INAINTE DE CONVERSIE
+[ ] Stiu daca am waveform sau eye-grid/histograma.
+[ ] Stiu daca semnalul este single-ended sau diferential.
+[ ] Am ales presetul inainte de setarile manuale.
+[ ] Am ales canalul corect.
+[ ] Cunosc unitatile sursei; nu m-am bazat pe presupuneri.
+[ ] Nu aplic conversia unitatilor de doua ori.
+
+DUPA CONVERSIE
+[ ] Am fisierul *_ansys_import.csv corect.
+[ ] Are antetul si trei coloane.
+[ ] Timpul si tensiunea negative au ramas negative.
+[ ] Verificarea numerica a catorva puncte este corecta.
+[ ] Numarul exportat de puncte corespunde filtrarii alese.
+
+IN ANSYS
+[ ] Am proiectul si designul Circuit active.
+[ ] Import datele convertite, nu matricea originala.
+[ ] Am ales interpretarea waveform/grila potrivita.
+[ ] Setarile de tabel corespund retetei.
+[ ] Raportul foloseste solutia importata.
+[ ] Axele si marimea reprezentata corespund sensului datelor.
+[ ] Nu confund vizualizarea masuratorilor cu o simulare de conformitate.
+
+
+16. SURSE OFICIALE SI NOTA DE VERSIUNE
+======================================
+
+[S1] Ansys Circuit Help 2025 R2 — Importing Solution Data for Postprocessing
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v252/en/Subsystems/Circuit/Content/3DLayout/ImportingSolutionDataforPostprocessing.htm
+
+[S2] Ansys Circuit Help 2024 R2 — Importing Tabular Solution Data
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v242/en/Subsystems/Circuit/Content/3DLayout/ImportingTabularSolutionData.htm
+
+[S3] Ansys Circuit Help 2025 R2 — Post-processing Imported Solution Data
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v252/en/Subsystems/Circuit/Content/3DLayout/PostprocessingImportedSolutionData.htm
+
+[S4] Ansys Circuit Help 2025 R2 — 2D and Circuit 3D Rectangular Plot
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v252/en/Subsystems/Circuit/Content/Circuit/2DandCircuit3DRectangularPlot.htm
+
+[S5] Ansys 2025 R2 — Getting Started with Circuit Design:
+Transmission Line, Mixer, and Channel
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v252/en/PDFs/Circuit%20Design%20TxLine%20Mixer%20Channel.pdf
+
+Ghidul explica aplicatia din acest folder. Recomandarile de mapare
+si exemplele numerice sunt adaptarea noastra pentru iesirea ei.
+Nu presupun aceleasi tensiuni, perioade UI sau limite de test pentru
+toate generatiile PCIe, DDR sau toate variantele Ethernet.
+
+Sfarsitul ghidului.

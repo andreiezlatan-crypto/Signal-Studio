@@ -1,0 +1,336 @@
+"""Numerical analysis on complete SI data; no plotting decimation in measurements."""
+from __future__ import annotations
+from dataclasses import dataclass, field
+from pathlib import Path
+import math
+import sys
+import numpy as np
+from scipy.signal import find_peaks
+
+from convert_eye_csv_for_ansys import prepare_source
+from ansys_eye_import import load_ansys_columns
+from population_metadata import read_metadata
+from eye_trace_display import load_trace_display
+
+
+@dataclass
+class SignalData:
+    name: str
+    path: str
+    kind: str
+    t: np.ndarray
+    v: np.ndarray
+    w: np.ndarray
+    offset: float = 0.0
+    visible: bool = True
+    note: str = ""
+    color: str = ""
+    import_options: dict = field(default_factory=dict)
+    channel: int = 0
+    opacity: float = 1.0
+    role: str = "Nespecificat"
+    line_style: str = "-"
+    initial_view: dict = field(default_factory=dict)
+    sample_step_s: float | None = None
+    eye_display: dict | None = None
+
+
+def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=None, eye_fit_all=False,
+                eye_time_start_ps=None,eye_center_hint_ps=None,**options):
+    requested_eye=kind=="ansys_eye"
+    if kind not in ("auto","waveform","eye","ansys_eye"):raise ValueError("Interpretare necunoscuta.")
+    if eye_ui_ps is not None and (not math.isfinite(eye_ui_ps) or eye_ui_ps<=0):raise ValueError("UI trebuie sa fie pozitiv, in ps.")
+    if requested_eye:kind="auto"
+    metadata=read_metadata(path) if kind in ("auto","eye") else None
+    if metadata:
+        kind="eye";eye_ui_ps=metadata["ui_ps"];eye_window_uis=metadata["window_uis"]
+        eye_time_start_ps=metadata["time_min_ps"];eye_center_hint_ps=metadata["eye_center_ps"];eye_fit_all=True
+    if eye_window_uis is None:eye_window_uis=1
+    initial_view=dict(mode="Eye diagram",ui_ps=eye_ui_ps) if requested_eye or kind=="eye" and eye_ui_ps is not None else {}
+    if kind=="eye" and eye_ui_ps is not None:
+        if eye_window_uis not in (1,2):raise ValueError("Fereastra eye trebuie sa fie 1 sau 2 UI.")
+        initial_view.update(window_uis=eye_window_uis,eye_center_ps=eye_ui_ps/2 if eye_center_hint_ps is None else eye_center_hint_ps,
+                            time_start_ps=0. if eye_time_start_ps is None else eye_time_start_ps,fit_all=bool(eye_fit_all))
+        if metadata:initial_view.update(generation_sha256=metadata["generation_sha256"],axis_mode=metadata["axis_mode"])
+    fast=load_ansys_columns(path,options)
+    if fast is not None:
+        t,v=fast;delta=np.diff(t);ordered=bool(np.all(delta>0))
+        step=float(delta[0]) if len(delta) and ordered and float(delta.max()-delta.min())<=float(delta[0])*1e-5 else None
+        if kind=="auto":kind="waveform" if ordered or np.unique(t).size==t.size else "eye"
+        if kind=="waveform" and not ordered:
+            order=np.argsort(t,kind="stable");t,v=t[order],v[order]
+            if np.any(np.diff(t)<=0):raise ValueError("Waveform-ul necesita timpi distincti.")
+        note=("Ansys AEYEPROBE: tensiuni absolute; timp in secunde dupa conversia unitatii din antet. "
+              "Pentru eye foloseste UI-ul configurat in Ansys.")
+        return SignalData(name or Path(path).stem,str(Path(path).resolve()),kind,t,v,np.ones(len(t)),
+                          note=note,import_options=options.copy(),initial_view=initial_view,sample_step_s=step)
+    mode, factory = prepare_source(Path(path), **options)
+    points = np.fromiter((x for point in factory() for x in point), dtype=float)
+    if not points.size or points.size % 3:
+        raise ValueError("Fisier fara puncte valide.")
+    points = points.reshape(-1, 3)
+    if not np.isfinite(points).all() or (points[:,2] < 0).any():
+        raise ValueError("Date nefinite sau populatie negativa.")
+    t, v, w = points.T
+    if metadata and metadata.get("csv_coordinates",metadata["axis_mode"])=="from_zero" and metadata["axis_mode"]=="central":
+        lower=metadata["time_min_ps"]*1e-12;span=metadata["ui_ps"]*metadata["window_uis"]*1e-12
+        t=np.remainder(t-lower,span)+lower
+    if kind == "auto":
+        kind = "eye" if mode in ("eye", "matrix") or np.unique(t).size != t.size or np.any(w != 1) else "waveform"
+    if kind == "waveform":
+        order = np.argsort(t, kind="stable")
+        t, v, w = t[order], v[order], w[order]
+        if np.any(np.diff(t) <= 0):
+            raise ValueError("Waveform-ul necesita timpi distincti. Un eye-grid nu poate fi reconstruit ca waveform.")
+    note = "Histograma: ordinea temporala nu este disponibila." if kind == "eye" else "Waveform cronologic."
+    if metadata:note+=" UI si fereastra sunt preluate automat din metadatele CSV."
+    display=load_trace_display(path,metadata)
+    if display is not None:note+=" Trase fine disponibile (interpolare liniara numai vizuala)."
+    if "_fast_" in str(path) or "_max_" in str(path):
+        note += " Sursa pare redusa: masuratorile fine sunt limitate de rezolutie."
+    return SignalData(name or Path(path).stem, str(Path(path).resolve()), kind,
+                      t.copy(), v.copy(), w.copy(), note=note, import_options=options.copy(),initial_view=initial_view,
+                      eye_display=display)
+
+
+def crossings(t, v, level, edge="rising"):
+    t, v = np.asarray(t), np.asarray(v)
+    rising = (v[:-1] < level) & (v[1:] >= level)
+    falling = (v[:-1] > level) & (v[1:] <= level)
+    choose = rising if edge == "rising" else falling if edge == "falling" else rising | falling
+    idx = np.flatnonzero(choose)
+    if not idx.size:
+        return np.empty(0)
+    return t[idx] + (level-v[idx]) * (t[idx+1]-t[idx])/(v[idx+1]-v[idx])
+
+
+def weighted_stats(v, w=None):
+    v = np.asarray(v)
+    w = np.ones(v.size) if w is None else np.asarray(w)
+    keep = np.isfinite(v) & np.isfinite(w) & (w > 0)
+    if not keep.any():
+        return {}
+    v, w = v[keep], w[keep]
+    total = w.sum()
+    mean = np.average(v, weights=w)
+    return dict(min_v=float(v.min()), max_v=float(v.max()), peak_to_peak_v=float(np.ptp(v)),
+                mean_v=float(mean), rms_v=float(np.sqrt(np.average(v*v, weights=w))),
+                std_v=float(np.sqrt(np.average((v-mean)**2, weights=w))), population=float(total))
+
+
+def waveform_metrics(data, threshold=None):
+    result = weighted_stats(data.v)
+    if len(data.t) < 3:
+        return result
+    low, high = np.percentile(data.v, [5,95])
+    if high <= low:
+        return result
+    level = (low+high)/2 if threshold is None else threshold
+    rising = crossings(data.t, data.v, level)
+    falling = crossings(data.t, data.v, level, "falling")
+    result.update(samples=int(data.t.size), duration_s=float(data.t[-1]-data.t[0]),
+                  sample_step_median_s=float(np.median(np.diff(data.t))), threshold_v=float(level),
+                  rising_edges=int(rising.size), falling_edges=int(falling.size),
+                  low_level_p5_v=float(low),high_level_p95_v=float(high),
+                  amplitude_p95_p5_v=float(high-low),
+                  overshoot_p95_percent=float(max(0,data.v.max()-high)/(high-low)*100),
+                  undershoot_p5_percent=float(max(0,low-data.v.min())/(high-low)*100))
+    if rising.size > 1:
+        periods = np.diff(rising)
+        period = np.median(periods)
+        result.update(period_median_s=float(period), frequency_hz=float(1/period),
+                      period_jitter_rms_s=float(np.std(periods)),
+                      period_jitter_pp_s=float(np.ptp(periods)))
+        idx=np.searchsorted(falling,rising,side="right")
+        valid=idx<falling.size
+        widths=falling[idx[valid]]-rising[valid]
+        widths=widths[(widths>0)&(widths<period)]
+        if widths.size:
+            result["duty_cycle_percent"]=float(100*np.median(widths)/period)
+    # Rise/fall 10-90% use paired monotonic threshold crossings within one edge.
+    for prefix, direction in (("rise","rising"),("fall","falling")):
+        a = low + (0.1 if direction=="rising" else 0.9)*(high-low)
+        b = low + (0.9 if direction=="rising" else 0.1)*(high-low)
+        starts = crossings(data.t,data.v,a,direction)
+        ends = crossings(data.t,data.v,b,direction)
+        idx=np.searchsorted(starts,ends)-1
+        valid=idx>=0
+        begin=starts[idx[valid]]
+        end=ends[valid]
+        opposite=crossings(data.t,data.v,(a+b)/2,
+                           "falling" if direction=="rising" else "rising")
+        interruptions=np.searchsorted(opposite,end)-np.searchsorted(opposite,begin,side="right")
+        values=(end-begin)[interruptions==0]
+        if values.size:
+            result[prefix+"_10_90_s"]=float(np.median(values))
+    return result
+
+
+def align_first_edge(data, reference, threshold=None, ref_threshold=None):
+    if data.kind != "waveform" or reference.kind != "waveform":
+        raise ValueError("Sincronizarea necesita doua waveform-uri, nu histograme.")
+    a = crossings(data.t+data.offset,data.v,
+                  (np.percentile(data.v,5)+np.percentile(data.v,95))/2 if threshold is None else threshold)
+    b = crossings(reference.t+reference.offset,reference.v,
+                  (np.percentile(reference.v,5)+np.percentile(reference.v,95))/2 if ref_threshold is None else ref_threshold)
+    if not a.size or not b.size:
+        raise ValueError("Nu am gasit fronturi crescatoare la pragurile selectate.")
+    return float(b[0]-a[0])
+
+
+def fold_points(data, ui, clock=None, divisions=1, clock_threshold=None):
+    if data.kind == "eye":
+        return data.t+data.offset, data.v, data.w
+    if not math.isfinite(ui) or ui <= 0:
+        raise ValueError("Pentru eye din waveform seteaza un UI pozitiv.")
+    t=data.t+data.offset
+    if clock is None:
+        return np.mod(t,ui), data.v, data.w
+    if clock.kind != "waveform":
+        raise ValueError("Clock-ul trebuie sa fie waveform.")
+    level=(np.percentile(clock.v,5)+np.percentile(clock.v,95))/2 if clock_threshold is None else clock_threshold
+    edges=crossings(clock.t+clock.offset,clock.v,level)
+    if len(edges)<2:
+        raise ValueError("Clock-ul necesita cel putin doua fronturi crescatoare.")
+    if not isinstance(divisions,int) or divisions<1:
+        raise ValueError("UI per perioada de clock trebuie sa fie intreg pozitiv.")
+    starts=np.concatenate([edges[:-1]+(edges[1:]-edges[:-1])*k/divisions
+                           for k in range(divisions)]+[edges[-1:]])
+    starts.sort()
+    keep=(t>=starts[0])&(t<starts[-1])
+    if not keep.any():
+        raise ValueError("Semnalul nu se suprapune in timp cu referinta clock.")
+    idx=np.searchsorted(starts,t[keep],side="right")-1
+    # Edge-referenced phase removes clock wander; it is not standards CDR.
+    phase=(t[keep]-starts[idx])/(starts[idx+1]-starts[idx])*ui
+    return phase,data.v[keep],data.w[keep]
+
+
+def eye_histogram(t,v,w,bins=(512,256),discrete=True):
+    positive=np.asarray(w)>0
+    if not positive.any():
+        raise ValueError("Eye-grid fara populatie nenula.")
+    tx=np.asarray(t); vy=np.asarray(v); weights=np.asarray(w)
+    if np.ptp(tx)<=0 or np.ptp(vy)<=0:
+        raise ValueError("Eye-ul necesita cel putin doua coordonate distincte pe fiecare axa.")
+    # Never upsample discrete grid axes into artificial empty histogram bins.
+    if discrete:bins=(min(bins[0],np.unique(tx).size),min(bins[1],np.unique(vy).size))
+    hist,xe,ye=np.histogram2d(tx,vy,bins=bins,weights=weights)
+    return hist.T,xe,ye
+
+
+def eye_metrics(hist, xe, ye, center, vref=0.0, occupancy=1.0, period=None):
+    """Observed opening only: gap at center/Vref, no BER extrapolation."""
+    if not (xe[0]<=center<=xe[-1] and ye[0]<=vref<=ye[-1]):
+        return {"eye_status":"Centrul sau Vref este in afara datelor."}
+    col=min(len(xe)-2,max(0,np.searchsorted(xe,center,side="right")-1))
+    row=min(len(ye)-2,max(0,np.searchsorted(ye,vref,side="right")-1))
+    threshold=max(float(occupancy),np.finfo(float).tiny)
+    occupied=hist>=threshold
+    height=width=None
+    if occupied[row,col]:
+        height=width=0.0
+    else:
+        below=np.flatnonzero(occupied[:row,col])
+        above=np.flatnonzero(occupied[row+1:,col])+row+1
+        if below.size and above.size:
+            height=max(0.0,float(ye[above[0]]-ye[below[-1]+1]))
+        left=np.flatnonzero(occupied[row,:col])
+        right=np.flatnonzero(occupied[row,col+1:])+col+1
+        if left.size and right.size:
+            width=max(0.0,float(xe[right[0]]-xe[left[-1]+1]))
+        elif period is not None and np.any(occupied[row]):
+            # A folded waveform is periodic: the next transition may lie just
+            # beyond one displayed UI. Only use this for explicitly folded data.
+            positions=np.flatnonzero(occupied[row])
+            lower=xe[left[-1]+1] if left.size else xe[positions[-1]+1]-period
+            upper=xe[right[0]] if right.size else xe[positions[0]]+period
+            width=max(0.0,min(float(period),float(upper-lower)))
+    return dict(eye_height_observed_v=height,eye_width_observed_s=width,
+                eye_center_s=float(center),vref_v=float(vref),
+                histogram_bins_x=hist.shape[1],histogram_bins_y=hist.shape[0],
+                occupancy_threshold=float(occupancy),
+                eye_status="Deschidere observata la rezolutia histogramei; fara estimare BER.")
+
+
+def polygon_vertices(shape,width,height,center=0.,vref=0.):
+    if width<=0 or height<=0 or not all(map(math.isfinite,[width,height,center,vref])):
+        raise ValueError("Masca necesita latime si inaltime pozitive, finite.")
+    if shape=="diamond":
+        return np.array([[center-width/2,vref],[center,vref+height/2],
+                         [center+width/2,vref],[center,vref-height/2]])
+    return np.array([[center-width/2,vref-height/2],[center+width/2,vref-height/2],
+                     [center+width/2,vref+height/2],[center-width/2,vref+height/2]])
+
+
+def polygon_contains(t,v,vertices):
+    vertices=np.asarray(vertices,dtype=float)
+    if vertices.ndim!=2 or vertices.shape[1]!=2 or len(vertices)<3 or not np.isfinite(vertices).all():
+        raise ValueError("Masca necesita minimum 3 varfuri finite [timp_s,tensiune_V].")
+    origin=vertices.min(axis=0); scale=np.ptp(vertices,axis=0)
+    if (scale<=0).any():
+        raise ValueError("Masca trebuie sa aiba arie nenula.")
+    p=(vertices-origin)/scale
+    area=np.sum(p[:,0]*np.roll(p[:,1],-1)-p[:,1]*np.roll(p[:,0],-1))
+    if abs(area)<1e-14:
+        raise ValueError("Masca degenerata sau auto-intersectata (arie nula).")
+    x=(np.asarray(t)-origin[0])/scale[0]; y=(np.asarray(v)-origin[1])/scale[1]
+    inside=np.zeros(x.shape,dtype=bool); boundary=inside.copy()
+    for a,b in zip(p,np.roll(p,-1,axis=0)):
+        dx,dy=b-a
+        cross=(x-a[0])*dy-(y-a[1])*dx
+        dot=(x-a[0])*dx+(y-a[1])*dy
+        boundary |= (np.abs(cross)<=1e-12)&(dot>=-1e-12)&(dot<=dx*dx+dy*dy+1e-12)
+        if dy:
+            inside ^= ((a[1]>y)!=(b[1]>y)) & (x<(b[0]-a[0])*(y-a[1])/dy+a[0])
+    return inside|boundary
+
+
+def mask_metrics(t,v,w,vertices,continuous=False,ui=None):
+    inside=polygon_contains(t,v,vertices)
+    weights=np.asarray(w)
+    hits=float(weights[inside].sum()); total=float(weights.sum())
+    segments=0
+    if continuous and len(t)>1:
+        # Segment intersection detects a trace crossing a mask between samples.
+        vertices=np.asarray(vertices)
+        scale=np.ptp(vertices,axis=0); origin=vertices.min(axis=0)
+        a=np.column_stack([t,v]); a=(a-origin)/scale
+        p,q=a[:-1],a[1:]
+        valid=np.ones(len(p),dtype=bool)
+        if ui:
+            valid &= np.abs(np.diff(t))<ui/2
+        crossed=np.zeros(len(p),dtype=bool)
+        for r,s in zip((vertices-origin)/scale,np.roll((vertices-origin)/scale,-1,axis=0)):
+            d=q-p; e=s-r; den=d[:,0]*e[1]-d[:,1]*e[0]
+            rp=r-p
+            use=np.abs(den)>1e-15
+            u=np.zeros_like(den); z=u.copy()
+            u[use]=(rp[use,0]*e[1]-rp[use,1]*e[0])/den[use]
+            z[use]=(rp[use,0]*d[use,1]-rp[use,1]*d[use,0])/den[use]
+            crossed|=use&(u>=0)&(u<=1)&(z>=0)&(z<=1)&valid
+        segments=int(crossed.sum())
+    vertices=np.asarray(vertices)
+    supported=weights>0
+    covered=bool(supported.any() and
+        np.min(t[supported])<=vertices[:,0].min() and np.max(t[supported])>=vertices[:,0].max() and
+        np.min(v[supported])<=vertices[:,1].min() and np.max(v[supported])>=vertices[:,1].max())
+    status="INTERSECTII" if hits>0 or segments else (
+        "FARA INTERSECTII OBSERVATE" if covered else "NEDETERMINAT: masca depaseste suportul datelor")
+    return dict(mask_status=status,mask_covered=covered,
+                mask_population_hits=hits,mask_segment_hits=segments,
+                mask_cell_fraction=float(hits/total) if total else None,
+                mask_note="Fractie ponderata de celule/esantioane, NU BER; nu certifica standardul."),inside
+
+
+def display_envelope(t,v,max_points=80000):
+    """Reduce rendering only, retaining block extrema."""
+    if len(t)<=max_points:
+        return t,v
+    size=math.ceil(len(t)/(max_points//2))
+    xs=[]; ys=[]
+    for i in range(0,len(t),size):
+        values=v[i:i+size]
+        indexes=sorted({i+int(np.argmin(values)),i+int(np.argmax(values))})
+        xs.extend(t[indexes]); ys.extend(v[indexes])
+    return np.asarray(xs),np.asarray(ys)
