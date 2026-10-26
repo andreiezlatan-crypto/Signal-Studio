@@ -33,6 +33,10 @@ class SignalData:
     initial_view: dict = field(default_factory=dict)
     sample_step_s: float | None = None
     eye_display: dict | None = None
+    fine_eye: bool = False
+    eye_heatmap: bool = False
+    eye_visual_grid: dict | None = None
+    eye_reference_v: float | None = None
 
 
 def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=None, eye_fit_all=False,

@@ -1,0 +1,96 @@
+IMPORT FARA PIERDERI — ANSYS ELECTRONICS DESKTOP 2026 / WINDOWS
+============================================================
+
+Acest pachet nu reduce numarul de celule si nu aplica agregare, filtrare,
+rotunjire numerica, normalizare sau eliminarea zerourilor.
+Fiecare valoare Population si fiecare coordonata sunt pastrate numeric.
+Sursa originala, cu metadatele ei, este inclusa byte cu byte.
+
+1. CE CONTINE PACHETUL
+eye_integral.tab: TOATE celulele originale, inclusiv zero, in trei coloane:
+    Time_s <TAB> Voltage_V <TAB> Population
+Tabelul este ordonat dupa timp, apoi tensiune. Ordinea randurilor unei
+histograme poate fi schimbata fara schimbarea datelor. Nu este waveform.
+sursa_originala.CSV: copie exacta, verificata SHA-256.
+manifest.json: dimensiuni, numar celule, numar zero, suma Population,
+hash-uri si rezultatul compararii fiecarei celule cu originalul.
+VERIFICARE_FARA_PIERDERI.txt: rezumatul verificarii.
+blocuri/: aceleasi randuri impartite in fisiere; nu sunt grile reduse.
+Reunirea blocurilor reproduce byte cu byte eye_integral.tab.
+
+2. PRIMA INCERCARE IN AEDT 2026
+Copiaza intregul folder pe un disc local Windows; pastreaza structura.
+Deschide Ansys Electronics Desktop 2026.
+Tools > Run Script > selecteaza IMPORTA_INTEGRAL_LINK.py.
+Scriptul creeaza un proiect nou, cu un design Circuit separat, si apeleaza
+ImportData cu configuratia explicita a tabelului complet. Nu necesita
+PyAEDT sau instalarea unui Python extern si nu modifica proiectele existente.
+
+LINK nu elimina date si nu reduce rezolutia. Conform Ansys, acesta permite
+citirea fisierului la momentul analizei/postprocesarii, in locul copierii
+imediate in proiect. Poate amana incarcarea; nu garanteaza ca memoria sau
+crash-ul dispar la generarea raportului. Fisierul trebuie pastrat la acea
+cale. Nu muta pachetul dupa crearea legaturii fara actualizarea legaturii.
+
+Alternativa: IMPORTA_INTEGRAL_COPY.py importa acelasi tabel integral cu
+Link dezactivat. Ruleaza o singura varianta pentru prima verificare.
+Nu se creeaza automat un raport masiv: verifica mai intai importul in
+Analysis, apoi creeaza raportul. Aceasta separa parserul de randare.
+
+3. CONFIGURATIE MANUALA IDENTICA
+Proiect nou > Insert Circuit Design > Circuit > Import Solution.
+Alege Tabular Data, apoi fisierul eye_integral.tab.
+Auto Read Data: debifat.
+Ignore first: 1 (antet).
+Rows to Read: Until End of File.
+Total Number of Columns: 3.
+Number of Leftmost Real Columns: 3.
+Data Type of Remaining Columns: Real.
+Column Separator: Tab.
+Sweep Columns: 2 (Time_s si Voltage_V).
+Link to file: bifat pentru varianta LINK; debifat pentru COPY.
+Nu selecta 3 sweep-uri: Population este cantitate, nu axa independenta.
+Nu lasa detectia automata sa transforme Voltage si Population in doua
+waveform-uri fata de timp. Setarile gresite pot schimba interpretarea.
+
+4. RAPORTUL CORECT PENTRU ACESTE DATE
+Deschide Results > Create Report si selecteaza solutia importata.
+Pentru grila eye foloseste reprezentarea de date cu doua sweep-uri:
+    X / Primary Sweep: coloana Time_s (valori in secunde)
+    Y / Secondary Sweep: coloana Voltage_V (valori in volti)
+    Z / Quantity: coloana Population
+Documentatia Ansys arata acest mecanism pentru rapoarte 3D. Daca in
+contextul solutiei importate este oferit Rectangular Contour Plot, acesta
+poate afisa densitatea colorata; altfel verifica 3D Rectangular Plot.
+Coloanele pot primi sufixul import in AEDT; alege-le dupa nume si valori.
+Nu selecta un raport Eye care repliaza Time/Voltage presupunand waveform
+cronologic: histograma nu contine ordinea originala a esantioanelor.
+Importarea grilei nu garanteaza disponibilitatea tuturor masuratorilor
+native de eye specifice solutiilor simulate. Pentru acestea poate fi
+necesar waveform-ul cronologic original de pe osciloscop.
+
+5. DACA APARE TOT CRASH
+Citeste IMPORT_LOG_link.txt sau IMPORT_LOG_copy.txt.
+Daca ultima linie este Incepe ImportData, blocarea apare la import.
+Daca ImportData a revenit, dar problema apare la raport, verifica
+postprocesarea, configuratia raportului si versiunea/build-ul 2026.
+TEST_DOAR_PRIMUL_BLOC.py importa separat un bloc cu valori nemodificate,
+pentru diagnosticarea caii de import. Este un TEST PARTIAL, nu tot eye-ul.
+Blocurile complete sunt pastrate toate. Nu exista aici o promisiune ca
+AEDT le poate reuni automat intr-o singura solutie/diagrama; nu am gasit
+un mecanism documentat de append pentru tabelele Import Solution.
+Impartirea poate ajuta diagnosticul sau lucrul cu mai multe solutii,
+dar nu o prezentam drept rezolvare verificata pentru un singur eye integral.
+
+Nu putem garanta un import fara crash doar prin schimbarea extensiei.
+Sunt necesare testul pe instalarea Windows si logurile pentru a identifica
+limita. Pregatirea verifica datele, dar nu executa importul nativ AEDT;
+validarea finala se face in instalarea Windows.
+
+6. DOCUMENTATIE OFICIALA
+Import Solution / Tabular Data si Link to file:
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v242/en/Subsystems/Circuit/Content/3DLayout/ImportingTabularSolutionData.htm
+Postprocesarea solutiei importate:
+https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v252/en/Subsystems/Circuit/Content/3DLayout/PostprocessingImportedSolutionData.htm
+API publica Circuit.import_table si implementarea argumentelor ImportData:
+https://aedt.docs.pyansys.com/version/stable/API/_autosummary/ansys.aedt.core.circuit.Circuit.import_table.html

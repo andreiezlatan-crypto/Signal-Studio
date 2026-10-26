@@ -87,6 +87,9 @@
       "opacity": 0.45,
       "role": "Masurat",
       "line_style": "-",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     },
     {
@@ -103,6 +106,9 @@
       "opacity": 0.8,
       "role": "Referinta / clock",
       "line_style": "--",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     },
     {
@@ -117,6 +123,9 @@
       "opacity": 1.0,
       "role": "Nespecificat",
       "line_style": "-",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     }
   ],
@@ -136,6 +145,11 @@
   },
   "measurement_model": "Date NRZ (UI configurat)",
   "measurement_scope": "Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
+  "display_references": {
+    "eye_centre_zero": false,
+    "voltage_midlevel_zero": false,
+    "scope": "Display translations only. Markers, regions, mask tests and numerical metrics use original coordinates."
+  },
   "ui_s": 4e-10,
   "clock_reference": "Clock",
   "clock_ui_divisions": 2,

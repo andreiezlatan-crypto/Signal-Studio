@@ -21,7 +21,10 @@ from matplotlib.ticker import EngFormatter, AutoMinorLocator
 from matplotlib.lines import Line2D
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib import colormaps
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import Normalize
 from ui_controls import install_wheel_guard, readable_forms
+from axis_scales import AxisScalesDialog, configure_ticks, ScaleSpinBox
 from studio_theme import setup_native_theme, STYLESHEET, icon
 from help_center import HelpCenter, attach_control_help
 
@@ -29,6 +32,7 @@ from analysis_core import (load_signal, weighted_stats, waveform_metrics, align_
     fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope)
 from mask_presets import PRESETS
 from plot_rendering import draw_eye, draw_waveform, STYLES
+from eye_comparison import native_grid, draw_channel_eye
 from export_settings import ExportSettings, export_figure, tag_artist
 from export_dialog import ExportDialog
 from signal_characteristics import waveform_characteristics, eye_characteristics, MODELS
@@ -40,7 +44,7 @@ TIME_SCALES={"s":1.0,"ms":1e-3,"us":1e-6,"ns":1e-9,"ps":1e-12}
 VOLT_SCALES={"V":1.0,"mV":1e-3}
 COLORS=["#4ad9ee","#ffb35c","#ab91ff","#ff6f91","#7beaac","#f6dc6f"]
 LINE_STYLES={"Continua":"-","Intrerupta":"--","Punctata":":","Punct-linie":"-."}
-EYE_COLORS=["Contururi CH", "Densitati colorate CH", "Densitati originale"]
+EYE_COLORS=["Comparatie clara CH", "Densitati colorate CH", "Densitati originale"]
 
 
 class StudioToolbar(NavigationToolbar2QT):
@@ -163,6 +167,8 @@ class Studio(Q.QMainWindow):
         self.last_mode=None; self.last_selected=None; self.cached_eye=None
         self.pending_session=None
         self.applied_import_views=set()
+        self.axis_tick_steps=dict(x_ns=0.,y_v=0.)
+        self.axis_sources_provider=None;self.axis_scales_title="Scari manuale"
         install_wheel_guard()
         self.next_channel_id=1
         self.export_settings=ExportSettings()
@@ -246,6 +252,12 @@ class Studio(Q.QMainWindow):
         ol.addWidget(self.channel_opacity,1);ol.addWidget(self.opacity_value)
         cf.addRow("Opacitate",opacity_row)
         self.channel_line=Q.QComboBox();self.channel_line.addItems(LINE_STYLES);cf.addRow("Linie",self.channel_line)
+        self.channel_fine_eye=Q.QCheckBox("Densitate continua / netezire vizuala")
+        self.channel_fine_eye.setToolTip("Netezire subpixel a distributiei complete, cu jitter si dispersie vizibile. Nu extrage linii, nu modifica esantioane sau masuratori.")
+        cf.addRow(self.channel_fine_eye)
+        self.channel_eye_heatmap=Q.QCheckBox("Paleta densitate / persistenta (jitter)")
+        self.channel_eye_heatmap.setToolTip("Rosu/galben/albastru dupa intensitatea relativa. Afiseaza intreaga distributie; jitter-ul este vizibil si in modul CH monocrom.")
+        cf.addRow(self.channel_eye_heatmap)
         self.channel_color=Q.QPushButton("Alege culoarea CH");self.channel_color.clicked.connect(self.choose_channel_color)
         self.channel_color.setIcon(icon("palette"))
         cf.addRow(self.channel_color);sl.addWidget(channel_group)
@@ -254,6 +266,8 @@ class Studio(Q.QMainWindow):
         self.channel_opacity.valueChanged.connect(self.change_channel_style)
         self.channel_role.currentTextChanged.connect(self.change_channel_style)
         self.channel_line.currentTextChanged.connect(self.change_channel_style)
+        self.channel_fine_eye.toggled.connect(self.change_channel_style)
+        self.channel_eye_heatmap.toggled.connect(self.change_channel_style)
         self.note=Q.QLabel("Niciun semnal incarcat."); self.note.setWordWrap(True); sl.addWidget(self.note)
         tabs=Q.QTabWidget();tabs.setMinimumHeight(300); sl.addWidget(tabs,1)
 
@@ -267,11 +281,14 @@ class Studio(Q.QMainWindow):
         self.xunit=self.combo(view,"Unitate X",list(TIME_SCALES),"ns")
         self.yunit=self.combo(view,"Unitate Y",list(VOLT_SCALES),"V")
         self.auto_view=Q.QCheckBox("Incadreaza automat"); self.auto_view.setChecked(True); view.addRow(self.auto_view)
-        self.center=self.spin(view,"Centru fereastra (ns)",0,-1e15,1e15,6)
-        self.tdiv=self.spin(view,"Timp/div (ns), 10 diviz.",1,1e-9,1e15,9)
+        self.center=self.spin(view,"Centru fereastra (ns)",0,-1e15,1e15,12,compact=True)
+        self.tdiv=self.spin(view,"Timp/div (ns), 10 diviz.",1,1e-9,1e15,12,compact=True)
         self.auto_y=Q.QCheckBox("Scara Y automata");self.auto_y.setChecked(True);view.addRow(self.auto_y)
-        self.ycenter=self.spin(view,"Centru Y (V)",0,-1e9,1e9,6)
-        self.vdiv=self.spin(view,"Tensiune/div (V), 10 diviz.",.1,1e-9,1e9,9)
+        self.ycenter=self.spin(view,"Centru Y (V)",0,-1e9,1e9,12,compact=True)
+        self.vdiv=self.spin(view,"Tensiune/div (V), 10 diviz.",.1,1e-9,1e9,12,compact=True)
+        self.scales_button=Q.QPushButton("Scari comune / Min, Max, Pas")
+        self.scales_button.setProperty("help_query","Scari comune")
+        self.scales_button.clicked.connect(self.show_axis_scales);view.addRow(self.scales_button)
         reset=Q.QPushButton("Reset zoom / Incadreaza tot")
         reset.clicked.connect(self.reset_view);view.addRow(reset)
         self.binx=self.integer(view,"Binning X",512,32,2048)
@@ -279,6 +296,18 @@ class Studio(Q.QMainWindow):
         self.log_density=Q.QCheckBox("Densitate logaritmica"); self.log_density.setChecked(True); view.addRow(self.log_density)
         self.eye_overlay=Q.QCheckBox("Suprapune alte diagrame eye"); view.addRow(self.eye_overlay)
         self.eye_colors=self.combo(view,"Culori suprapunere eye",EYE_COLORS)
+        self.all_density_button=Q.QPushButton("Ambele / bifate: paleta densitate")
+        self.all_density_button.clicked.connect(lambda:self.set_eye_palette_for_visible(True));view.addRow(self.all_density_button)
+        self.all_ch_button=Q.QPushButton("Ambele / bifate: culori CH")
+        self.all_ch_button.clicked.connect(lambda:self.set_eye_palette_for_visible(False));view.addRow(self.all_ch_button)
+        self.eye_zero_time=Q.QCheckBox("Centru eye la 0 ps (numai afisare)");view.addRow(self.eye_zero_time)
+        self.eye_zero_voltage=Q.QCheckBox("Referinta Y la 0 V (mijlocul nivelurilor)");view.addRow(self.eye_zero_voltage)
+        for control in (self.eye_zero_time,self.eye_zero_voltage):control.toggled.connect(self.schedule)
+        self.comparison_button=Q.QPushButton("Comparatie: culori CH + centre la 0")
+        self.comparison_button.clicked.connect(self.prepare_eye_comparison);view.addRow(self.comparison_button)
+        self.align_eye_button=Q.QPushButton("Aliniaza centrele eye la canalul selectat")
+        self.align_eye_button.clicked.connect(self.align_eye_windows);view.addRow(self.align_eye_button)
+        self.eye_zero_time.toggled.connect(lambda enabled:self.align_eye_button.setEnabled(not enabled))
         self.marker_mode=Q.QPushButton("Adauga marker prin click"); self.marker_mode.setCheckable(True); view.addRow(self.marker_mode)
         self.marker_mode.setIcon(icon("marker"))
         self.roi_mode=Q.QPushButton("Evidentiaza o zona prin drag"); self.roi_mode.setCheckable(True); view.addRow(self.roi_mode)
@@ -396,16 +425,116 @@ class Studio(Q.QMainWindow):
     def manual_y_scale(self):
         if not self.refreshing:self.auto_y.setChecked(False)
 
+    def remember_axis_limits(self,axis,changed_axes=None):
+        """Track native axes edits, pan and zoom before a new render replaces Axes."""
+        if self.refreshing or self.selected() is None:return
+        changed_axes=self.ax if changed_axes is None else changed_axes
+        limits=getattr(changed_axes,'get_'+axis+'lim')()
+        previous=getattr(changed_axes,'_studio_limits',{}).get(axis)
+        if previous is not None and tuple(limits)==previous:return
+        unit=TIME_SCALES[self.xunit.currentText()]/1e-9 if axis=='x' else VOLT_SCALES[self.yunit.currentText()]
+        low,high=(float(value)*unit for value in limits)
+        if not math.isfinite(low) or not math.isfinite(high) or low>=high:return
+        changed_axes._studio_limits=getattr(changed_axes,'_studio_limits',{})
+        changed_axes._studio_limits[axis]=tuple(limits)
+        centre,division=(self.center,self.tdiv) if axis=='x' else (self.ycenter,self.vdiv)
+        self.refreshing=True
+        try:
+            centre.setValue((low+high)/2);division.setValue((high-low)/10)
+            (self.auto_view if axis=='x' else self.auto_y).setChecked(False)
+        finally:self.refreshing=False
+        if changed_axes is not self.ax:self.schedule()
+
     def reset_view(self):
+        self.axis_tick_steps=dict(x_ns=0.,y_v=0.)
         self.auto_view.setChecked(True);self.auto_y.setChecked(True)
         if hasattr(self,"render_timer"):self.render_timer.stop()
         self.render()
+
+    def show_axis_scales(self):
+        if not self.selected():
+            self.statusBar().showMessage("Selecteaza un semnal pentru configurarea scarilor.");return
+        sources=self.axis_sources_provider() if self.axis_sources_provider else ()
+        AxisScalesDialog(self,sources=sources,title=self.axis_scales_title).exec()
 
     def eye_palette(self, signal):
         if self.eye_colors.currentText()=="Densitati colorate CH":
             rgb=np.array(to_rgb(signal.color))
             return LinearSegmentedColormap.from_list(f"CH{signal.channel}",[rgb*.16,rgb, .7+.3*rgb])
         return self.cmap.currentText()
+
+    def visual_eye_grid(self,signal,hist,xe,ye):
+        if signal.eye_display is not None and self.render_style.currentText()=="Trase fine":return signal.eye_display
+        if signal.kind=="eye":return native_grid(signal)
+        return dict(hist=hist,xe=xe,ye=ye)
+
+    def eye_display_shift(self,signal=None):
+        signal=signal or self.selected()
+        if signal is None or self.mode.currentText()!="Eye diagram" or self.render_style.currentText()=="Celule exacte":return 0.,0.
+        dx=dy=0.
+        if self.eye_zero_time.isChecked():
+            if signal.kind=="eye":
+                centre=signal.initial_view.get('eye_center_ps',(float(signal.t.min())+float(signal.t.max()))*.5e12)*1e-12
+                dx=-centre-signal.offset
+            else:dx=-self.ui.value()*1e-12/2
+        if self.eye_zero_voltage.isChecked():
+            if signal.eye_reference_v is None:
+                if signal.kind=="eye":
+                    grid=native_grid(signal);weights=grid['hist'].sum(axis=1,dtype=float);cdf=np.cumsum(weights)
+                    if not len(cdf) or cdf[-1]<=0:raise ValueError("Canal fara populatie pentru referinta Y.")
+                    rows=np.searchsorted(cdf,np.array([.05,.95])*cdf[-1]);volts=(grid['ye'][:-1]+grid['ye'][1:])/2
+                    low,high=volts[rows]
+                else:low,high=np.percentile(signal.v,[5,95])
+                signal.eye_reference_v=float((low+high)/2)
+            dy=-signal.eye_reference_v
+        return dx,dy
+
+    @staticmethod
+    def visual_eye_voltage_bounds(grid):
+        if 'occupied_y_bounds' not in grid:
+            occupied=np.flatnonzero(np.any(grid['hist']>0,axis=1))
+            lo=grid['ye'][occupied[0]];hi=grid['ye'][occupied[-1]+1];pad=(hi-lo)*.035
+            grid['occupied_y_bounds']=(lo-pad,hi+pad)
+        return grid['occupied_y_bounds']
+
+    def prepare_eye_comparison(self):
+        selected=self.selected()
+        if selected is None:return
+        self.refreshing=True
+        for i,signal in enumerate(self.signals):
+            if signal.visible or signal is selected:
+                signal.color=COLORS[i%len(COLORS)];signal.opacity=.7
+                signal.fine_eye=signal.kind=="eye" and signal.eye_display is None
+                self.refresh_channel_item(i)
+        self.eye_colors.setCurrentText("Comparatie clara CH");self.render_style.setCurrentText("Trase fine")
+        self.overlay_channels=True;self.eye_overlay.setChecked(True)
+        self.eye_zero_time.setChecked(True);self.eye_zero_voltage.setChecked(True)
+        self.channel_fine_eye.setChecked(selected.fine_eye)
+        self.channel_opacity.setValue(70);self.refreshing=False;self.schedule()
+
+    def set_eye_palette_for_visible(self,enabled):
+        selected=self.selected()
+        if selected is None:return
+        self.refreshing=True
+        for signal in self.signals:
+            if signal.kind=='eye' and (signal.visible or signal is selected):signal.eye_heatmap=enabled
+        self.eye_colors.setCurrentText('Comparatie clara CH')
+        self.channel_eye_heatmap.setChecked(selected.eye_heatmap)
+        self.refreshing=False;self.schedule()
+
+    def align_eye_windows(self):
+        reference=self.selected()
+        if reference is None or reference.kind!="eye":return
+        def centre(signal):return signal.initial_view.get("eye_center_ps",(float(signal.t.min())+float(signal.t.max()))*.5e12)*1e-12
+        target=centre(reference)+reference.offset
+        for signal in self.signals:
+            if signal is reference or not signal.visible or signal.kind!="eye":continue
+            a=reference.initial_view.get("ui_ps");b=signal.initial_view.get("ui_ps")
+            if a and b and not math.isclose(a,b,rel_tol=1e-6):
+                self.log.appendPlainText(signal.name+": aliniere omisa; UI diferit.");continue
+            signal.offset=target-centre(signal)
+            self.log.appendPlainText(f"{signal.name}: centru eye aliniat; offset X = {signal.offset*1e12:.6g} ps. Tensiunile sunt pastrate.")
+        self.cached_eye=None;self.schedule()
 
     def eye_bins(self,data,ui,clock,bins=None):
         bins=bins or (self.binx.value(),self.biny.value())
@@ -420,8 +549,8 @@ class Studio(Q.QMainWindow):
         form.addRow(label,box); return box
 
     @staticmethod
-    def spin(form,label,value,minimum,maximum,decimals):
-        box=Q.QDoubleSpinBox(); box.setDecimals(decimals); box.setRange(minimum,maximum)
+    def spin(form,label,value,minimum,maximum,decimals,compact=False):
+        box=ScaleSpinBox() if compact else Q.QDoubleSpinBox(); box.setDecimals(decimals); box.setRange(minimum,maximum)
         box.setValue(value); box.setKeyboardTracking(False); form.addRow(label,box); return box
 
     @staticmethod
@@ -470,6 +599,8 @@ class Studio(Q.QMainWindow):
                     data.color=restore.get("color","")
                     data.role=restore.get("role","Nespecificat")
                     data.line_style=restore.get("line_style","-")
+                    data.fine_eye=bool(restore.get("fine_eye",False))
+                    data.eye_heatmap=bool(restore.get("eye_heatmap",False))
                     data.initial_view=dict(restore.get("initial_view",{}),**data.initial_view)
                 self.add_signal(data)
         except queue.Empty: pass
@@ -510,11 +641,13 @@ class Studio(Q.QMainWindow):
     def select_signal(self,*_):
         data=self.selected()
         if not data: return
-        self.refreshing=True
+        was_refreshing=self.refreshing;self.refreshing=True
         self.note.setText(f"CH{data.channel} • {data.name}\n{len(data.t):,} puncte • {data.kind}\n{data.note}")
         self.channel_opacity.setValue(round(data.opacity*100))
         self.channel_role.setCurrentText(data.role)
         self.channel_line.setCurrentText(next((name for name,value in LINE_STYLES.items() if value==data.line_style),"Continua"))
+        self.channel_fine_eye.setChecked(data.fine_eye);self.channel_fine_eye.setEnabled(data.kind=="eye")
+        self.channel_eye_heatmap.setChecked(data.eye_heatmap);self.channel_eye_heatmap.setEnabled(data.kind=="eye")
         self.offset.setValue(data.offset*1e12)
         self.mode.setCurrentText("Eye diagram" if data.kind=="eye" or data.initial_view.get("mode")=="Eye diagram" else "Semnal in timp")
         if data.initial_view and data.channel not in self.applied_import_views:
@@ -522,15 +655,13 @@ class Studio(Q.QMainWindow):
             self.mode.setCurrentText(data.initial_view.get("mode",self.mode.currentText()))
             if data.initial_view.get("ui_ps") is not None:self.ui.setValue(data.initial_view["ui_ps"])
             if data.eye_display is not None:self.render_style.setCurrentText("Trase fine")
-            if data.initial_view.get("fit_all"):
-                self.auto_view.setChecked(True);self.auto_y.setChecked(True)
         midpoint=(float(data.t.min())+float(data.t.max()))/2 if data.kind=="eye" else self.ui.value()*1e-12/2
         if data.initial_view.get("eye_center_ps") is not None:midpoint=data.initial_view["eye_center_ps"]*1e-12
         self.eye_center.setValue(midpoint*1e12)
         self.mask_cx.setValue(midpoint*1e12)
         stats=weighted_stats(data.v,data.w)
         self.vref.setValue((stats.get("min_v",0)+stats.get("max_v",0))/2)
-        self.refreshing=False; self.cached_eye=None; self.schedule()
+        self.refreshing=was_refreshing; self.cached_eye=None; self.schedule()
 
     def signal_visibility(self,item):
         i=self.list.row(item)
@@ -580,6 +711,9 @@ class Studio(Q.QMainWindow):
         data.opacity=self.channel_opacity.value()/100
         data.role=self.channel_role.currentText()
         data.line_style=LINE_STYLES[self.channel_line.currentText()]
+        data.fine_eye=self.channel_fine_eye.isChecked()
+        data.eye_heatmap=self.channel_eye_heatmap.isChecked()
+        if data.fine_eye and self.eye_colors.currentText()=="Densitati originale":self.eye_colors.setCurrentText("Comparatie clara CH")
         self.refresh_channel_item(self.list.currentRow());self.schedule()
 
     def choose_channel_color(self):
@@ -659,6 +793,8 @@ class Studio(Q.QMainWindow):
         self.ax.grid(which="major",alpha=.18,color="#91aec8",linewidth=.7)
         self.ax.grid(which="minor",alpha=.055,color="#91aec8",linewidth=.4)
         self.ax.set_axisbelow(True)
+        self.ax.callbacks.connect('xlim_changed',lambda axes:self.remember_axis_limits('x',axes))
+        self.ax.callbacks.connect('ylim_changed',lambda axes:self.remember_axis_limits('y',axes))
         return self.ax
 
     def draw_empty(self):
@@ -721,15 +857,37 @@ class Studio(Q.QMainWindow):
                     self.cached_eye=(cache_key,t,v,w,hist,xe,ye)
                 _,t,v,w,hist,xe,ye=self.cached_eye
                 self.last_points=(t,v,w)
-                image,presentation=draw_eye(ax,hist,xe,ye,xscale=xs,yscale=ys,
-                    style=self.render_style.currentText(),sigma=self.smoothing.value(),
-                    contrast=self.contrast.value(),log=self.log_density.isChecked(),cmap=self.eye_palette(data),
-                    opacity=data.opacity,trace_display=data.eye_display,time_offset=data.offset)
-                cb=self.figure.colorbar(image,ax=ax,pad=.02,shrink=.94,aspect=28,
+                display_dx,display_dy=self.eye_display_shift(data)
+                comparison=(self.render_style.currentText()!="Celule exacte" and
+                            (self.eye_zero_time.isChecked() or self.eye_zero_voltage.isChecked() or data.eye_heatmap or
+                            self.eye_colors.currentText()!="Densitati originale" and (data.fine_eye or self.overlay_channels and self.eye_overlay.isChecked())))
+                def channel_layer(signal,h,x,y):
+                    grid=self.visual_eye_grid(signal,h,x,y)
+                    dx,dy=self.eye_display_shift(signal)
+                    fine=signal.fine_eye
+                    draw_channel_eye(ax,grid,color=signal.color,opacity=signal.opacity,fine=fine,
+                        width=max(.4,self.line_width.value()*.65),line_style=signal.line_style,xscale=xs,yscale=ys,
+                        time_offset=(signal.offset if signal.kind=="eye" else 0.)+dx,voltage_offset=dy,
+                        log=self.log_density.isChecked(),contrast=self.contrast.value(),
+                        heatmap=signal.eye_heatmap or self.eye_colors.currentText()=="Densitati originale",cmap=self.cmap.currentText())
+                    return grid
+                cb=None;main_grid=None
+                if comparison:
+                    main_grid=channel_layer(data,hist,xe,ye)
+                    presentation=dict(note="Distributie completa: jitter si dispersie pastrate; netezire numai vizuala. Referintele zero sunt translatii de afisare, fara normalizarea amplitudinii. Masuratori pe date originale.")
+                    if data.eye_heatmap or self.eye_colors.currentText()=="Densitati originale":
+                        cb=self.figure.colorbar(ScalarMappable(norm=Normalize(0,1),cmap=self.cmap.currentText()),ax=ax,pad=.02,shrink=.94,aspect=28)
+                        presentation['colorbar_label']='Intensitate relativa (vizuala)'
+                        cb.ax.tick_params(colors='#cfdfef');cb.outline.set_edgecolor('#34485f')
+                else:
+                    image,presentation=draw_eye(ax,hist,xe,ye,xscale=xs,yscale=ys,
+                        style=self.render_style.currentText(),sigma=self.smoothing.value(),
+                        contrast=self.contrast.value(),log=self.log_density.isChecked(),cmap=self.eye_palette(data),
+                        opacity=data.opacity,trace_display=data.eye_display,time_offset=data.offset)
+                    cb=self.figure.colorbar(image,ax=ax,pad=.02,shrink=.94,aspect=28,
                                          extend="max" if presentation["clipped"] else "neither")
-                cb.set_label(presentation["colorbar_label"],color="#cfdfef",labelpad=10)
-                cb.outline.set_edgecolor("#34485f")
-                cb.ax.tick_params(colors="#cfdfef")
+                    cb.set_label(presentation["colorbar_label"],color="#cfdfef",labelpad=10)
+                    cb.outline.set_edgecolor("#34485f");cb.ax.tick_params(colors="#cfdfef")
                 self.metrics.update(eye_metrics(hist,xe,ye,self.eye_center.value()*1e-12,
                                                self.vref.value(),self.occupancy.value(),
                                                period=ui if data.kind=="waveform" else None))
@@ -740,16 +898,22 @@ class Studio(Q.QMainWindow):
                 height=self.metrics.get("eye_height_observed_v");amplitude=self.metrics.get("eye_amplitude_v")
                 if height is not None and amplitude and amplitude>0:
                     self.metrics["eye_opening_percent"]=100*height/amplitude
-                density_mode=self.eye_colors.currentText()!="Contururi CH"
-                main_color=data.color if self.eye_colors.currentText()!="Densitati originale" else colormaps[self.cmap.currentText()](.7)
-                eye_handles=[Line2D([],[],color=main_color,lw=2,label=self.channel_label(data)+" (densitate)")]
+                def layer_label(signal):
+                    form="persistenta" if signal.eye_heatmap else "densitate continua" if comparison and signal.fine_eye else "densitate"
+                    return self.channel_label(signal)+f" ({form}; {round(signal.opacity*100)}%)"
+                main_color=data.color if comparison else colormaps[self.cmap.currentText()](.7)
+                eye_handles=[Line2D([],[],color=main_color,lw=2,linestyle=data.line_style,label=layer_label(data))]
                 eye_bounds=[xe[0]/xs,xe[-1]/xs,ye[0]/ys,ye[-1]/ys]
                 if self.render_style.currentText()=="Trase fine" and data.eye_display is not None:
                     dx=data.eye_display["xe"]+data.offset;dy=data.eye_display["ye"]
                     eye_bounds=[dx[0]/xs,dx[-1]/xs,dy[0]/ys,dy[-1]/ys]
+                if main_grid is not None:
+                    shift=(data.offset if data.kind=="eye" else 0.)+display_dx
+                    low,high=self.visual_eye_voltage_bounds(main_grid)
+                    eye_bounds=[(main_grid['xe'][0]+shift)/xs,(main_grid['xe'][-1]+shift)/xs,(low+display_dy)/ys,(high+display_dy)/ys]
                 if data.kind=="eye" and data.initial_view.get("window_uis"):
                     window=data.initial_view["window_uis"]*data.initial_view["ui_ps"]*1e-12
-                    start=data.initial_view.get("time_start_ps",0.)*1e-12
+                    start=data.initial_view.get("time_start_ps",0.)*1e-12+data.offset+display_dx
                     eye_bounds[:2]=[min(start/xs,eye_bounds[0]),max((start+window)/xs,eye_bounds[1])]
                 if self.overlay_channels and self.eye_overlay.isChecked():
                     for s in self.signals:
@@ -757,30 +921,33 @@ class Studio(Q.QMainWindow):
                         try:
                             ot,ov,ow=fold_points(s,ui,clock if clock is not s else None,self.divisions.value(),
                                      None if self.clock_auto.isChecked() else self.clock_threshold.value())
-                            bins=(self.binx.value(),self.biny.value()) if density_mode else (160,100)
+                            bins=(self.binx.value(),self.biny.value())
                             other_clock=clock if clock is not s else None
                             oh,ox,oy=eye_histogram(ot,ov,ow,self.eye_bins(s,ui,other_clock,bins),discrete=s.sample_step_s is None or s.kind=="eye")
-                            if density_mode:
+                            if comparison:
+                                other_grid=channel_layer(s,oh,ox,oy)
+                                odx,ody=self.eye_display_shift(s)
+                                shift=(s.offset if s.kind=="eye" else 0.)+odx
+                                ox=other_grid['xe']+shift
+                                low,high=self.visual_eye_voltage_bounds(other_grid)
+                                oy=np.array([low,high])+ody
+                            else:
                                 draw_eye(ax,oh,ox,oy,xscale=xs,yscale=ys,
                                     style=self.render_style.currentText(),sigma=self.smoothing.value(),
                                     contrast=self.contrast.value(),log=self.log_density.isChecked(),
                                     cmap=self.eye_palette(s),opacity=s.opacity,trace_display=s.eye_display,time_offset=s.offset)
-                            else:
-                                ax.contour((ox[:-1]+ox[1:])/2/xs,(oy[:-1]+oy[1:])/2/ys,oh,
-                                           levels=[max(1,float(oh.max())*.2)],colors=[s.color],
-                                           linewidths=self.line_width.value(),alpha=s.opacity,linestyles=s.line_style)
                             eye_bounds=[min(eye_bounds[0],ox[0]/xs),max(eye_bounds[1],ox[-1]/xs),
                                         min(eye_bounds[2],oy[0]/ys),max(eye_bounds[3],oy[-1]/ys)]
-                            if density_mode and self.render_style.currentText()=="Trase fine" and s.eye_display is not None:
+                            if not comparison and self.render_style.currentText()=="Trase fine" and s.eye_display is not None:
                                 dx=s.eye_display["xe"]+s.offset;dy=s.eye_display["ye"]
                                 eye_bounds=[min(eye_bounds[0],dx[0]/xs),max(eye_bounds[1],dx[-1]/xs),
                                             min(eye_bounds[2],dy[0]/ys),max(eye_bounds[3],dy[-1]/ys)]
-                            color=s.color if self.eye_colors.currentText()!="Densitati originale" else colormaps[self.cmap.currentText()](.7)
+                            color=s.color if comparison else colormaps[self.cmap.currentText()](.7)
                             eye_handles.append(Line2D([],[],color=color,lw=2,linestyle=s.line_style,
-                                                      label=self.channel_label(s)+(" (densitate)" if density_mode else " (contur)")))
+                                                      label=layer_label(s)))
                         except ValueError as exc: self.log.appendPlainText(s.name+": "+str(exc))
                 ax.set_xlim(eye_bounds[:2]);ax.set_ylim(eye_bounds[2:])
-                cb.set_label(presentation["colorbar_label"]+f" — CH{data.channel}",color="#cfdfef",labelpad=10)
+                if cb is not None:cb.set_label(presentation["colorbar_label"]+f" — CH{data.channel}",color="#cfdfef",labelpad=10)
                 ax.legend(handles=eye_handles,facecolor="#192435",edgecolor="#34485f",
                           labelcolor="white",loc="upper right",fontsize=9)
                 if self.mask_enabled.isChecked():
@@ -789,7 +956,7 @@ class Studio(Q.QMainWindow):
                         result,inside=mask_metrics(t,v,w,vertices,continuous=data.kind=="waveform",ui=ui)
                         hit|=inside; segment_hits+=result["mask_segment_hits"]
                         covered=covered and result["mask_covered"]
-                        tag_artist(ax.add_patch(Polygon(np.column_stack([vertices[:,0]/xs,vertices[:,1]/ys]),
+                        tag_artist(ax.add_patch(Polygon(np.column_stack([(vertices[:,0]+display_dx)/xs,(vertices[:,1]+display_dy)/ys]),
                             closed=True,facecolor="#ff4060",edgecolor="#ff9faf",alpha=.28,lw=1.5)),"mask")
                     population=float(np.asarray(w)[hit].sum())
                     self.metrics.update(mask_population_hits=population,mask_segment_hits=segment_hits,
@@ -810,10 +977,12 @@ class Studio(Q.QMainWindow):
                     idx=np.flatnonzero(hit & (np.asarray(w)>0))
                     if idx.size:
                         idx=idx[::max(1,math.ceil(len(idx)/10000))]
-                        tag_artist(ax.scatter(t[idx]/xs,v[idx]/ys,s=8,c="#ff4565",alpha=.7,label="Mask hits"),"mask")
+                        tag_artist(ax.scatter((t[idx]+display_dx)/xs,(v[idx]+display_dy)/ys,s=8,c="#ff4565",alpha=.7,label="Mask hits"),"mask")
             ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=10 if self.embedded else 14,pad=8 if self.embedded else 12)
-            ax.set_xlabel(self.xlabel.text()+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
-            ax.set_ylabel(self.ylabel.text()+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
+            dx,dy=self.eye_display_shift(data)
+            referenced=self.mode.currentText()=="Eye diagram" and self.render_style.currentText()!="Celule exacte"
+            ax.set_xlabel(("Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
+            ax.set_ylabel(("Tensiune fata de mijlocul nivelurilor" if referenced and self.eye_zero_voltage.isChecked() else self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
             ax.tick_params(axis="x",labelsize=self.xfont.value()); ax.tick_params(axis="y",labelsize=self.yfont.value())
             if not self.auto_view.isChecked():
                 ax.set_xlim((self.center.value()-5*self.tdiv.value())*1e-9/xs,
@@ -823,10 +992,11 @@ class Studio(Q.QMainWindow):
                             (self.ycenter.value()+5*self.vdiv.value())/ys)
             for region in self.regions:
                 x0,x1,y0,y1=region["bounds"]
-                tag_artist(ax.add_patch(Rectangle((x0/xs,y0/ys),(x1-x0)/xs,(y1-y0)/ys,
+                tag_artist(ax.add_patch(Rectangle(((x0+dx)/xs,(y0+dy)/ys),(x1-x0)/xs,(y1-y0)/ys,
                                       facecolor="#ffb35c",edgecolor="#ffb35c",alpha=.18)),"region")
-                tag_artist(ax.text(x0/xs,y1/ys,region["name"],color="#ffb35c",fontsize=self.mfont.value()),"region")
+                tag_artist(ax.text((x0+dx)/xs,(y1+dy)/ys,region["name"],color="#ffb35c",fontsize=self.mfont.value()),"region")
             xlimits,ylimits=ax.get_xlim(),ax.get_ylim()
+            configure_ticks(ax,self.axis_tick_steps,self.xunit.currentText(),self.yunit.currentText())
             self.selector=RectangleSelector(ax,self.add_region,useblit=True,button=[1],
                  minspanx=3,minspany=3,spancoords="pixels",interactive=False)
             self.selector.set_active(self.roi_mode.isChecked())
@@ -846,6 +1016,7 @@ class Studio(Q.QMainWindow):
                      "Trase antialias • masuratori pe esantioanele originale.")+
                     " | Redare: "+self.render_style.currentText())
                 self.validation_banner.setStyleSheet("color:#c6dfec;padding:6px;")
+            self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()))
             self.toolbar.update(); self.toolbar.push_current(); self.canvas.draw_idle()
             self.statusBar().showMessage(f"{data.name} | {data.kind} | {len(data.t):,} puncte originale | zoomul nu reduce datele")
         except Exception as exc:
@@ -899,8 +1070,9 @@ class Studio(Q.QMainWindow):
             except (ValueError,NotImplementedError): pass
         self.marker_artists=[]
         xs=TIME_SCALES[self.xunit.currentText()]; ys=VOLT_SCALES[self.yunit.currentText()]
+        dx,dy=self.eye_display_shift()
         for m in self.markers:
-            x,y=m["t"]/xs,m["v"]/ys
+            x,y=(m["t"]+dx)/xs,(m["v"]+dy)/ys
             self.marker_artists.extend([
                 self.ax.axvline(x,color="#f7df6f",alpha=.6,lw=.7,ls="--"),
                 self.ax.axhline(y,color="#f7df6f",alpha=.3,lw=.7,ls="--"),
@@ -944,19 +1116,21 @@ class Studio(Q.QMainWindow):
         if event.inaxes is not getattr(self,"ax",None) or event.button!=1 or self.toolbar.mode:return
         if self.roi_mode.isChecked():return
         if event.xdata is None:return
+        dx,dy=self.eye_display_shift()
         for i,m in enumerate(self.markers):
-            px,py=self.ax.transData.transform((m["t"]/TIME_SCALES[self.xunit.currentText()],
-                                              m["v"]/VOLT_SCALES[self.yunit.currentText()]))
+            px,py=self.ax.transData.transform(((m["t"]+dx)/TIME_SCALES[self.xunit.currentText()],
+                                              (m["v"]+dy)/VOLT_SCALES[self.yunit.currentText()]))
             if (px-event.x)**2+(py-event.y)**2<144:self.dragging=i;return
         if self.marker_mode.isChecked():
-            self.markers.append(dict(name=f"M{len(self.markers)+1}",t=event.xdata*TIME_SCALES[self.xunit.currentText()],
-                                     v=event.ydata*VOLT_SCALES[self.yunit.currentText()]))
+            self.markers.append(dict(name=f"M{len(self.markers)+1}",t=event.xdata*TIME_SCALES[self.xunit.currentText()]-dx,
+                                     v=event.ydata*VOLT_SCALES[self.yunit.currentText()]-dy))
             self.update_marker_table(); self.draw_markers(); self.canvas.draw_idle()
 
     def motion(self,event):
         if self.dragging is None or event.inaxes is not self.ax or event.xdata is None:return
         m=self.markers[self.dragging]
-        m.update(t=event.xdata*TIME_SCALES[self.xunit.currentText()],v=event.ydata*VOLT_SCALES[self.yunit.currentText()])
+        dx,dy=self.eye_display_shift()
+        m.update(t=event.xdata*TIME_SCALES[self.xunit.currentText()]-dx,v=event.ydata*VOLT_SCALES[self.yunit.currentText()]-dy)
         self.draw_markers(); self.canvas.draw_idle()
 
     def release(self,_):
@@ -975,7 +1149,8 @@ class Studio(Q.QMainWindow):
     def add_region(self,start,end):
         if start.xdata is None or end.xdata is None:return
         xs=TIME_SCALES[self.xunit.currentText()]; ys=VOLT_SCALES[self.yunit.currentText()]
-        x0,x1=sorted([start.xdata*xs,end.xdata*xs]); y0,y1=sorted([start.ydata*ys,end.ydata*ys])
+        dx,dy=self.eye_display_shift()
+        x0,x1=sorted([start.xdata*xs-dx,end.xdata*xs-dx]); y0,y1=sorted([start.ydata*ys-dy,end.ydata*ys-dy])
         self.regions.append(dict(name=self.zone_name.text().strip() or f"Zona {len(self.regions)+1}",
                                  bounds=[x0,x1,y0,y1]))
         self.zone_name.setText(f"Zona {len(self.regions)+1}"); self.schedule()
@@ -1010,10 +1185,13 @@ class Studio(Q.QMainWindow):
               metrics=self.metrics,markers=self.markers,regions=self.regions,
               sources=[dict(path=s.path,name=s.name,kind=s.kind,offset_s=s.offset,note=s.note,
                             import_options=s.import_options,channel=s.channel,color=s.color,
-                            opacity=s.opacity,role=s.role,line_style=s.line_style,initial_view=s.initial_view) for s in self.signals],
+                            opacity=s.opacity,role=s.role,line_style=s.line_style,fine_eye=s.fine_eye,eye_heatmap=s.eye_heatmap,
+                            display_voltage_reference_v=s.eye_reference_v if self.eye_zero_voltage.isChecked() else None,initial_view=s.initial_view) for s in self.signals],
               export_settings=asdict(self.export_settings),
               measurement_model=self.characteristics.model.currentText(),
               measurement_scope="Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
+              display_references=dict(eye_centre_zero=self.eye_zero_time.isChecked(),voltage_midlevel_zero=self.eye_zero_voltage.isChecked(),
+                  scope="Display translations only. Markers, regions, mask tests and numerical metrics use original coordinates."),
               ui_s=self.ui.value()*1e-12,clock_reference=self.reference().name if self.reference() else None,
               clock_ui_divisions=self.divisions.value(),clock_threshold_auto=self.clock_auto.isChecked(),
               clock_threshold_v=self.clock_threshold.value(),mask_enabled=self.mask_enabled.isChecked(),
@@ -1052,8 +1230,8 @@ class Studio(Q.QMainWindow):
         obj["view"]=dict(auto=self.auto_view.isChecked(),center_ns=self.center.value(),
                         time_div_ns=self.tdiv.value(),log_density=self.log_density.isChecked(),
                         overlay=self.eye_overlay.isChecked(),cmap=self.cmap.currentText(),
-                        eye_colors=self.eye_colors.currentText(),auto_y=self.auto_y.isChecked(),
-                        ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value())
+                        eye_colors=self.eye_colors.currentText(),eye_zero_time=self.eye_zero_time.isChecked(),eye_zero_voltage=self.eye_zero_voltage.isChecked(),auto_y=self.auto_y.isChecked(),
+                        ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value(),axis_tick_steps=self.axis_tick_steps.copy())
         obj["overlay_channels"]=self.overlay_channels
         return obj
 
@@ -1115,6 +1293,9 @@ class Studio(Q.QMainWindow):
         self.test_context.setText(obj.get("test_context",""))
         self.mask_context.setText(self.mask_provenance.get("context","Masca din sesiune"))
         view=obj.get("view",{})
+        ticks=view.get("axis_tick_steps",{})
+        self.axis_tick_steps={key:float(ticks[key]) if isinstance(ticks.get(key),(int,float)) and math.isfinite(ticks[key]) and ticks[key]>=0 else 0.
+                              for key in ("x_ns","y_v")}
         rendering=obj.get("display_rendering",{})
         self.render_style.setCurrentText(rendering.get("style","Trase fine"))
         self.smoothing.setValue(rendering.get("persistence_sigma_px",.65))
@@ -1125,7 +1306,9 @@ class Studio(Q.QMainWindow):
         self.center.setValue(view.get("center_ns",0));self.tdiv.setValue(view.get("time_div_ns",1))
         self.log_density.setChecked(view.get("log_density",True))
         self.eye_overlay.setChecked(view.get("overlay",False))
-        self.eye_colors.setCurrentText(view.get("eye_colors",EYE_COLORS[0]))
+        saved_eye_colors=view.get("eye_colors",EYE_COLORS[0])
+        self.eye_colors.setCurrentText("Comparatie clara CH" if saved_eye_colors=="Contururi CH" else saved_eye_colors)
+        self.eye_zero_time.setChecked(view.get('eye_zero_time',False));self.eye_zero_voltage.setChecked(view.get('eye_zero_voltage',False))
         self.auto_y.setChecked(view.get("auto_y",True))
         self.ycenter.setValue(view.get("ycenter_v",0));self.vdiv.setValue(view.get("volts_div",.1))
         self.cmap.setCurrentText(view.get("cmap","turbo"))
@@ -1140,7 +1323,7 @@ class Studio(Q.QMainWindow):
                 old.get("axis_mode")!=current.initial_view.get("axis_mode") or
                 old.get("time_start_ps",0.)!=current.initial_view.get("time_start_ps",0.))
             if self.population_generation_changed:
-                self.ui.setValue(current.initial_view["ui_ps"]);self.auto_view.setChecked(True);self.auto_y.setChecked(True)
+                self.ui.setValue(current.initial_view["ui_ps"])
                 self.eye_center.setValue(current.initial_view["eye_center_ps"])
                 if self.mask_polygons is None:self.mask_cx.setValue(current.initial_view["eye_center_ps"])
         self.refreshing=False;self.cached_eye=None;self.schedule()

@@ -13,7 +13,7 @@ CONTROL_HELP={
 "mode":("Afisare: waveform sau eye", "Semnal in timp arata ordinea cronologica. Eye diagram pliaza un waveform pe UI sau afiseaza histograma importata. Un eye-grid nu poate fi reconstruit cronologic."),
 "xunit":("Unitate X", "Schimba numai unitatea afisata pe axa temporala: s, ms, us, ns sau ps. Nu schimba unitatea sursei sau valorile interne."),
 "yunit":("Unitate Y", "Afiseaza tensiunea in V sau mV. Datele interne raman in volti."),
-"auto_view":("Incadreaza automat / scara X", "Incadreaza orizontal datele. Dezactiveaza pentru centru si timp/div manual. Reset zoom sau Home reactiveaza incadrarea pe ambele axe."),
+"auto_view":("Incadreaza automat / scara X", "Incadreaza orizontal datele. Min/Max din editorul de axe, zoom-ul si pan dezactiveaza automat aceasta optiune si pastreaza intervalul ales la redesenare, schimbarea canalului sau import. Reset zoom / Home reactiveaza ambele axe; bifa Incadreaza automat reactiveaza numai X."),
 "center":("Centru fereastra (ns)", "Centrul axei X in nanosecunde. Modificarea valorii activeaza scara X manuala. Intervalul este centru +/- 5 x timp/div."),
 "tdiv":("Timp/div (ns)", "Durata unei diviziuni; sunt folosite 10 diviziuni pe latimea ferestrei. Un numar mai mic arata mai multe detalii. Nu schimba pasul temporal al sursei."),
 "auto_y":("Scara Y automata", "Incadreaza vertical datele. Debifeaza pentru centru Y si tensiune/div manuale."),
@@ -22,8 +22,16 @@ CONTROL_HELP={
 "binx":("Binning X", "Numarul maxim de celule temporale ale histogramei eye. Mai multe celule inseamna rezolutie mai fina, dar nu creeaza date noi. O grila discreta nu este supraesantionata artificial."),
 "biny":("Binning Y", "Numarul maxim de celule de tensiune. Afecteaza deschiderea si estimarile din histograma; alege in functie de rezolutia capturii."),
 "log_density":("Densitate logaritmica", "Comprima vizual raportul dintre populatiile mari si mici. Evidentiaza evenimente rare. Nu modifica populatiile sau calculele."),
-"eye_overlay":("Suprapune alte diagrame eye", "Suprapune canalele bifate peste eye-ul selectat. Alege contururi sau densitati din Culori suprapunere eye. Masuratorile raman pentru canalul selectat."),
-"eye_colors":("Culori suprapunere eye", "Contururi CH: densitate selectata si contururi colorate. Densitati colorate CH: paleta proprie fiecarei culori de canal. Densitati originale: paleta aleasa in Aspect, fara recolorare CH. Incearca opacitate 40-60% pentru comparatii."),
+"eye_overlay":("Suprapune alte diagrame eye", "Suprapune canalele bifate peste eye-ul selectat. Comparatie clara CH foloseste aceeasi reprezentare pentru toate canalele. Masuratorile raman pentru canalul selectat."),
+"eye_colors":("Culori suprapunere eye", "Comparatie clara CH si Densitati colorate CH folosesc straturi transparente cu o culoare per canal si intensitate relativa. Nu se extrag si nu se leaga maxime ale densitatii: toate canalele pastreaza distributia completa, cu jitter si dispersie. Checkbox-ul Paleta densitate permite persistenta multicolora per canal. Densitati originale foloseste paleta originala; Celule exacte arata grilele si coordonatele originale. Sesiunile vechi cu Contururi CH sunt migrate la densitate continua."),
+"channel_fine_eye":("Densitate continua / netezire vizuala", "Netezeste subpixel imaginea distributiei complete, pe grila nativa. Nu deseneaza linii dominante, nu elimina jitter-ul sau evenimentele rare din calcule si nu reconstruieste trase cronologice. Optiune separata per canal, salvata in sesiune. Celule exacte permite verificarea celulelor originale; imaginea netezita nu este folosita pentru masuratori sau masca."),
+"channel_eye_heatmap":("Paleta densitate / persistenta (jitter)", "Afiseaza canalul selectat in paleta din Aspect, implicit turbo (rosu/galben/albastru). Debifat foloseste culoarea CH. Ambele moduri pastreaza distributia si jitter-ul; checkbox-ul schimba culoarea, nu activeaza sau dezactiveaza jitter-ul. Bara 0..1 reprezinta intensitate relativa vizuala per canal, nu Population, BER sau jitter numeric."),
+"all_density_button":("Ambele / bifate: paleta densitate", "Aplica paleta de densitate tuturor canalelor eye bifate plus canalului selectat, inclusiv simularea. Culorile urmeaza intensitatea relativa a datelor, nu sunt culori fizice sau o dovada directa a jitter-ului. Nu modifica valorile sau masuratorile."),
+"all_ch_button":("Ambele / bifate: culori CH", "Revine la culorile artificiale distincte ale canalelor (de exemplu albastru si portocaliu), pastrand distributia completa. Culoarea uniforma nu inseamna jitter zero; variatiile densitatii sunt reprezentate prin intensitate si transparenta."),
+"eye_zero_time":("Centru eye la 0 ps (numai afisare)", "Translateaza fiecare eye la propriul centru temporal zero. Foloseste centrul din metadate, altfel mijlocul ferestrei importate; la waveform pliat foloseste UI/2. Nu modifica timpii sursa, offseturile salvate, UI-ul sau analiza. Nu face recuperare de clock. Pentru aliniere manuala prin offset debifeaza aceasta optiune."),
+"eye_zero_voltage":("Referinta Y la 0 V (mijlocul nivelurilor)", "Afiseaza fiecare canal fata de mijlocul nivelurilor sale P5/P95 ponderate cu Population. Scade numai aceasta componenta continua; nu multiplica tensiunea si nu egalizeaza amplitudinile. Diferentele peak-to-peak raman reale. Debifat arata tensiunile absolute. Eticheta axei indica referinta relativa; masuratorile, markerele din tabel si mastile raman in coordonatele originale."),
+"comparison_button":("Comparatie: culori CH + centre la 0", "Activeaza suprapunerea, culori distincte, opacitate 70%, centru X la zero si mijlocul nivelurilor Y la zero. Activeaza netezirea pentru grilele eye fara trase cronologice salvate. Pastreaza amplitudinea fiecarui canal. Nu bifeaza automat alte canale; paleta persistentei se alege separat per canal."),
+"align_eye_button":("Aliniaza centrele eye la canalul selectat", "Aplica numai un offset temporal canalelor eye bifate, astfel incat centrele ferestrelor lor sa coincida cu cel al canalului selectat. Foloseste centrul din metadate cand exista, altfel mijlocul ferestrei importate. Nu modifica UI, rate, amplitudini sau tensiuni. Canalele cu UI cunoscut diferit sunt omise si explicate in jurnal. Nu este recuperare de clock; verifica pozitia fronturilor dupa aliniere."),
 "channel_role":("Tip semnal: Masurat / Simulat / Referinta", "Eticheta descriptiva afisata in lista si legenda. Nu schimba automat calculele, modelul timing sau canalul clock. Alege separat modelul din Legenda / caracteristici."),
 "channel_opacity":("Opacitate / transparenta canal", "100% = complet vizibil; 0% = complet transparent. Regleaza separat fiecare canal pentru comparatii masurat versus simulat. Nu modifica datele sau masuratorile."),
 "opacity_value":("Opacitate numerica (%)", "Aceeasi opacitate ca sliderul, introdusa numeric. Editarea cu rotita este blocata pentru a evita modificari accidentale."),
@@ -78,7 +86,54 @@ def normalize(text):
 
 
 def build_articles():
-    articles=[Article("Creare Population: WRITE.csv -> eye-grid", "Tabul separat Creare Population transforma un waveform cronologic cu timp si tensiune intr-un CSV Time_s,Voltage_V,Population. "
+    articles=[Article("Export Ansys integral direct din Signal Studio", "Pregatirea fara pierderi este integrata in tabul Export Ansys integral. Nu este necesar sa pornesti utilitarul separat. "
+        "1. Importa eye-ul masurat, selecteaza canalul in grafic si apasa Ansys in bara principala. Alternativ deschide tabul si alege Canal incarcat sau Foloseste canalul activ din grafic. "
+        "Poti alege direct si fisierul original. Sunt acceptate eye-grid LeCroy si Time_s,Voltage_V,Population; waveform-urile nu sunt pliate automat.\n\n"
+        "2. Alege un folder rezultat nou si apasa Pregateste pachetul integral. Operatia ruleaza in fundal. "
+        "Sunt pastrate toate celulele, inclusiv zero; se verifica individual coordonatele si Population cu aritmetica zecimala exacta. "
+        "Exportul foloseste fisierul selectat integral, nu imaginea sau valorile filtrate pentru desen. Zoom-ul, offsetul canalului si referintele zero nu sunt aplicate exportului. "
+        "Pentru captura completa, alege fisierul original, nu o conversie redusa anterior.\n\n"
+        "3. Dupa Gata, apasa Deschide pachetul. Acesta include eye_integral.tab, copia byte cu byte a sursei, manifestul, verificarea si scripturile AEDT. "
+        "Copiaza INTREGUL folder pe Windows. In Ansys Electronics Desktop 2026 alege Tools > Run Script > IMPORTA_INTEGRAL_LINK.py. "
+        "Nu rula scriptul de import in Signal Studio sau ca program Python obisnuit: el foloseste API-ul Ansys. Nu necesita Python extern pentru aceasta rulare din AEDT. "
+        "LINK poate amana citirea, nu reduce datele si nu garanteaza eliminarea unui crash la postprocesare.\n\n"
+        "4. Verifica solutia importata din Analysis, apoi creeaza raportul grilei: X=Time_s, Y=Voltage_V, Z=Population. "
+        "Detaliile sunt in GHID_IMPORT.txt din pachet. Grila eye nu contine ordinea temporala necesara reconstruirii unui waveform. "
+        "Salveaza sesiunea pastreaza sursa si destinatia acestui tab; nu reincepe automat generarea si nu suprascrie foldere existente. "
+        "Signal Studio contine propriul backend aedt_lossless; folderul utilitarului separat nu este o dependenta.","Export Ansys integral"),
+        Article("Suprapunere continua, jitter, persistenta si referinta zero", "1. Importa ambele semnale, bifeaza canalele de suprapus si alege graficul. "
+        "2. In Vizualizare apasa Comparatie: culori CH + centre la 0. Canalele folosesc aceleasi axe, cu opacitate 70% si culori distincte. "
+        "Centrul eye este afisat la 0 ps, iar tensiunea la mijlocul nivelurilor este afisata ca 0 V. Poti debifa separat cele doua referinte pentru coordonate absolute. "
+        "Mijlocul nivelurilor este (P5+P95)/2, ponderat cu Population. Fiecare canal pastreaza amplitudinea sa; nu se face scalare verticala.\n\n"
+        "3. Selecteaza masurarea si bifeaza Densitate continua / netezire vizuala pentru o imagine mai fina a distributiei COMPLETE, cu jitter si dispersie vizibile. "
+        "Metoda veche care lega maxime de densitate a fost eliminata; nu se mai genereaza linii artificiale sau trase fragmentate. "
+        "4. Pentru rosu/galben/albastru bifeaza Paleta densitate / persistenta (jitter) pe canalul selectat. Poti seta independent si simularea. "
+        "Debifat revine la culoarea CH; jitter-ul este prezent in ambele moduri. In suprapunere, culorile CH ajuta identificarea surselor; pentru persistenta multicolora detaliata poti folosi doua grafice separate.\n\n"
+        "Masuratorile numerice, masca, populatiile, timpii si tensiunile sursei raman originale. Netezirea nu creeaza esantioane noi. "
+        "Markerele si zonele se deseneaza in referinta curenta, dar se salveaza in coordonate originale; tabelul markerelor arata coordonatele originale. "
+        "Celule exacte revine la grilele si pozitiile originale, fara netezire sau referinte zero. "
+        "Salveaza sesiunea pastreaza separat netezirea/paleta per canal si cele doua referinte per grafic. Scari comune copiaza referinta X sau Y impreuna cu axa aleasa.","Comparare grafice"),
+        Article("Scari comune: copiaza X/Y intre grafice; Min, Max, Pas", "Pentru a compara doua semnale, foloseste 2 coloane sau 2 randuri si panouri de dimensiuni egale. "
+        "Apasa pictograma de setari din antetul graficului destinatie sau Vizualizare > Scari comune / Min, Max, Pas. "
+        "Alege graficul sursa G1/G2/G3, bifeaza Timp X si/sau Tensiune Y, apoi Preia scara vizibila, inclusiv zoom-ul si Aplica. "
+        "Sunt copiate limitele efectiv vizibile si pasul gradatiilor, chiar daca sursa a fost marita prin zoom. "
+        "Preia si unitatile de afisare copiaza etichetele ps/ns sau mV/V; conversia pastreaza aceleasi intervale fizice. "
+        "Axa necopiata isi pastreaza vederea. Copierea nu creeaza o legatura permanenta: schimbarile ulterioare se aplica separat.\n\n"
+        "Butoanele Preia doar X, Preia doar Y si Preia X + Y selecteaza explicit axele. Preia si configuratia analizei eye este optional: "
+        "X include UI, centru eye, binning X si clock; Y include Vref, binning Y si prag de ocupare; X+Y include si modelul analizei. "
+        "Doar Y nu schimba UI, chiar daca optiunea Preia si UI este bifata. Mastile, datele si offseturile nu sunt copiate de aceste comenzi.\n\n"
+        "Manual: Minim/Maxim X sunt in ns, Minim/Maxim Y in V, indiferent de unitatile graficului. Editarea limitelor dezactiveaza incadrarea automata pentru axa respectiva. "
+        "Pas gradatii stabileste distanta dintre liniile principale ale grilei; 0 foloseste pas automat. Nu este pasul de esantionare si nu modifica datele. "
+        "Minimul trebuie sa fie mai mic decat maximul; sunt acceptate cel mult 250 de intervale de grila. La zoom-out extrem grila revine temporar la un pas automat. "
+        "Exemplu: X=-1.25 ... 3.75 ns, pas 0.5 ns; Y=-1.6 ... 1.8 V, pas 0.2 V, daca vrei sa cuprinzi ambele surse. "
+        "O scara copiata poate taia semnalul destinatie daca acesta depaseste limitele sursei; alege limite comune suficient de largi.\n\n"
+        "Preia si UI este separat si debifat initial. UI schimba plierea waveform-ului si analiza eye, nu doar aspectul. "
+        "Un Population cu UI de generare cunoscut necesita regenerare din waveform pentru alt UI. La un eye-grid fara metadate, UI poate configura analiza, "
+        "dar nu repliaza coordonatele deja importate. "
+        "Copierea X/Y nu modifica amplitudini, esantioane sau offseturi si nu sincronizeaza automat fronturile. "
+        "Pentru alinierea fronturilor foloseste separat offsetul canalului si setarile UI/clock. "
+        "Salveaza sesiune pastreaza scara si pasii; Reset zoom / Home reactiveaza incadrarea si pasul automat.","Comparare grafice"),
+        Article("Creare Population: WRITE.csv -> eye-grid", "Tabul separat Creare Population transforma un waveform cronologic cu timp si tensiune intr-un CSV Time_s,Voltage_V,Population. "
         "Nu este necesara o coloana Population in sursa. Pentru tutorialul complet, de la exportul Ansys pana la reimport si Trase fine, "
         "cauta walkthrough population in Ajutor; sectiunea WALKTHROUGH COMPLET include toate etapele si exemplul WRITE cu UI=2500 ps.\n\n"
         "1. Alege WRITE.csv sau Foloseste sursa graficului activ. Confirma canalul si unitatile sursa; pentru Time [us], unitatea auto citeste microsecundele. "
@@ -98,7 +153,7 @@ def build_articles():
         "6. Deschide eye-ul generat importa rezultatul in analiza, cu UI-ul folosit la creare.\n\n"
         "Population este numarul intreg de esantioane observate in celula, nu o valoare 1 adaugata fiecarui rand sursa. "
         "Programul verifica suma Population = numarul esantioanelor utilizate. Sunt agregate toate esantioanele ramase din captura, inclusiv la fereastra 2 UI; "
-        "populatia nu este dublata pentru desen. Deschide eye-ul generat incadreaza automat fereastra completa, inclusiv daca vechiul grafic era marit prin zoom. "
+        "populatia nu este dublata pentru desen. Deschide eye-ul generat foloseste fereastra completa pe axele aflate in mod automat. Limitele manuale sunt pastrate; Home / Reset zoom reactiveaza incadrarea completa. "
         "Timpul si tensiunea din CSV reprezinta centrele celulelor, "
         "in secunde si volti; amplitudinea nu este normalizata. Nu se adauga esantioane prin interpolare si nu se separa RJ/DJ. "
         "Rezultatul este o histograma a capturii, nu un export statistic nativ Ansys si nu o probabilitate BER. "

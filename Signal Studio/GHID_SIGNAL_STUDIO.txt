@@ -423,7 +423,7 @@ ramane lizibila inclusiv atunci cand opacitatea unei trase este zero.
 
 Pentru doua sau mai multe diagrame eye, bifeaza Suprapune alte diagrame
 eye si alege Culori suprapunere eye:
-- Contururi CH: densitatea selectata plus contururi in culorile canalelor.
+- Comparatie clara CH: distributii complete transparente, fara contururi artificiale.
 - Densitati colorate CH: fiecare diagrama are o paleta derivata din
   culoarea canalului sau. Culoarea se schimba din Alege culoarea CH.
 - Densitati originale: toate diagramele pastreaza paleta de densitate
@@ -755,10 +755,10 @@ Population in sursa. Nu foloseste grile eye deja agregate ca waveform.
    celulele ocupate si populatia totala. Programul verifica:
        suma Population = numarul esantioanelor utilizate.
 9. Deschide eye-ul generat il importa in analiza cu acelasi UI.
-   Incadrarea automata X/Y este reactivata, iar axa X acopera fereastra
-   completa: -1.25 ... +3.75 ns pentru aranjamentul central, UI=2500 ps
-   si fereastra de doua UI. Vechea
-   selectie de zoom nu taie afisarea noului rezultat.
+   Axele aflate in mod automat acopera fereastra completa: -1.25 ...
+   +3.75 ns pentru aranjamentul central, UI=2500 ps si doua UI.
+   Limitele manuale si zoom-ul ales sunt pastrate. Apasa Home / Reset zoom
+   daca vrei sa incadrezi explicit intregul rezultat nou.
 
 Fisierul are exact trei coloane:
     Time_s,Voltage_V,Population
@@ -793,9 +793,197 @@ raman cele ale sursei; centrarea temporala nu compenseaza diferenta dintre
 o captura cu tensiuni negative si un waveform Ansys cu tensiuni pozitive.
 
 
+SUPRAPUNERE CONTINUA: JITTER, PERSISTENTA SI REFERINTA ZERO
+---------------------------------------------------------
+1. Importa masurarea si simularea. Selecteaza graficul, apoi bifeaza
+   canalele de suprapus. Canalul selectat este desenat si daca nu e bifat.
+2. In Vizualizare apasa Comparatie: culori CH + centre la 0.
+   Se activeaza suprapunerea, culori distincte si opacitate 70%.
+   X: centrul fiecarui eye este afisat la 0 ps.
+   Y: mijlocul nivelurilor fiecarui canal este afisat la 0 V.
+   Amplitudinea fiecarui canal este pastrata; nu se multiplica tensiunile.
+3. In Canal selectat, Densitate continua / netezire vizuala netezeste
+   imaginea distributiei COMPLETE. Jitter-ul, dispersia si evenimentele
+   rare raman in date si in calcule. Nu se extrag linii dominante si nu
+   se mai leaga maxime de densitate in trase artificiale fragmentate.
+4. Pentru rosu/galben/albastru bifeaza Paleta densitate / persistenta
+   (jitter), separat pe fiecare canal. Paleta se alege din Aspect.
+   Debifat foloseste culoarea CH. Jitter-ul este prezent in AMBELE moduri;
+   checkbox-ul schimba culoarea, nu prezenta jitter-ului.
+   Bara 0..1 este intensitate relativa vizuala, nu Population sau BER.
+   Pentru ambele semnale simultan foloseste Ambele / bifate: paleta
+   densitate. Ambele / bifate: culori CH revine la albastru/portocaliu.
+   Culorile nu sunt o proprietate fizica a semnalului: paleta exprima
+   densitatea observata. Un CH albastru uniform nu demonstreaza jitter zero.
+5. Pentru citirea detaliata a persistentei, poti folosi doua grafice.
+   Pentru suprapunere usor de identificat, foloseste culorile CH.
+
+REFERINTA X LA ZERO
+Centru eye la 0 ps (numai afisare) foloseste centrul din metadate, iar
+pentru o grila fara metadate mijlocul ferestrei importate. La waveform
+pliat foloseste UI/2. Este o translatie de afisare, nu recuperare de clock
+sau schimbare de UI. Nu modifica timpii originali ori offseturile salvate.
+Debifeaza pentru coordonate absolute sau pentru aliniere manuala prin
+butonul de offset. Verifica pozitia fronturilor daca ferestrele surselor
+au fost exportate asimetric in jurul ochiului.
+
+REFERINTA Y LA ZERO SI AMPLITUDINEA
+Referinta Y la 0 V (mijlocul nivelurilor) scade doar componenta continua:
+    V afisat = V original - (P5 + P95) / 2.
+P5 si P95 sunt percentile ponderate cu Population pentru fiecare canal.
+Nu se divide la amplitudine si nu se forteaza coincidenta nivelurilor.
+Un semnal cu amplitudine mai mica ramane mai mic pe aceeasi axa in V.
+Debifeaza aceasta optiune pentru tensiunile absolute. Eticheta axei
+indica explicit cand tensiunea este relativa la mijlocul nivelurilor.
+
+MASURATORI, MARKERE SI SESIUNI
+Netezirea si referintele sunt numai pentru prezentare. Populatiile,
+masuratorile de amplitudine/jitter/eye si testele mastii folosesc datele
+originale. Masca este desenata in aceeasi referinta ca semnalul selectat.
+Markerele si zonele sunt convertite corect la click sau drag si salvate
+in coordonatele originale. Tabelul markerelor arata coordonatele originale;
+diferentele dintre markere raman aceleasi la translatie.
+Celule exacte afiseaza grilele si coordonatele originale fara aceste
+transformari. Sesiunea pastreaza netezirea si paleta per canal, iar
+referintele X/Y separat pentru fiecare grafic. Copierea unei axe prin
+Scari comune preia si referinta acelei axe. Sesiunile vechi cu linii fine
+sunt afisate acum ca densitate continua, fara trase generate din maxime.
+
+
+SCARI COMUNE: COPIAZA TIMPUL SI TENSIUNEA INTRE GRAFICE
+-----------------------------------------------------
+Cu incadrare automata, fiecare grafic poate avea alt interval X si Y.
+Astfel, aceeasi durata sau amplitudine poate ocupa alt numar de pixeli.
+Pentru comparatii foloseste aceleasi limite fizice, aceleasi unitati si
+panouri de dimensiuni egale, de exemplu 2 coloane sau 2 randuri.
+
+1. Alege graficul destinatie, de exemplu G2.
+2. Apasa pictograma de setari din antetul sau. Poti deschide acelasi dialog
+   din Vizualizare > Scari comune / Min, Max, Pas.
+3. In Grafic sursa alege un alt grafic afisat, de exemplu G1.
+4. Bifeaza Timp X si Tensiune Y pentru aceeasi baza pe ambele axe sau doar
+   axa dorita. Sunt disponibile graficele deschise cu semnal selectat.
+5. Lasa Preia si unitatile de afisare bifat pentru etichete identice.
+6. Apasa Preia scara vizibila, inclusiv zoom-ul. Verifica limitele preluate
+   in dialog si apasa Aplica. Modificarea priveste graficul destinatie.
+
+Butoanele Preia doar X, Preia doar Y si Preia X + Y permit alegerea
+explicita a axelor. Preia doar Y nu modifica UI-ul sau parametrii X.
+Preia si configuratia analizei eye pe axele alese este optional:
+    Doar X: UI, centru de masurare eye, binning X, canal clock,
+            diviziunile UI/clock si configuratia pragului de clock.
+    Doar Y: Vref, binning Y si pragul minim de populatie ocupata.
+    X + Y: toate cele de mai sus si modelul analizei din Caracteristici.
+Fara aceasta bifa sunt copiate numai scara, pasul si unitatile alese.
+Mastile si offseturile canalelor nu sunt copiate. Pentru un Population
+cu UI de generare cunoscut, schimbarea UI necesita regenerare din waveform;
+copierea doar Y ramane disponibila. Clock-ul trebuie incarcat si in
+graficul destinatie daca este folosit de configuratia sursa.
+
+Sunt copiate limitele efectiv vizibile si pasul gradatiilor. De exemplu,
+zoom-ul din G1 este preluat chiar daca vechile sale comenzi centru/diviziune
+aratau o fereastra mai larga. Conversia ps/ns si mV/V pastreaza intervalele
+fizice; nu introduce valori numerice din ps ca si cand ar fi ns.
+Copierea unei singure axe pastreaza vederea celeilalte. Aceasta este o
+copiere la cerere; zoom-ul ulterior nu este legat permanent intre grafice.
+
+MINIM, MAXIM SI PAS MANUAL
+In acelasi dialog poti introduce direct limitele, fara un grafic sursa:
+    Timp X: Minim si Maxim in ns.
+    Tensiune Y: Minim si Maxim in V.
+Aceste campuri folosesc intotdeauna ns si V, chiar daca axele arata ps/mV.
+Editarea limitelor dezactiveaza incadrarea automata pentru axa modificata.
+Limitele se pastreaza si daca le modifici din Axe si trase (editorul
+Matplotlib), prin pan sau prin zoom. Schimbarea culorilor, a opacitatii,
+a referintelor, a canalului sau importul altui eye nu le reseteaza.
+Fiecare axa este independenta: X manual nu obliga Y sa fie manual.
+Sesiunile pastreaza intervalele alese. Pentru revenire la automat foloseste
+explicit Home / Reset zoom sau bifa de incadrare automata a axei dorite.
+Exemplu pentru doua UI de 2500 ps:
+    X minim = -1.25 ns; X maxim = 3.75 ns; pas X = 0.5 ns.
+    Y minim = -1.6 V; Y maxim = 1.8 V; pas Y = 0.2 V.
+Limitele Y din exemplu pot cuprinde o masurare cu tensiuni negative si
+simularea cu tensiuni pozitive. Alege limite potrivite datelor tale.
+
+Pas gradatii stabileste distanta dintre liniile principale ale grilei,
+nu pasul de esantionare al CSV-ului. Valoarea 0 inseamna pas automat.
+Minimul trebuie sa fie mai mic decat maximul. Pasii care produc peste
+250 de intervale sunt respinsi. La un zoom-out extrem, locatorul foloseste
+temporar gradatii automate pentru a evita blocarea afisarii.
+Centrele si comenzile timp/div, tensiune/div se actualizeaza corespunzator.
+Reset zoom / Home reactiveaza incadrarea X/Y si pasii automati.
+Salvarea sesiunii pastreaza limitele manuale si pasii fiecarui grafic.
+
+UI, ALINIERE SI INTERPRETAREA DIFERENTELOR
+Preia si UI este o optiune separata, debifata initial. Foloseste-o numai
+daca cele doua capturi trebuie analizate cu acelasi Unit Interval.
+La waveform, schimbarea UI modifica plierea si analiza eye. Un eye-grid
+Population cu UI de generare cunoscut necesita regenerare din waveform
+pentru alt UI. La o grila fara metadate, copierea UI configureaza analiza,
+dar nu repliaza coordonatele existente. Copierea scarii X/Y este separata.
+Copierea scarilor nu modifica amplitudinile, esantioanele, offseturile,
+referinta de tensiune sau fronturile semnalelor. Alinierea temporala se
+face separat prin offsetul canalului si setarile UI/clock, dupa caz.
+Daca semnalul destinatie depaseste intervalul copiat, o parte poate fi
+taiata din vedere. Mareste limitele comune pentru a cuprinde ambele surse.
+Aceeasi scara ajuta la observarea diferentelor fizice reale, inclusiv de
+amplitudine, durata sau deschidere eye; nu egalizeaza aceste diferente.
+
+
+EXPORT ANSYS INTEGRAL DIRECT DIN SIGNAL STUDIO
+---------------------------------------------
+Pregatirea fara pierderi este integrata in aplicatie. Nu mai trebuie
+sa rulezi separat interfata Ansys Import Assistant pentru acest flux.
+
+1. In Grafice & analiza selecteaza canalul eye masurat, apoi apasa Ansys
+   in bara principala. Se deschide Export Ansys integral cu sursa aleasa.
+   Poti intra si direct in tab, alege Canal incarcat sau apasa
+   Foloseste canalul activ din grafic. Alege fisier permite exportul
+   original fara sa il incarci mai intai in grafic.
+2. Verifica sursa si alege un folder rezultat nou.
+3. Apasa Pregateste pachetul integral. Citirea, exportul si verificarea
+   ruleaza in fundal, cu progresul afisat. Poti continua analiza.
+4. Rezumatul confirma celulele originale/verificate, zerourile pastrate,
+   dimensiunea grilei si suma Population. Nu se aplica agregare sau
+   reducerea rezolutiei. Fiecare coordonata si populatie sunt verificate
+   individual; sursa este inclusa byte cu byte.
+5. Apasa Deschide pachetul. Copiaza INTREGUL folder rezultat pe discul
+   local al calculatorului Windows cu Ansys Electronics Desktop 2026.
+6. In ANSYS: Tools > Run Script > IMPORTA_INTEGRAL_LINK.py.
+   Acest script ruleaza in Ansys; pregatirea ruleaza in Signal Studio.
+   Nu este necesar un Python extern pentru scriptul rulat din AEDT.
+7. Verifica solutia din Analysis, apoi creeaza raportul grilei:
+       X = Time_s; Y = Voltage_V; Z = Population.
+   GHID_IMPORT.txt din pachet explica formatul si setarile manuale.
+
+Sunt acceptate eye-grid LeCroy cu metadate si tabelul
+Time_s,Voltage_V,Population. Waveform-urile nu sunt pliate aici: plierea
+ar elimina ordinea temporala si nu ar fi un export temporal fara pierderi.
+Pachetul pastreaza integral FISIERUL SELECTAT; daca ai incarcat o conversie
+redusa anterior, alege exportul original al osciloscopului pentru captura
+completa. Zoom-ul, netezirea, offsetul si referintele vizuale la zero nu
+schimba valorile exportate. Nu se exporta o captura de ecran a graficului.
+
+Continut: eye_integral.tab, sursa_originala.CSV, manifest.json,
+VERIFICARE_FARA_PIERDERI.txt, scripturile de import si GHID_IMPORT.txt.
+Blocurile sunt doar parti ale acelorasi date: reunirea lor reproduce
+tabelul integral byte cu byte; nu sunt variante cu rezolutie redusa.
+
+LINK poate amana citirea fisierului pana la analiza/postprocesare. Nu
+elimina date si nu garanteaza ca un crash AEDT dispare. Importul nativ
+trebuie verificat in instalarea Windows. Nu rula scriptul AEDT ca un
+program Python obisnuit sau din Signal Studio.
+
+Setarile sursa/destinatie se salveaza in sesiune. Generarea nu reporneste
+automat la restaurare si un folder rezultat existent nu este suprascris.
+Backend-ul este inclus in aedt_lossless/ din Signal Studio; aplicatia
+nu depinde de folderul utilitarului separat Ansys Import Assistant.
+
+
 SPATIU DE LUCRU: GRAFICE INDEPENDENTE SI CONVERTOR INTEGRAT
 ---------------------------------------------------------
-La pornire apar taburile Grafice & analiza, Convertor Ansys si Creare Population.
+La pornire apar taburile Grafice & analiza, Convertor Ansys, Creare Population
+si Export Ansys integral.
 Bara principala este compacta; pictogramele sunt mai mici, pentru a
 pastra mai mult spatiu pentru grafice. Importa adauga semnale in analiza;
 in tabul convertorului, Importa alege sursa CSV pentru conversie.

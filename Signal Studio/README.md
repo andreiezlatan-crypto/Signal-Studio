@@ -109,10 +109,24 @@ exemplele, mastile si verificarile aplicatiei. Nu necesita folderul convertorulu
 
 Ghid: [GHID_SIGNAL_STUDIO.txt](GHID_SIGNAL_STUDIO.txt).
 
+**Export Ansys integral** pregateste direct canalul eye incarcat, fara
+agregare sau eliminarea celulelor zero. Apasa **Ansys** in bara principala,
+alege un folder nou si genereaza pachetul in fundal. Apoi, in AEDT 2026 pe
+Windows: **Tools > Run Script > IMPORTA_INTEGRAL_LINK.py** din pachet.
+Backend-ul este inclus in `aedt_lossless/`; nu depinde de utilitarul vecin.
+Importul nativ si postprocesarea finala necesita verificare pe Windows.
+
 Afisarea **Trase fine** foloseste segmente liniare intre esantioanele
 cronologice, pe o imagine separata de 2048 x 768 pixeli. La creare Population
 se salveaza CSV + `.population.json` + `.population.display.npz`; pastreaza-le
 impreuna pentru reimport. Masuratorile si mastile folosesc populatiile originale.
+
+Pentru masurari eye agregate, **Densitate continua / netezire vizuala**
+afiseaza distributia completa fara trase artificiale din maxime. Jitter-ul
+ramane vizibil in culoarea CH sau cu **Paleta densitate / persistenta**.
+Presetul **Comparatie: culori CH + centre la 0** translateaza numai afisarea
+pe X si Y; amplitudinile reale sunt pastrate. Cele doua referinte zero pot
+fi debifate separat. Ghidul si ajutorul F1 explica coordonatele relative.
 
 Pornire din terminal, in acest folder:
 
@@ -128,6 +142,14 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_gui
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_help_gui
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_workspace
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_two_plots
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_axis_scales
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_view_persistence
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_lossless_tab
+# Optional: sursa LeCroy reala de pe Desktop; exportul mare este temporar si curatat.
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_lossless_tab_real
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_eye_comparison
+# Optional: compara fisierele LeCroy/Ansys originale de pe Desktop, fara a le modifica.
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_eye_comparison --real
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_population_tab
 # Cu un CSV Population generat pentru care exista si imaginea de trase:
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.interfata.check_trace_display /cale/NUME_eye_population.csv

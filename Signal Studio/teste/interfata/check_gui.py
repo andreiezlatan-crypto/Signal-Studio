@@ -99,17 +99,20 @@ def check():
     win.add_signal(second_eye);win.list.setCurrentRow(2)
     second_eye.opacity=.5
     win.eye_overlay.setChecked(True)
-    for mode in ("Densitati colorate CH","Densitati originale","Contururi CH"):
+    for mode in ("Comparatie clara CH","Densitati colorate CH","Densitati originale"):
         win.eye_colors.setCurrentText(mode)
         win.render_timer.stop();win.render();win.canvas.draw()
         assert win.metrics==baseline,(mode,win.metrics)
-        if mode!="Contururi CH":
-            assert len(win.ax.images)>=2
-            first,last=win.ax.images[0],win.ax.images[-1]
+        assert len(win.ax.images)>=2
+        first,last=win.ax.images[0],win.ax.images[-1]
+        if mode!="Densitati originale":
+            assert first.get_array().shape[-1]==last.get_array().shape[-1]==4
+            assert last.get_array()[...,3].max()<=.5+1e-6
+            assert not np.allclose(first.get_array()[0,0,:3],last.get_array()[0,0,:3])
+            assert last.get_array()[...,3].min()==0
+        else:
             assert last.get_alpha()==.5
-            if mode=="Densitati colorate CH":
-                assert not np.allclose(first.cmap(.7),last.cmap(.7))
-            else:assert first.cmap.name==last.cmap.name==win.cmap.currentText()
+            assert first.cmap.name==last.cmap.name==win.cmap.currentText()
     win.list.setCurrentRow(3);win.remove_signal();win.list.setCurrentRow(2)
     win.eye_colors.setCurrentText("Densitati colorate CH")
     win.eye_overlay.setChecked(False)

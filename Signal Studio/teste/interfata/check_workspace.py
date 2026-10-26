@@ -63,6 +63,10 @@ def check():
     w.converter.limit.setCurrentText('Personalizat');w.converter.custom_limit.setValue(1200)
     w.converter.time_scale.setValue(2.)
     for p in w.panels:p.studio.render_timer.stop()
+    w.panels[2].studio.channel_fine_eye.setChecked(True)
+    w.panels[2].studio.channel_eye_heatmap.setChecked(True)
+    w.panels[2].studio.eye_zero_time.setChecked(True);w.panels[2].studio.eye_zero_voltage.setChecked(True)
+    assert w.panels[2].studio.selected().fine_eye
     payload=w.session_payload();(out/'workspace.json').write_text(json.dumps(payload,default=lambda v:v.tolist() if hasattr(v,'tolist') else str(v)))
     app.processEvents()
     assert all(p.isVisible() and p.studio.canvas.isVisible() for p in w.panels)
@@ -75,6 +79,12 @@ def check():
     assert restored.order==[3,2,1]
     assert [p.studio.selected().name for p in restored.panels]==['Measured data','Clock','Imported eye']
     assert restored.panels[1].studio.ui.value()==800
+    assert restored.panels[2].studio.selected().fine_eye
+    assert restored.panels[2].studio.channel_fine_eye.isChecked()
+    assert restored.panels[2].studio.channel_eye_heatmap.isChecked()
+    assert restored.panels[2].studio.eye_zero_time.isChecked() and restored.panels[2].studio.eye_zero_voltage.isChecked()
+    assert not restored.panels[0].studio.eye_zero_time.isChecked()
+    assert not restored.panels[0].studio.signals[2].fine_eye
     assert len(restored.panels[0].studio.markers)==1 and not restored.panels[1].studio.markers
     assert list(restored.panels[0].studio.ax.get_xlim())==[0.,2.]
     assert restored.converter.current_profile()=='ddr'

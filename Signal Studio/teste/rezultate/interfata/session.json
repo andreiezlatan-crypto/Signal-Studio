@@ -87,6 +87,9 @@
       "opacity": 0.45,
       "role": "Masurat",
       "line_style": "-",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     },
     {
@@ -103,6 +106,9 @@
       "opacity": 0.8,
       "role": "Referinta / clock",
       "line_style": "--",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     },
     {
@@ -117,6 +123,9 @@
       "opacity": 1.0,
       "role": "Nespecificat",
       "line_style": "-",
+      "fine_eye": false,
+      "eye_heatmap": false,
+      "display_voltage_reference_v": null,
       "initial_view": {}
     }
   ],
@@ -136,6 +145,11 @@
   },
   "measurement_model": "Date NRZ (UI configurat)",
   "measurement_scope": "Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
+  "display_references": {
+    "eye_centre_zero": false,
+    "voltage_midlevel_zero": false,
+    "scope": "Display translations only. Markers, regions, mask tests and numerical metrics use original coordinates."
+  },
   "ui_s": 4e-10,
   "clock_reference": "Clock",
   "clock_ui_divisions": 2,
@@ -217,15 +231,21 @@
   "clock_index": 1,
   "view": {
     "auto": true,
-    "center_ns": 0.0,
-    "time_div_ns": 1.0,
+    "center_ns": 0.2,
+    "time_div_ns": 0.031822222222,
     "log_density": true,
     "overlay": false,
     "cmap": "turbo",
     "eye_colors": "Densitati colorate CH",
+    "eye_zero_time": false,
+    "eye_zero_voltage": false,
     "auto_y": true,
     "ycenter_v": 0.1,
-    "volts_div": 0.05
+    "volts_div": 0.05,
+    "axis_tick_steps": {
+      "x_ns": 0.0,
+      "y_v": 0.0
+    }
   },
   "overlay_channels": true
 }

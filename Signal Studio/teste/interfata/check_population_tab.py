@@ -39,13 +39,19 @@ def check():
         data=load_signal(destination);assert data.kind=='eye' and data.w.sum()==128
         assert data.initial_view['time_start_ps']==-1250 and data.t.min()<0
         state=tab.settings_payload()
-        w.active.studio.auto_view.setChecked(False);w.active.studio.auto_y.setChecked(False)
+        viewer=w.active.studio
+        viewer.center.setValue(0);viewer.tdiv.setValue(.4)
+        viewer.ycenter.setValue(0);viewer.vdiv.setValue(.2)
+        viewer.auto_view.setChecked(False);viewer.auto_y.setChecked(False)
         tab.open_button.click()
         wait_for(app,lambda:all(p.studio.loading==0 for p in w.panels))
         assert w.tabs.currentIndex()==0 and w.active.studio.selected().kind=='eye'
         assert w.active.studio.ui.value()==2500
-        assert w.active.studio.auto_view.isChecked() and w.active.studio.auto_y.isChecked()
+        assert not w.active.studio.auto_view.isChecked() and not w.active.studio.auto_y.isChecked()
         w.active.studio.render_timer.stop();w.active.studio.render()
+        assert abs(w.active.studio.ax.get_xlim()[0]+2)<1e-9
+        assert abs(w.active.studio.ax.get_xlim()[1]-2)<1e-9
+        w.active.studio.reset_view()
         assert abs(w.active.studio.ax.get_xlim()[0]+1.25)<1e-9
         assert abs(w.active.studio.ax.get_xlim()[1]-3.75)<1e-8,w.active.studio.ax.get_xlim()
         assert w.active.studio.eye_center.value()==1250
@@ -56,13 +62,17 @@ def check():
             if selected['path']==str(destination.resolve()):
                 item['limits']={'x':[0,5],'y':[.4,1.4]}
                 item['session']['view']['auto']=False;item['session']['view']['auto_y']=False
+                item['session']['view']['center_ns']=0;item['session']['view']['time_div_ns']=.4
             for source_record in item['session']['sources']:
                 if source_record['path']==str(destination.resolve()):
                     hint=source_record['initial_view'];hint.pop('generation_sha256',None);hint.pop('axis_mode',None);hint['time_start_ps']=0
         restored=StudioWorkspaceWindow(Studio);restored.show();app.processEvents()
         for panel in restored.panels:panel.studio.error=lambda error:errors.append(str(error))
         restored.load_payload(legacy);wait_for(app,lambda:not restored.restoring)
-        assert restored.active.studio.auto_view.isChecked()
+        assert not restored.active.studio.auto_view.isChecked()
+        assert abs(restored.active.studio.ax.get_xlim()[0]+2)<1e-8
+        assert abs(restored.active.studio.ax.get_xlim()[1]-2)<1e-8
+        restored.active.studio.reset_view()
         assert abs(restored.active.studio.ax.get_xlim()[0]+1.25)<1e-8
         assert abs(restored.active.studio.ax.get_xlim()[1]-3.75)<1e-8
         restored.close()

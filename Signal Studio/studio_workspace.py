@@ -7,6 +7,7 @@ import math
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from ansys_converter import AnsysConverter
 from population_tab import PopulationTab
+from ansys_lossless_tab import AnsysLosslessTab
 from characteristics_panel import GROUPS, format_value
 from studio_theme import STYLESHEET, setup_native_theme, icon
 
@@ -65,11 +66,14 @@ class GraphPanel(Q.QWidget):
         self.overlay=tool("signal","Suprapune canalele bifate in acest grafic",self.change_overlay,True)
         self.overlay.setChecked(False)
         self.details_button=tool("report","Caracteristici complete, markere si jurnal pentru acest grafic",self.show_details)
+        self.scales_button=tool("settings","Scari comune: copiaza timpul/tensiunea din alt grafic sau seteaza Min, Max, Pas",lambda:self.studio.show_axis_scales())
         tool("export","Exporta acest grafic",self.export_plot)
         tool("zoom","Maximizeaza acest grafic / revino la grila",lambda:workspace.maximize_panel(self))
         self.close_button=tool("close","Inchide acest panou; canalul si configuratia raman disponibile",lambda:workspace.close_panel(self))
         self.split=Q.QSplitter(QtCore.Qt.Vertical);self.split.setChildrenCollapsible(False);layout.addWidget(self.split,1)
         self.studio=studio_factory(embedded=True);self.studio.setWindowFlags(QtCore.Qt.Widget)
+        self.studio.axis_sources_provider=lambda:workspace.axis_sources(self)
+        self.studio.axis_scales_title=f"G{number} — Scari comune / Min, Max, Pas"
         self.studio.setStyleSheet(STYLESHEET+COMPACT);self.studio.toolbar.setIconSize(QtCore.QSize(16,16))
         self.studio.help_shortcut.setEnabled(False)
         self.studio.overlay_channels=self.overlay.isChecked()
@@ -176,9 +180,10 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.graph_actions=[]
         for glyph,label,callback in (("import","Importa",self.import_source),
                 ("demo","Exemple",lambda:self.active.studio.open_demo()),("export","Export",lambda:self.active.export_plot()),
+                ("export","Ansys",self.use_lossless_source),
                 ("report","Raport",self.export_report),("save","Salveaza",self.save_session),("open","Deschide",self.load_session)):
             action=self.toolbar.addAction(icon(glyph,size=16),label,callback)
-            if label in ("Exemple","Export","Raport"):self.graph_actions.append(action)
+            if label in ("Exemple","Export","Raport","Ansys"):self.graph_actions.append(action)
             self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.toolbar.addSeparator();self.layout_choice=Q.QComboBox();self.layout_choice.addItems(LAYOUTS)
         self.layout_choice.setToolTip("Unul, doua sau trei grafice independente, cu separatoare redimensionabile")
@@ -202,6 +207,10 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.tabs.addTab(self.analysis,"Grafice & analiza")
         self.converter=AnsysConverter(self);self.tabs.addTab(self.converter,"Convertor Ansys")
         self.population=PopulationTab(self);self.tabs.addTab(self.population,"Creare Population")
+        self.lossless=AnsysLosslessTab(lambda:self.active.studio.signals if self.active else [],self)
+        self.tabs.addTab(self.lossless,'Export Ansys integral');self.tabs.setUsesScrollButtons(True)
+        self.lossless.request_active_source.connect(self.use_lossless_source)
+        self.lossless.request_help.connect(lambda:self.active.studio.show_help(topic='Export Ansys integral'))
         self.population.request_active_source.connect(self.use_population_source)
         self.population.open_in_analysis.connect(self.open_population)
         self.converter.request_active_source.connect(self.use_active_source)
@@ -232,6 +241,10 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.status_timer=QtCore.QTimer(self);self.status_timer.timeout.connect(self.update_status);self.status_timer.start(300)
 
     def panel(self,number):return next(p for p in self.panels if p.number==number)
+
+    def axis_sources(self,target):
+        return [(f"G{n} — {self.panel(n).studio.channel_label(self.panel(n).studio.selected())}",self.panel(n).studio)
+                for n in self.base_numbers() if n!=target.number and self.panel(n).studio.selected() is not None]
 
     def activate(self,panel):
         if self.active is panel:return
@@ -339,9 +352,13 @@ class StudioWorkspaceWindow(Q.QMainWindow):
     def update_status(self):
         if self.tabs.currentIndex()==1:self.statusBar().showMessage(self.converter.status.text())
         elif self.tabs.currentIndex()==2:self.statusBar().showMessage(self.population.status.text())
+        elif self.tabs.currentIndex()==3:self.statusBar().showMessage(self.lossless.status.text())
         else:self.statusBar().showMessage(f"G{self.active.number} | "+self.active.studio.statusBar().currentMessage())
 
     def tab_changed(self,index):
+        if index==3:
+            self.lossless.refresh_sources()
+            if not self.lossless.source.text() and self.active.studio.selected():self.lossless.set_from_signal(self.active.studio.selected())
         self.settings_dock.setVisible(index==0 and self.settings_action.isChecked() and not self.focus_mode)
         self.layout_choice.setEnabled(index==0)
         self.panels_menu.setEnabled(index==0)
@@ -352,6 +369,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
     def import_source(self):
         if self.tabs.currentIndex()==1:self.converter.pick_source()
         elif self.tabs.currentIndex()==2:self.population.editor.pick_source()
+        elif self.tabs.currentIndex()==3:self.lossless.pick_source()
         else:self.active.studio.import_files()
 
     def distribute_source(self,origin,source):
@@ -406,6 +424,12 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         if source:self.population.set_source(source.path,source.import_options)
         else:self.population.status.setText("Selecteaza un canal waveform in analiza sau alege WRITE.csv.")
 
+    def use_lossless_source(self):
+        self.lossless.refresh_sources();source=self.active.studio.selected()
+        if source:self.lossless.set_from_signal(source)
+        else:self.lossless.status.setText('Selecteaza un canal eye din analiza sau alege fisierul original.')
+        self.tabs.setCurrentIndex(3)
+
     def open_population(self,path,ui_ps):
         result=self.population.last_result or {};window=result.get("window_uis",1)
         self.tabs.setCurrentIndex(0);self.active.studio.load_path(path,dict(kind="eye",eye_ui_ps=ui_ps,
@@ -415,6 +439,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
     def context_help(self):
         if self.tabs.currentIndex()==1:self.active.studio.show_help(topic="convertor")
         elif self.tabs.currentIndex()==2:self.active.studio.show_help(topic="Creare Population")
+        elif self.tabs.currentIndex()==3:self.active.studio.show_help(topic='Export Ansys integral')
         else:self.active.studio.show_help(context=True)
 
     def session_payload(self):
@@ -428,6 +453,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
             "window_state":bytes(self.saveState().toBase64()).decode(),
             "converter":self.converter.settings_payload(),"tab":self.tabs.currentIndex(),
             "population":self.population.settings_payload(),
+            "lossless_export":self.lossless.settings_payload(),
             "splitters":self.grid_root.sizes(),
             "layout_sizes":copy.deepcopy(self.layout_sizes),
             "right_splitter":self.grid_root.widget(1).sizes() if self.layout_choice.currentText()=="1 + 2" and self.grid_root.count()==2 else None,
@@ -487,14 +513,19 @@ class StudioWorkspaceWindow(Q.QMainWindow):
             for axis in ("x","y"):
                 values=limits.get(axis)
                 if isinstance(values,list) and len(values)==2 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in values) and values[0]<values[1]:
-                    getattr(studio.ax,"set_"+axis+"lim")(values)
+                    current=getattr(studio.ax,'get_'+axis+'lim')()
+                    same=all(math.isclose(a,b,rel_tol=1e-10,abs_tol=1e-12) for a,b in zip(current,values))
+                    # A different saved viewport is a legacy native zoom; adopt it
+                    # as manual. Restoring an unchanged auto-fit does not lock it.
+                    getattr(studio.ax,"set_"+axis+"lim")(values,emit=not same)
             studio.toolbar.update();studio.toolbar.push_current();studio.canvas.draw_idle()
         active=state.get("active",1)
         visible=[self.maximized] if self.maximized else self.base_numbers()
         self.activate(self.panel(active if active in visible else visible[0]))
         self.converter.restore_settings(state.get("converter",{}))
         self.population.restore_settings(state.get("population",{}))
-        self.tabs.setCurrentIndex(state.get("tab") if state.get("tab") in (0,1,2) else 0);self.tab_changed(self.tabs.currentIndex())
+        self.lossless.restore_settings(state.get('lossless_export',{}))
+        self.tabs.setCurrentIndex(state.get("tab") if state.get("tab") in (0,1,2,3) else 0);self.tab_changed(self.tabs.currentIndex())
 
     def export_report(self):
         path,_=Q.QFileDialog.getSaveFileName(self,"Raportul celor trei grafice","analiza_workspace.json","JSON (*.json)")
@@ -508,7 +539,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
             if panel.studio.render_timer.isActive():panel.studio.render_timer.stop();panel.studio.render()
 
     def closeEvent(self,event):
-        self.restore_timer.stop();self.status_timer.stop();self.converter.shutdown();self.population.shutdown()
+        self.restore_timer.stop();self.status_timer.stop();self.converter.shutdown();self.population.shutdown();self.lossless.shutdown()
         Q.QApplication.instance().removeEventFilter(self.activation_filter)
         for panel in self.panels:
             if panel.details_dialog:panel.details_dialog.close()

@@ -119,7 +119,7 @@ def export_appearance(figure,settings):
                 axis.set_tick_params(which=which,**values)
             ax.set_position(position,which="both")
             ax.set_in_layout(in_layout)
-            ax.set_xlim(xlim);ax.set_ylim(ylim)
+            ax.set_xlim(xlim,emit=False);ax.set_ylim(ylim,emit=False)
         figure.set_size_inches(original_size,forward=False)
         figure.set_dpi(original_dpi)
 

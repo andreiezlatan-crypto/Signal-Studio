@@ -1,0 +1,9 @@
+Celule originale: 2097152
+Celule verificate individual: 2097152
+Celule zero pastrate: 1988041
+Suma Population: 171051
+Grila: 1024 x 2048
+SHA-256 integral: 00411c8f4e8dfdd4f92e57aded8ec4be3aef85fa17401691090554f070035922
+SHA-256 blocuri reunite: 00411c8f4e8dfdd4f92e57aded8ec4be3aef85fa17401691090554f070035922
+Sursa originala este inclusa byte cu byte. Nicio agregare, rotunjire, normalizare sau eliminare de celule.
+Importul efectiv in AEDT 2026 trebuie verificat pe Windows.
