@@ -47,6 +47,8 @@ def check():
                 if item.data(0,QtCore.Qt.UserRole)==key:return item
         raise AssertionError("Missing characteristic: "+key)
     assert legend_row("peak_to_peak_v").text(1)!="N/A"
+    # The default view hides unavailable values; explicitly inspect their reasons here.
+    win.table_preferences.hide_na=False;win.apply_table_preferences()
     assert legend_row("random_jitter_rms_s").text(1)=="N/A"
     win.characteristics.search.setText("cycle-to-cycle")
     assert legend_row("peak_to_peak_v").isHidden()

@@ -7,7 +7,39 @@ Prima instalare: instaleaza Python 3.13 64-bit, apoi ruleaza Install Signal Stud
 
 Rotita dintata Setari aplicatie deschide limba Romana / English, versiunea si documentatia. Schimbarea limbii este imediata si persistenta, independent de sesiune; nu modifica datele sau valorile interne ale optiunilor. In engleza, F1 include ghidul si definitiile in engleza.
 
-CHANGELOG.md documenteaza versiunea 1.0.0 si evolutia anterioara fara date sau versiuni inventate. CONTRIBUTING.md descrie organizarea si verificarile. Pictograme: rotita = preferinte aplicatie, cursoare = setari grafic, axe = scari, panouri = aranjament, grila = tabele, patrate suprapuse = overlay, colturi = maximizare.
+CHANGELOG.md documenteaza versiunile si evolutia anterioara fara date sau versiuni inventate. CONTRIBUTING.md descrie organizarea si verificarile. Pictograme: rotita = preferinte aplicatie, cursoare = setari grafic, axe = scari, panouri = aranjament, grila = tabele, patrate suprapuse = overlay, colturi = maximizare.
+
+Tabele / Tabele: ascunde N/A, alege randuri si fonturi
+---------------------------------------------
+Fonturi si continut tabel este disponibil din pictograma tabel a graficului, sectiunea Aspect sau Setari tabel din caracteristicile complete. Ascunde valorile N/A este bifat implicit. Zero si False sunt valori valide. Debifeaza pentru a vedea si masuratorile indisponibile.
+
+Aleg eu randurile afisate permite selectia exacta prin Alege randurile. Lista are cautare, selectare/deselectare si include metadatele/ROI disponibile. Debifeaza selectia personalizata pentru toate randurile eligibile. Selectia goala afiseaza un tabel fara randuri. Filtrul nu sterge valorile din analiza.
+
+Alege separat fonturile X, Y, legenda si markeri (pt) si textul tabelului (px, 0 = automat UI), apoi Aplica. Etichetele lungi se pot imparti pe randuri. Configuratiile se pastreaza pe fiecare grafic la salvarea sesiunii. Exportul are propriile filtre si fonturi finale in pixeli, inclusiv X/Y separate; filtrul de pe ecran nu modifica automat selectia de export.
+
+Masuratori / Diferente fata de Ansys: EyeHeight si MinEyeHeight
+--------------------------------------------------
+Compara mai intai aceeasi caracteristica. In Signal Studio, Eye height/width observat sunt goluri intre celulele ocupate ale histogramei, la centru/Vref. Sunt aproximatii ale deschiderilor minime, limitate de binning. Din 1.3.1, nivelurile, zgomotul si inaltimea 3-sigma folosesc fereastra centrala 40-60% UI, cu bin-urile partiale ponderate proportional. Cu UI lipsa se foloseste o estimare punctuala, precizata in Metoda statistica eye.
+
+Verifica UI, unitatile, centrul, Vref, pragul de ocupare, start/end offset si optiunile automate ale raportului Ansys. Jitterul si width 3-sigma folosesc crossing-urile la Vref, inclusiv pentru doua UI. Daca dispersia centrelor celulelor este sub jumatate de bin X, se afiseaza N/A si motivul in Precizie temporala eye: este o protectie conservatoare Signal Studio, nu o regula Ansys. Netezirea nu recupereaza coordonatele pierdute. Suma Population egala cu numarul esantioanelor confirma numararea, dar nu pastreaza pozitia exacta a fiecarui esantion in bin sau cronologia. Pastreaza waveform-ul original.
+
+Eye opening factor = (Amplitudine-Sigma0-Sigma1)/Amplitudine, separat de deschiderea observata/amplitudine. Eye rise/fall 20-80% necesita waveform cronologic; nu se confunda cu 10-90%. Ansys rafineaza intern crossing amplitude/time; documentatia nu publica detaliile algoritmului si ale benzii orizontale. Valorile din Population sunt estimari, nu echivalenta verificata cu AEDT. Referinta: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm. Din 1.2.1 marginile grilelor uniforme sunt reconstruite din centre cu jumatate de pas; masuratorile nu mai restrang artificial extinderea grilei. Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor.
+
+Eye / comparatie / Decupeaza un ochi / interval X
+------------------------------
+Selecteaza eye-grid-ul si apasa Vizualizare > Decupeaza un ochi / interval X. Detectarea propune o repetitie geometrica; limitele originale X se pot introduce manual in ns. Perioada geometrica nu este UI fizic confirmat. Verifica unitatile si UI-ul masurarii/simularii.
+
+Salveaza o copie CSV separata. Sunt pastrate coloanele selectate, nivelurile de tensiune si Population. Centrarea la zero doar translateaza timpul. Raportul .eye-window.json contine limitele, populatia selectata/exclusa si SHA256; pastreaza-l langa CSV pentru reimport. UI-ul de analiza nu se schimba automat. Deschide rezultatul si incadreaza graficul izoleaza noul eye; la import manual intr-un grafic cu zoom existent, apasa Home pentru incadrare.
+
+Decuparea unei histograme nu scurteaza durata capturii si nu elimina jitterul sau zgomotul acumulat. Pentru alt interval de achizitie sau clock recovery sunt necesare waveform-ul cronologic si relatia corecta date/clock.
+
+Aspect / Aspect: teme, fonturi, grila si cautare
+---------------------------------------
+Setari aplicatie ofera Albastru original, Alb si Negru, fundal separat pentru grafic, familie/marime font UI, pictograme si controale compacte. Preset-urile Compact / Confort / Prezentare sunt puncte de plecare. Preferintele sunt globale si persistente; Reseteaza aspectul readuce valorile implicite.
+
+Panoul de setari foloseste un singur scroll si sectiuni pliabile. Cautarea este fixa deasupra; Ctrl+K o activeaza pentru graficul selectat. Extinde/Restrange controleaza sectiunile; golirea cautarii restaureaza starea lor anterioara. Click dreapta pe grafic ofera Reset zoom, numai X/Y, scari si export.
+
+Tip grila: completa, numai principala, cruce la zero sau fara grila. Intensitatea nu schimba datele. In editorul de scari, preset-urile de pas sunt in ns/V, inclusiv 0.1, 0.25, 0.5 si 1; 0 inseamna automat. Pasul schimba gradatiile, nu reesantioneaza sursa. Titlul si legenda au fonturi proprii in Aspect, salvate in sesiune.
 
 Export Ansys integral / Export Ansys integral direct din Signal Studio
 ----------------------------------------------
@@ -148,9 +180,11 @@ Dimensiuni: HD, Full HD, 4K, dimensiunea graficului sau Personalizat. Latime/ina
 DPI: densitatea fizica; la pixeli fixi schimba dimensiunea fizica si marimea relativa a textelor.
 Calitate JPEG: 1-100; 95 este implicit.
 Scara fonturilor: 25-300%, numai pentru export.
+Fonturi separate: axe/gradatii, titlu, legenda, markeri si tabele, in pixeli finali; 0 = automat. Scara procentuala se aplica fonturilor automate. Text mare foloseste 2560 x 1440, Publicatie 4K foloseste 3840 x 2160. Previzualizare permite incadrare si 50/100/200%, fara alegerea unui fisier.
 Include in export: legenda CH, markere, zone, masca si grila pot fi ascunse separat.
 Raport curat: grafic + legenda externa + tabele activeaza panourile separate. Legenda canalelor apare in dreapta, caracteristicile canalului selectat sub ea, iar tabelul markerilor sub grafic. Fiecare panou poate fi bifat separat.
 Caracteristici: Valori esentiale sau Valori detaliate. Pentru eye: UI, eye height/width, amplitudine, jitter si niveluri; pentru waveform: tensiuni, RMS, frecventa, jitter de perioada si timpi de front. Valorile sunt calculate pe datele originale, independent de zoom; N/A inseamna indisponibil. Nu reprezinta automat o certificare de conformitate.
+Aleg eu caracteristicile: deschide Alege caracteristici, cauta in lista si bifeaza randurile dorite. Ascunde valorile N/A este optional. Personalizeaza textul legendei alege CH, nume, rol, redare si opacitate; Alege canalele din legenda modifica numai identificarea, nu semnalele desenate. Latime panou dreapta regleaza spatiul pentru tabel intre 22 si 50%.
 Markeri X / Y: numele si coordonatele in unitatile axelor exportate, inclusiv referinta zero. Bifa Markere controleaza desenul pe grafic; Tabel markeri controleaza separat lista de dedesubt.
 Latimea si inaltimea includ graficul si panourile. Recomandat Full HD/4K. Daca textele nu incap, mareste inaltimea sau redu scara fonturilor; markerii nu sunt omisi pe ascuns. Panourile si setarile sunt pastrate in sesiune.
 Alege fisierul: deschide destinatia; extensia trebuie sa corespunda formatului.
@@ -1345,6 +1379,93 @@ Aceste rezultate sunt separate de fisierele principale si pot fi regenerate.
 
 Fisierele sursa nu sunt modificate de analizor.
 
+
+INSTALARE, LIMBA SI ISTORIC (1.0.0)
+Ghidul pas cu pas este INSTALL.md; istoricul este CHANGELOG.md.
+Prima instalare: Python 3.13 64-bit, apoi Install Signal Studio.bat
+(Windows) sau Install Signal Studio.command (macOS). Instalatorul creeaza
+.venv si instaleaza/verifica toate dependentele. Pornire cu Start Signal
+Studio.bat sau Porneste analizorul.command. Nu muta .venv intre sisteme.
+Rotita dintata Setari aplicatie permite Romana / English imediat, cu
+pastrarea preferintei intre porniri. Nu modifica datele sau setarile
+analizei. Ghidul in engleza este docs/USER_GUIDE.en.md si apare si in F1.
+Pictograme distincte: rotita = preferinte, cursoare = setari grafic,
+axe = scari, panouri = aranjament, grila = tabele, patrate = suprapunere.
+
+
+ASPECT PERSONALIZABIL SI EXPORT (1.1.0)
+Setari aplicatie: teme Albastru original / Alb / Negru, fundal separat
+pentru grafic, font UI, pictograme, controale compacte si grila/intensitate.
+Preset-uri Compact / Confort / Prezentare; preferintele se retin global.
+Setarile au o singura zona de scroll, sectiuni pliabile si cautare fixa.
+Ctrl+K activeaza cautarea. Click dreapta pe grafic ofera comenzile uzuale.
+Aspect permite separat fontul titlului si legendei, salvate pe grafic.
+Scari comune: preset-uri de pas X/Y 0.01, 0.025, 0.05, 0.1, 0.25,
+0.5, 1, 2, 2.5, 5, 10 in ns/V; 0 = automat. Nu schimba esantionarea.
+Export: Aleg eu caracteristicile -> Alege caracteristici. Poti filtra
+lista, selecta randuri si ascunde N/A. Personalizeaza textul legendei
+alege CH/nume/rol/redare/opacitate; canalele scoase din legenda raman
+pe grafic. Latimea panoului din dreapta este reglabila intre 22 si 50%.
+Fonturi finale in px pentru axe/titlu/legenda/markeri/tabele; 0 = automat.
+Scara procentuala se aplica modului automat, valorile in px sunt finale.
+Text mare: 2560 x 1440. Publicatie 4K: 3840 x 2160. Previzualizare:
+incadrare si 50/100/200%, fara alegerea unei destinatii. Creste inaltimea
+sau redu fontul/randurile daca raportul nu incape. Graficul se restaureaza
+la iesirea din export/previzualizare. Vezi docs/USABILITY.md pentru pasi
+practici, sursele consultate si ideile propuse pentru o etapa viitoare.
+
+
+COMPARATIE ANSYS SI GEOMETRIE NATIVA (1.2.1)
+Eye height/width observat sunt deschideri intre bin-uri ocupate, nu
+aceeasi definitie ca EyeHeight/EyeWidth statistice Ansys. Compara si
+MinEyeHeight/MinEyeWidth. Tabelul include separat estimarea 3-sigma,
+calculata pe o coloana, cu limita metodologica fata de o fereastra mai larga.
+Sunt necesare aceleasi UI, Vref, centru, offseturi si conditii de masurare.
+Versiunea 1.2.1 pastreaza marginile grilelor uniforme reconstruite din
+centrele celulelor; nu mai considera centrele ca margini exterioare.
+Nu au fost modificate CSV-urile. Population pastreaza numararea, insa
+nu recupereaza exact pozitia in bin sau ordinea fiecarui esantion.
+Pastreaza waveform-ul original pentru verificari timing fine.
+
+
+TABELE SI FONTURI SEPARATE (1.3.0)
+Fonturi si continut tabel: pictograma tabel a graficului, Aspect sau
+Setari tabel in caracteristicile complete. Ascunde valorile N/A este
+implicit activ; zero si False raman valide. Poti debifa pentru toate
+valorile sau bifa Aleg eu randurile afisate si Alege randurile.
+Lista are cautare si bife; include metadatele si ROI disponibile.
+Debifeaza personalizarea pentru toate randurile eligibile; selectia
+personalizata goala arata zero randuri. Datele nu se sterg din analiza.
+Seteaza separat X, Y, legenda si markeri in puncte (pt), tabelul in px.
+Font tabel 0 = automat din interfata. Aplica schimbarile; fontul tabelului
+se pastreaza chiar la schimbarea scarii UI. Etichetele lungi se impart
+pe randuri. Fontul se aplica si editorului de markeri; fontul markerilor
+controleaza etichetele desenate pe grafic. Setarile se salveaza per grafic
+in sesiune. Export are propriile filtre si fonturi in pixeli finali,
+inclusiv X si Y independente, cu suport pentru vechile setari comune.
+
+
+CORECTIE 1.3.1 - COMPARATIE PARAMETRI CU ANSYS
+Nivelurile, zgomotul si EyeHeight 3-sigma folosesc acum zona 40-60% UI, cu ponderarea bin-urilor partiale. EyeOpeningFactor statistic este separat de deschiderea observata/amplitudine. Pe WRITE: 667.260 mV, fata de 676.0 mV Ansys si 813.592 mV anterior.
+Jitterul/width 3-sigma din grile grosiere pot fi N/A cu motiv in Precizie temporala eye. Este o protectie conservatoare a aplicatiei; un bin nu poate recupera pozitiile crossing-urilor din interior. Pentru rise/fall 20-80% este necesar waveform cronologic.
+Verifica aceleasi UI, Vref/cross amplitude, measurement point, delay, Start/End Offset. Rafinarea interna Ansys nu este publicata integral; nu garantam valori identice din Population. Comparatia tuturor celor 13 parametri este in teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt.
+
+Controale si setari / Font text tabel
+---------------
+Marimea textului tabelelor in pixeli; 0 preia fontul interfetei. Este independenta de fonturile axelor, legendei si markerilor si se salveaza pe grafic in sesiune.
+
+Controale si setari / Font titlu
+----------
+Marimea titlului graficului in puncte. Se pastreaza pe grafic in sesiune; la export poti alege separat marimea finala in pixeli.
+
+Controale si setari / Font legenda
+------------
+Marimea legendei graficului in puncte. Fontul legendei exportate poate fi ales separat in pixeli.
+
+Controale si setari / Cautare in setari
+-----------------
+Cauta dupa denumirea controalelor in sectiunile pliabile. Exista un singur scroll; cautarea ramane fixa deasupra. Ctrl+K deschide cautarea graficului activ.
+
 Controale si setari / Afisare: waveform sau eye
 -------------------------
 Semnal in timp arata ordinea cronologica. Eye diagram pliaza un waveform pe UI sau afiseaza histograma importata. Un eye-grid nu poate fi reconstruit cronologic.
@@ -1892,14 +2013,14 @@ Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponi
 
 Dictionar masuratori / Jitter eye P2P (histograma)
 ---------------------------
-Largimea observata a distributiei temporale la randul Vref, pe centrele bin-urilor, circular pe un UI. Estimare limitata de binning.
+Dispersia temporala la Vref pe centrele bin-urilor. Un UI: circular; doua UI: doua crossing-uri separate, cu mediile eliminate. Limitata de binning.
 
 Grup: Jitter observat (fara extrapolare BER)
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Jitter eye RMS (histograma)
 ---------------------------
-Dispersia ponderata a centrelor bin-urilor la Vref; nu separa fronturile crescatoare/descrescatoare.
+Dispersia ponderata la Vref. Pentru doua crossing-uri se elimina separat media fiecaruia; fronturile crescatoare/descrescatoare raman combinate.
 
 Grup: Jitter observat (fara extrapolare BER)
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
@@ -1929,133 +2050,217 @@ Dictionar masuratori / UI configurat
 -------------
 Valoarea din Sincronizare; nu este rata masurata automat.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Rata NRZ configurata (bit/s)
 ----------------------------
 1/UI; numai interpretare NRZ, nu rata de simbol/biti pentru orice modulatie.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Eye height observat
 -------------------
-Spatiul liber vertical la centru, folosind pragul de ocupare al histogramei.
+Gol vertical intre celule ocupate, la centru/Vref. Aproximatie limitata de bin-uri; nu este EyeHeight statistic 3-sigma din Ansys.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Eye width observat
 ------------------
-Spatiul liber orizontal la Vref; limitat de rezolutia si suportul histogramei.
+Gol orizontal intre celule ocupate, la Vref. Limitat de bin-uri; nu este EyeWidth statistic 3-sigma din Ansys.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Eye width / UI
 --------------
 Latimea observata impartita la UI configurat, x 100.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Nivel logic 0 estimat
 ---------------------
-Media ponderata a tensiunilor sub Vref in coloana centrului eye.
+Media ponderata sub Vref in fereastra centrala 40-60% UI. Bin-urile partiale contribuie proportional cu suprapunerea. Fara UI: coloana centrala.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Nivel logic 1 estimat
 ---------------------
-Media ponderata a tensiunilor deasupra Vref in coloana centrului eye.
+Media ponderata deasupra Vref in fereastra centrala 40-60% UI. Fara UI: coloana centrala.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Amplitudine eye
 ---------------
-Media nivelului 1 minus media nivelului 0, la centru.
+Media nivelului 1 minus media nivelului 0, in fereastra statistica.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Zgomot nivel 0 RMS
 ------------------
-Dispersia ponderata a nivelului 0 la centru; include ISI, nu doar zgomot aleator.
+Dispersia ponderata a nivelului 0 in fereastra statistica; include ISI, nu doar zgomot aleator.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Zgomot nivel 1 RMS
 ------------------
-Dispersia ponderata a nivelului 1 la centru; include ISI.
+Dispersia ponderata a nivelului 1 in fereastra statistica; include ISI.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Factor Q estimat
 ----------------
 (Media1-Media0)/(Sigma1+Sigma0), model binar. N/A daca dispersia este zero. Nu reprezinta BER masurat.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Eye height 3-sigma estimat
 --------------------------
-Amplitudine eye - 3*(Sigma1+Sigma0), model binar; poate fi negativ.
+Amplitudine eye - 3*(Sigma1+Sigma0), in fereastra 40-60% UI. Formula publicata AEDT; estimare limitata de binning si de centrul/Vref configurate. Fara rafinarea interna Ansys. Poate fi negativ.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Eye width 3-sigma estimat
+-------------------------
+Diferenta mediilor crossing-urilor minus 3*(SigmaStanga+SigmaDreapta); pe un UI periodic: UI-6*Sigma. Limitat de binning si Vref, fara rafinarea AEDT.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Eye opening factor estimat
+--------------------------
+(Amplitudine-Sigma0-Sigma1)/Amplitudine. Formula statistica publicata AEDT; diferita de deschiderea observata/amplitudine.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Eye rise time 20-80% estimat
+----------------------------
+Media timpilor crossing 20-80% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor; nu este rise time 10-90%.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Eye fall time 80-20% estimat
+----------------------------
+Media timpilor crossing 80-20% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Metoda statistica eye
+---------------------
+Metoda efectiva de calcul; estimarile din Population nu reproduc rafinarea interna AEDT.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Precizie temporala eye
+----------------------
+Jitterul si latimea statistica nu sunt raportate cand dispersia centrelor celulelor este sub jumatate din pasul X; o astfel de grila nu rezolva distributia reala.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Metoda rise/fall eye
+--------------------
+Precizeaza disponibilitatea waveform-ului cronologic pentru analiza fronturilor.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Inceput fereastra statistica
+----------------------------
+Centru configurat minus 10% UI, in coordonatele sursa.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Sfarsit fereastra statistica
+----------------------------
+Centru configurat plus 10% UI, in coordonatele sursa.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Populatie fereastra 40-60%
+--------------------------
+Populatia ponderata din fereastra statistica; bin-urile partiale sunt ponderate cu fractia de suprapunere.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Crossing stanga estimat
+-----------------------
+Media distributiei temporale stanga la Vref, in coordonatele sursa.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Crossing dreapta estimat
+------------------------
+Media distributiei temporale dreapta la Vref, in coordonatele sursa.
+
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Deschidere verticala / amplitudine
 ----------------------------------
 Eye height observat / amplitudine eye x 100.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Rezolutie histograma X
 ----------------------
 Latimea maxima a unui bin temporal; limiteaza masuratorile fine.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Rezolutie histograma Y
 ----------------------
 Latimea maxima a unui bin de tensiune.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Populatie la centru
 -------------------
 Suma ponderilor din coloana aleasa pentru nivelurile logice.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Populatie la Vref
 -----------------
 Suma ponderilor din randul utilizat pentru jitterul de histograma.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Celule eye ocupate
 ------------------
 Numarul celulelor cu populatie nenula.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Populatie eye totala
 --------------------
 Suma ponderilor histogramei afisate.
 
-Grup: Eye / niveluri binare la centru
+Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Puncte sursa

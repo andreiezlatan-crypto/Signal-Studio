@@ -1,5 +1,68 @@
 # Version history / Istoric versiuni
 
+## 1.3.1 — 2026-10-27
+
+- Corectie numerica NRZ: nivelurile, zgomotul, Q-ul si EyeHeight 3-sigma folosesc fereastra 40–60% UI, nu o singura coloana. Bin-urile partiale contribuie proportional; fereastra incompleta nu produce valori inventate.
+- EyeOpeningFactor statistic separat de raportul deschidere observata/amplitudine; EyeWidth 3-sigma estimat si crossing-uri separate pentru doua UI.
+- Protectie explicita pentru jitter/latime statistica sub rezolutia grilei: N/A si motiv, in locul unor valori aparent precise apropiate de zero. Pragul conservator este specific Signal Studio.
+- Rise/fall eye 20–80% numai pe waveform cronologic; Population fara cronologie nu produce timpi de front inventati.
+- Reproducere WRITE: toate cele 8.388.576 contributii reconstruiesc identic Population. Inaltimea statistica este 667.260 mV, fata de 676.0 mV Ansys, in loc de 813.592 mV anterior. Diferentele ramase sunt documentate, fara declararea echivalentei native AEDT.
+- Definitii, ajutor si selectie de export actualizate; verificari numerice si GUI pe WRITE/READ si limite manuale.
+
+## 1.3.0 — 2026-10-27
+
+- Tabelele ascund implicit valorile N/A/nefinite. Optiunea poate fi dezactivata, iar valorile 0 si False raman valide.
+- Selectie individuala a randurilor per grafic, cu cautare, selectare/deselectare si metadate/ROI disponibile. Filtrarea nu elimina masuratorile din analiza.
+- Dialog comun Fonturi si continut tabel, accesibil din antetul graficului, Aspect si caracteristicile complete.
+- Fonturi independente pentru X, Y, legenda, markeri si textul tabelelor. Fontul de tabel este respectat si cand se modifica scara UI.
+- Etichetele lungi din tabele se pot imparti pe randuri; latimile si inaltimile se adapteaza fontului si spatiului disponibil.
+- Filtrele si fonturile se salveaza per grafic in sesiune; rapoartele JSON pastreaza si preferintele de prezentare.
+- Exportul are fonturi X/Y separate, compatibilitate cu vechiul font comun si ascunderea implicita a N/A pentru setari noi.
+
+## 1.2.1 — 2026-10-27
+
+- Corectie de geometrie pentru histogramele discrete: coordonatele importate reprezinta centrele celulelor; marginile se reconstruiesc cu jumatate de pas, in loc de a restrange grila la extremele centrelor.
+- Reducerea numarului de bin-uri grupeaza celule native fara schimbarea limitelor si a populatiei, pentru grile uniforme.
+- Estimarea Eye height 3-sigma este vizibila langa deschiderea observata in tabelul graficului; definitiile precizeaza diferenta fata de masuratorile statistice Ansys.
+- Analiza reproductibila a cazului giovi: toate cele 8.388.576 contributii reconstruiesc exact Population; corectia schimba latimea observata de la 2.307128906 ns la 2.34375 ns.
+- Calculele originale nu sunt ajustate pentru a copia valorile Ansys; raman explicite limitele de binning si diferentele dintre estimarea punctuala si fereastra statistica.
+
+## 1.2.0 — 2026-10-27
+
+- Decupare separata a unui eye-grid pe un interval X, cu detectarea unei repetitii geometrice sau limite manuale.
+- Sunt pastrate toate coloanele/valorile Population si toate nivelurile de tensiune din interval; timpul poate fi translat la zero, fara scalare.
+- Sursa nu este modificata; raportul precizeaza populatia selectata/exclusa si amprentele SHA256.
+- Sidecar .eye-window.json aplica fereastra de afisare la reimport, fara sa inventeze un UI fizic sau sa modifice UI-ul deja configurat.
+- Actiunea deschide separat rezultatul, dezactiveaza suprapunerea eye in acel panou si incadreaza fereastra.
+- Decuparea unei histograme nu scurteaza durata capturii, nu elimina jitterul acumulat si nu recupereaza ordinea cronologica.
+- Script reproductibil scripts/prepare_eye_window.py si verificari pe grila RX reala.
+
+## 1.1.0 — 2026-10-27
+
+### Appearance and navigation
+
+- Teme Albastru original, Alb si Negru pentru interfata si grafice; fundalul graficului poate fi ales independent.
+- Familie/marime font UI, marime pictograme, controale compacte si preset-uri Compact / Confort / Prezentare, cu preferinte persistente.
+- Grila completa, principala, cruce la zero sau ascunsa, cu intensitate reglabila.
+- Setari cu o singura zona de scroll, sectiuni pliabile si cautare fixa; Ctrl+K deschide cautarea pentru graficul activ.
+- Meniu la click dreapta pe grafic: incadrare, numai X/Y, scari si export.
+- Fonturi independente pentru titlul si legenda fiecarui grafic; salvare in sesiune.
+- Preset-uri de pas X/Y: 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 2.5, 5 si 10, plus automat, in ns/V.
+
+### Custom image reports
+
+- Selectie individuala a caracteristicilor din tabelul exportat, cautare si ascunderea optionala a valorilor N/A.
+- Selectia canalelor din legenda si a campurilor CH, nume, rol, redare si opacitate.
+- Marimi finale in pixeli pentru axe/gradatii, titlu, legenda, markeri si tabele; 0 pastreaza modul automat.
+- Preset-uri Text mare si Publicatie 4K; latime reglabila a panoului din dreapta.
+- Previzualizare a exportului cu incadrare, 50%, 100% si 200%, fara alegerea unui fisier de destinatie.
+- Restaurarea legendei, fonturilor si limitelor originale dupa export si previzualizare, inclusiv la esec.
+
+### Documentation
+
+- Ghidurile RO/EN si ajutorul actualizate; ideile si sursele pentru utilizare practica sunt in docs/USABILITY.md.
+- Setarile noi de export sunt compatibile cu sesiunile vechi prin valori implicite. Esantioanele si masuratorile nu se schimba la modificarea aspectului.
+
 ## 1.0.0 — 2026-10-27
 
 Prima versiune numerotata si documentata. Functiile dezvoltate anterior sunt consolidate aici; nu atribuim retrospectiv numere sau date unor versiuni care nu au avut release-uri documentate.

@@ -11,6 +11,7 @@ from population_tab import PopulationTab
 from ansys_lossless_tab import AnsysLosslessTab
 from characteristics_panel import GROUPS, format_value
 from studio_theme import STYLESHEET, setup_native_theme, icon
+from table_view import style_table,MeasurementTable
 
 COMPACT="""
 QToolBar {padding:2px; spacing:2px; border-radius:9px;}
@@ -67,6 +68,7 @@ class GraphPanel(Q.QWidget):
         self.overlay=tool("overlay","Suprapune canalele bifate in acest grafic",self.change_overlay,True)
         self.overlay.setChecked(False)
         self.details_button=tool("report","Caracteristici complete, markere si jurnal pentru acest grafic",self.show_details)
+        self.table_options_button=tool('table','Fonturi si continut tabel',lambda:self.studio.show_table_settings())
         self.scales_button=tool("axes","Scari comune: copiaza timpul/tensiunea din alt grafic sau seteaza Min, Max, Pas",lambda:self.studio.show_axis_scales())
         tool("export","Exporta acest grafic",self.export_plot)
         tool("maximize","Maximizeaza acest grafic / revino la grila",lambda:workspace.maximize_panel(self))
@@ -80,8 +82,8 @@ class GraphPanel(Q.QWidget):
         self.studio.overlay_channels=self.overlay.isChecked()
         self.studio.eye_overlay.setChecked(self.overlay.isChecked())
         self.studio.setMinimumSize(200,100);self.split.addWidget(self.studio)
-        self.table=Q.QTableWidget(0,2);self.table.setHorizontalHeaderLabels([f"Masuratori G{number}","Valoare"])
-        self.table.setMinimumHeight(65);self.table.setMinimumWidth(150);self.table.setWordWrap(False)
+        self.table=MeasurementTable(0,2);self.table.setHorizontalHeaderLabels([f"Masuratori G{number}","Valoare"])
+        self.table.setMinimumHeight(65);self.table.setMinimumWidth(150)
         self.table.setProperty("help_query","Tabele pe grafice")
         self.table.setEditTriggers(Q.QAbstractItemView.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True);self.table.verticalHeader().hide()
@@ -126,13 +128,15 @@ class GraphPanel(Q.QWidget):
 
     def update_metrics(self,metrics):
         first=["peak_to_peak_v","rms_v","frequency_hz","period_jitter_pp_s","period_jitter_rms_s",
-               "eye_height_observed_v","eye_width_observed_s","eye_hist_jitter_pp_s","mask_status"]
+               "eye_height_observed_v","eye_height_3sigma_v","eye_width_3sigma_s","eye_width_observed_s","eye_hist_jitter_pp_s","mask_status"]
         keys=[key for key in first if key in metrics]+[key for key in metrics if key not in first]
+        keys=[key for key in keys if self.studio.table_preferences.accepts(key,metrics[key])]
+        style_table(self.table,self.studio.table_font.value())
         scroll=self.table.verticalScrollBar().value();self.table.setRowCount(len(keys))
         for row,key in enumerate(keys):
             label=Q.QTableWidgetItem(LABELS.get(key,key));label.setToolTip(DEFINITIONS.get(key,key))
             self.table.setItem(row,0,label);self.table.setItem(row,1,Q.QTableWidgetItem(format_value(key,metrics[key])))
-        self.table.resizeColumnToContents(0);self.table.setColumnWidth(0,min(260,self.table.columnWidth(0)))
+        self.table.fit_contents()
         self.table.verticalScrollBar().setValue(scroll)
 
     def show_details(self):
@@ -236,6 +240,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.tabs.currentChanged.connect(self.tab_changed)
         self.help_shortcut=QtGui.QShortcut(QtGui.QKeySequence("F1"),self)
         self.help_shortcut.activated.connect(self.context_help)
+        self.settings_search_shortcut=QtGui.QShortcut(QtGui.QKeySequence('Ctrl+K'),self)
+        self.settings_search_shortcut.activated.connect(self.focus_settings_search)
         self.escape_shortcut=QtGui.QShortcut(QtGui.QKeySequence("Escape"),self)
         self.escape_shortcut.activated.connect(lambda:self.focus_action.setChecked(False) if self.focus_mode else self.restore_maximized())
         self.activation_filter=ActivationFilter(self);Q.QApplication.instance().installEventFilter(self.activation_filter)
@@ -246,6 +252,10 @@ class StudioWorkspaceWindow(Q.QMainWindow):
     def show_preferences(self):
         from app_settings import AppSettingsDialog
         dialog=AppSettingsDialog(self);dialog.exec()
+
+    def focus_settings_search(self):
+        self.tabs.setCurrentIndex(0);self.focus_action.setChecked(False);self.settings_action.setChecked(True)
+        self.active.studio.settings_search.setFocus();self.active.studio.settings_search.selectAll()
 
     def panel(self,number):return next(p for p in self.panels if p.number==number)
 

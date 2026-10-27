@@ -7,6 +7,7 @@ import math
 from matplotlib.text import Text
 from matplotlib import rc_context, rcParams
 from export_report import report_layout
+from export_typography import export_legend,export_fonts
 
 
 @dataclass
@@ -27,6 +28,18 @@ class ExportSettings:
     measurements_table: bool = False
     markers_table: bool = False
     measurement_detail: str = "essential"
+    measurement_keys: list[str] | None = None
+    hide_unavailable: bool = True
+    legend_fields: list[str] | None = None
+    legend_channel_ids: list[int] | None = None
+    axis_font_px: int = 0
+    x_font_px: int = 0
+    y_font_px: int = 0
+    title_font_px: int = 0
+    legend_font_px: int = 0
+    marker_font_px: int = 0
+    table_font_px: int = 0
+    sidebar_percent: int = 31
 
     @classmethod
     def from_dict(cls,value):
@@ -38,7 +51,7 @@ class ExportSettings:
             raise ValueError("Format de export necunoscut.")
         if self.background not in ("screen","white","black","transparent","transparent_dark"):
             raise ValueError("Fundal de export necunoscut.")
-        if self.measurement_detail not in ('essential','detailed'):
+        if self.measurement_detail not in ('essential','detailed','custom'):
             raise ValueError('Nivel de detaliu necunoscut pentru tabel.')
         for value,minimum,maximum,name in (
             (self.width,64,8192,"latime"),(self.height,64,8192,"inaltime"),
@@ -46,6 +59,17 @@ class ExportSettings:
             (self.font_scale,25,300,"scara font")):
             if not isinstance(value,int) or not minimum<=value<=maximum:
                 raise ValueError(f"Valoare invalida pentru {name}.")
+        for key in ('axis_font_px','x_font_px','y_font_px','title_font_px','legend_font_px','marker_font_px','table_font_px'):
+            value=getattr(self,key)
+            if not isinstance(value,int) or not 0<=value<=96:raise ValueError('Fonturile explicite trebuie sa fie intre 0 si 96 px (0 = automat).')
+        if not isinstance(self.sidebar_percent,int) or not 22<=self.sidebar_percent<=50:raise ValueError('Latimea tabelului trebuie sa fie intre 22 si 50%.')
+        if self.legend_fields is not None and (not set(self.legend_fields)<= {'channel','name','role','style','opacity'} or self.legend and not self.legend_fields):
+            raise ValueError('Alege cel putin un camp valid pentru legenda.')
+        if self.legend_channel_ids is not None and not all(isinstance(v,int) and v>0 for v in self.legend_channel_ids):raise ValueError('Identificatori CH invalizi.')
+        if self.measurement_detail=='custom':
+            from characteristics_panel import GROUPS
+            keys={key for rows in GROUPS.values() for key,_,_ in rows}
+            if not self.measurement_keys or not set(self.measurement_keys)<=keys:raise ValueError('Selecteaza caracteristicile pentru tabelul personalizat.')
         if self.format=="jpg" and self.background.startswith("transparent"):
             raise ValueError("JPEG nu accepta fundal transparent. Alege PNG sau un fundal alb/negru.")
         if (self.measurements_table or self.markers_table or self.legend and self.legend_outside) and (self.width<1000 or self.height<650):
@@ -116,7 +140,7 @@ def export_appearance(figure,settings):
             change(text,"fontsize",text.get_fontsize()*settings.font_scale/100)
         for artist in figure.findobj():
             gid=artist.get_gid() or ""
-            for category,include in (("marker",settings.markers),("region",settings.regions),("mask",settings.mask)):
+            for category,include in (("marker",settings.markers),("region",settings.regions),("mask",settings.mask),("grid",settings.grid)):
                 if gid.startswith(f"ss-{category}-") and not include:
                     change(artist,"visible",False)
         yield
@@ -146,7 +170,9 @@ def export_figure(figure,path,settings,report=None):
     try:
         with rc_context({"savefig.bbox":None}):
             with export_appearance(figure,settings):
-                with report_layout(figure,settings,report):
-                    figure.savefig(path,facecolor=figure.get_facecolor(),edgecolor=figure.get_edgecolor(),**kwargs)
+                with export_legend(figure,settings,report):
+                    with report_layout(figure,settings,report):
+                        with export_fonts(figure,settings):
+                            figure.savefig(path,facecolor=figure.get_facecolor(),edgecolor=figure.get_edgecolor(),**kwargs)
     finally:
         figure.canvas.draw_idle()

@@ -8,9 +8,14 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from characteristics_panel import GROUPS
 from studio_theme import icon
 from localization import language, tr, install_localization
+from appearance import install_appearance,palette
 
 ROOT=Path(__file__).resolve().parent
 CONTROL_HELP={
+"table_font":('Font text tabel','Marimea textului tabelelor in pixeli; 0 preia fontul interfetei. Este independenta de fonturile axelor, legendei si markerilor si se salveaza pe grafic in sesiune.'),
+"title_font":('Font titlu','Marimea titlului graficului in puncte. Se pastreaza pe grafic in sesiune; la export poti alege separat marimea finala in pixeli.'),
+"legend_font":('Font legenda','Marimea legendei graficului in puncte. Fontul legendei exportate poate fi ales separat in pixeli.'),
+"settings_search":('Cautare in setari','Cauta dupa denumirea controalelor in sectiunile pliabile. Exista un singur scroll; cautarea ramane fixa deasupra. Ctrl+K deschide cautarea graficului activ.'),
 "mode":("Afisare: waveform sau eye", "Semnal in timp arata ordinea cronologica. Eye diagram pliaza un waveform pe UI sau afiseaza histograma importata. Un eye-grid nu poate fi reconstruit cronologic."),
 "xunit":("Unitate X", "Schimba numai unitatea afisata pe axa temporala: s, ms, us, ns sau ps. Nu schimba unitatea sursei sau valorile interne."),
 "yunit":("Unitate Y", "Afiseaza tensiunea in V sau mV. Datele interne raman in volti."),
@@ -96,9 +101,43 @@ def build_articles():
         'INSTALL.md contine pasii completi, diagnosticarea si mutarea pe alt calculator; nu copia .venv intre sisteme.\n\n'
         'Rotita dintata Setari aplicatie deschide limba Romana / English, versiunea si documentatia. Schimbarea limbii este imediata si persistenta, '
         'independent de sesiune; nu modifica datele sau valorile interne ale optiunilor. In engleza, F1 include ghidul si definitiile in engleza.\n\n'
-        'CHANGELOG.md documenteaza versiunea 1.0.0 si evolutia anterioara fara date sau versiuni inventate. CONTRIBUTING.md descrie organizarea si verificarile. '
+        'CHANGELOG.md documenteaza versiunile si evolutia anterioara fara date sau versiuni inventate. CONTRIBUTING.md descrie organizarea si verificarile. '
         'Pictograme: rotita = preferinte aplicatie, cursoare = setari grafic, axe = scari, panouri = aranjament, grila = tabele, patrate suprapuse = overlay, colturi = maximizare.',
         'Introducere'),
+        Article('Tabele: ascunde N/A, alege randuri si fonturi',
+        'Fonturi si continut tabel este disponibil din pictograma tabel a graficului, sectiunea Aspect sau Setari tabel din caracteristicile complete. '
+        'Ascunde valorile N/A este bifat implicit. Zero si False sunt valori valide. Debifeaza pentru a vedea si masuratorile indisponibile.\n\n'
+        'Aleg eu randurile afisate permite selectia exacta prin Alege randurile. Lista are cautare, selectare/deselectare si include metadatele/ROI disponibile. '
+        'Debifeaza selectia personalizata pentru toate randurile eligibile. Selectia goala afiseaza un tabel fara randuri. Filtrul nu sterge valorile din analiza.\n\n'
+        'Alege separat fonturile X, Y, legenda si markeri (pt) si textul tabelului (px, 0 = automat UI), apoi Aplica. '
+        'Etichetele lungi se pot imparti pe randuri. Configuratiile se pastreaza pe fiecare grafic la salvarea sesiunii. '
+        'Exportul are propriile filtre si fonturi finale in pixeli, inclusiv X/Y separate; filtrul de pe ecran nu modifica automat selectia de export.',
+        'Tabele'),
+        Article('Diferente fata de Ansys: EyeHeight si MinEyeHeight',
+        'Compara mai intai aceeasi caracteristica. In Signal Studio, Eye height/width observat sunt goluri intre celulele ocupate ale histogramei, la centru/Vref. '
+        'Sunt aproximatii ale deschiderilor minime, limitate de binning. Din 1.3.1, nivelurile, zgomotul si inaltimea 3-sigma folosesc fereastra centrala 40-60% UI, cu bin-urile partiale ponderate proportional. Cu UI lipsa se foloseste o estimare punctuala, precizata in Metoda statistica eye.\n\n'
+        'Verifica UI, unitatile, centrul, Vref, pragul de ocupare, start/end offset si optiunile automate ale raportului Ansys. '
+        'Jitterul si width 3-sigma folosesc crossing-urile la Vref, inclusiv pentru doua UI. Daca dispersia centrelor celulelor este sub jumatate de bin X, se afiseaza N/A si motivul in Precizie temporala eye: este o protectie conservatoare Signal Studio, nu o regula Ansys. Netezirea nu recupereaza coordonatele pierdute. Suma Population egala cu numarul esantioanelor confirma numararea, '
+        'dar nu pastreaza pozitia exacta a fiecarui esantion in bin sau cronologia. Pastreaza waveform-ul original.\n\n'
+        'Eye opening factor = (Amplitudine-Sigma0-Sigma1)/Amplitudine, separat de deschiderea observata/amplitudine. Eye rise/fall 20-80% necesita waveform cronologic; nu se confunda cu 10-90%. Ansys rafineaza intern crossing amplitude/time; documentatia nu publica detaliile algoritmului si ale benzii orizontale. Valorile din Population sunt estimari, nu echivalenta verificata cu AEDT. Referinta: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm. Din 1.2.1 marginile grilelor uniforme sunt reconstruite din centre cu jumatate de pas; masuratorile nu mai restrang artificial extinderea grilei. '
+        'Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor.',
+        'Masuratori'),
+        Article('Decupeaza un ochi / interval X',
+        'Selecteaza eye-grid-ul si apasa Vizualizare > Decupeaza un ochi / interval X. Detectarea propune o repetitie geometrica; limitele originale X se pot introduce manual in ns. '
+        'Perioada geometrica nu este UI fizic confirmat. Verifica unitatile si UI-ul masurarii/simularii.\n\n'
+        'Salveaza o copie CSV separata. Sunt pastrate coloanele selectate, nivelurile de tensiune si Population. Centrarea la zero doar translateaza timpul. '
+        'Raportul .eye-window.json contine limitele, populatia selectata/exclusa si SHA256; pastreaza-l langa CSV pentru reimport. UI-ul de analiza nu se schimba automat. '
+        'Deschide rezultatul si incadreaza graficul izoleaza noul eye; la import manual intr-un grafic cu zoom existent, apasa Home pentru incadrare.\n\n'
+        'Decuparea unei histograme nu scurteaza durata capturii si nu elimina jitterul sau zgomotul acumulat. Pentru alt interval de achizitie sau clock recovery sunt necesare waveform-ul cronologic si relatia corecta date/clock.',
+        'Eye / comparatie'),
+        Article('Aspect: teme, fonturi, grila si cautare',
+        'Setari aplicatie ofera Albastru original, Alb si Negru, fundal separat pentru grafic, familie/marime font UI, pictograme si controale compacte. '
+        'Preset-urile Compact / Confort / Prezentare sunt puncte de plecare. Preferintele sunt globale si persistente; Reseteaza aspectul readuce valorile implicite.\n\n'
+        'Panoul de setari foloseste un singur scroll si sectiuni pliabile. Cautarea este fixa deasupra; Ctrl+K o activeaza pentru graficul selectat. '
+        'Extinde/Restrange controleaza sectiunile; golirea cautarii restaureaza starea lor anterioara. Click dreapta pe grafic ofera Reset zoom, numai X/Y, scari si export.\n\n'
+        'Tip grila: completa, numai principala, cruce la zero sau fara grila. Intensitatea nu schimba datele. In editorul de scari, preset-urile de pas sunt in ns/V, '
+        'inclusiv 0.1, 0.25, 0.5 si 1; 0 inseamna automat. Pasul schimba gradatiile, nu reesantioneaza sursa. Titlul si legenda au fonturi proprii in Aspect, salvate in sesiune.',
+        'Aspect'),
         Article("Export Ansys integral direct din Signal Studio", "Pregatirea fara pierderi este integrata in tabul Export Ansys integral. Nu este necesar sa pornesti utilitarul separat. "
         "1. Importa eye-ul masurat, selecteaza canalul in grafic si apasa Ansys in bara principala. Alternativ deschide tabul si alege Canal incarcat sau Foloseste canalul activ din grafic. "
         "Poti alege direct si fisierul original. Sunt acceptate eye-grid LeCroy si Time_s,Voltage_V,Population; waveform-urile nu sunt pliate automat.\n\n"
@@ -260,12 +299,17 @@ def build_articles():
                 "DPI: densitatea fizica; la pixeli fixi schimba dimensiunea fizica si marimea relativa a textelor.\n"
                 "Calitate JPEG: 1-100; 95 este implicit.\n"
                 "Scara fonturilor: 25-300%, numai pentru export.\n"
+                "Fonturi separate: axe/gradatii, titlu, legenda, markeri si tabele, in pixeli finali; 0 = automat. Scara procentuala se aplica fonturilor automate. "
+                "Text mare foloseste 2560 x 1440, Publicatie 4K foloseste 3840 x 2160. Previzualizare permite incadrare si 50/100/200%, fara alegerea unui fisier.\n"
                 "Include in export: legenda CH, markere, zone, masca si grila pot fi ascunse separat.\n"
                 "Raport curat: grafic + legenda externa + tabele activeaza panourile separate. Legenda canalelor apare in dreapta, "
                 "caracteristicile canalului selectat sub ea, iar tabelul markerilor sub grafic. Fiecare panou poate fi bifat separat.\n"
                 "Caracteristici: Valori esentiale sau Valori detaliate. Pentru eye: UI, eye height/width, amplitudine, jitter si niveluri; "
                 "pentru waveform: tensiuni, RMS, frecventa, jitter de perioada si timpi de front. Valorile sunt calculate pe datele originale, "
                 "independent de zoom; N/A inseamna indisponibil. Nu reprezinta automat o certificare de conformitate.\n"
+                "Aleg eu caracteristicile: deschide Alege caracteristici, cauta in lista si bifeaza randurile dorite. Ascunde valorile N/A este optional. "
+                "Personalizeaza textul legendei alege CH, nume, rol, redare si opacitate; Alege canalele din legenda modifica numai identificarea, nu semnalele desenate. "
+                "Latime panou dreapta regleaza spatiul pentru tabel intre 22 si 50%.\n"
                 "Markeri X / Y: numele si coordonatele in unitatile axelor exportate, inclusiv referinta zero. Bifa Markere controleaza "
                 "desenul pe grafic; Tabel markeri controleaza separat lista de dedesubt.\n"
                 "Latimea si inaltimea includ graficul si panourile. Recomandat Full HD/4K. Daca textele nu incap, mareste inaltimea "
@@ -345,7 +389,7 @@ class HelpCenter(Q.QDialog):
         split=Q.QSplitter();outer.addWidget(split,1)
         self.results=Q.QListWidget();self.results.setWordWrap(True);split.addWidget(self.results)
         self.browser=Q.QTextBrowser();self.browser.setOpenExternalLinks(True);split.addWidget(self.browser)
-        self.browser.document().setDefaultStyleSheet("body {color:#dce7f5;font-size:14px;} h1 {color:#78e0e6;font-size:23px;} p {line-height:1.5;} a {color:#6cdae3;}")
+        self.style_help()
         split.setSizes([320,740])
         bottom=Q.QHBoxLayout();outer.addLayout(bottom)
         self.count=Q.QLabel();self.count.setObjectName("muted");bottom.addWidget(self.count,1)
@@ -357,6 +401,11 @@ class HelpCenter(Q.QDialog):
         self.find_shortcut.activated.connect(self.focus_search)
         self.update_results()
         install_localization().changed.connect(self.reload_language)
+        install_appearance().changed.connect(self.update_results)
+
+    def style_help(self):
+        p=palette();size=install_appearance().values.font_px+2
+        self.browser.document().setDefaultStyleSheet(f"body {{color:{p['text']};font-size:{size}px;}} h1 {{color:{p['accent']};font-size:{size*1.6:g}px;}} p {{line-height:1.5;}} a {{color:{p['accent']};}}")
 
     def reload_language(self,*_):
         self.articles=build_articles();self.search.clear();self.update_results()
@@ -365,6 +414,7 @@ class HelpCenter(Q.QDialog):
         self.search.setFocus();self.search.selectAll()
 
     def update_results(self):
+        self.style_help()
         previous=self.results.currentItem()
         previous=previous.data(QtCore.Qt.UserRole) if previous else None
         matches=search_articles(self.articles,self.search.text())

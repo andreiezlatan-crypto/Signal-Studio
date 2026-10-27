@@ -48,8 +48,9 @@ class CharacteristicsTests(unittest.TestCase):
         self.assertEqual(m["eye_level_one_v"],1.75)
         self.assertAlmostEqual(m["eye_noise_zero_rms_v"],np.sqrt(.1875))
         self.assertAlmostEqual(m["eye_q_factor"],3.5/(2*np.sqrt(.1875)))
-        self.assertAlmostEqual(m["eye_hist_jitter_pp_s"]/1e-9,1.)
-        self.assertAlmostEqual(m["eye_hist_jitter_rms_s"]/1e-9,np.sqrt(.1875))
+        self.assertIsNone(m["eye_hist_jitter_pp_s"])
+        self.assertIsNone(m["eye_hist_jitter_rms_s"])
+        self.assertIn("Rezolutie X insuficienta",m["eye_timing_status"])
         self.assertAlmostEqual(m["eye_bin_time_s"]/1e-9,1.)
 
     def test_eye_missing_rails_or_wrong_ui_is_not_fabricated(self):

@@ -1209,3 +1209,61 @@ pastrarea preferintei intre porniri. Nu modifica datele sau setarile
 analizei. Ghidul in engleza este docs/USER_GUIDE.en.md si apare si in F1.
 Pictograme distincte: rotita = preferinte, cursoare = setari grafic,
 axe = scari, panouri = aranjament, grila = tabele, patrate = suprapunere.
+
+
+ASPECT PERSONALIZABIL SI EXPORT (1.1.0)
+Setari aplicatie: teme Albastru original / Alb / Negru, fundal separat
+pentru grafic, font UI, pictograme, controale compacte si grila/intensitate.
+Preset-uri Compact / Confort / Prezentare; preferintele se retin global.
+Setarile au o singura zona de scroll, sectiuni pliabile si cautare fixa.
+Ctrl+K activeaza cautarea. Click dreapta pe grafic ofera comenzile uzuale.
+Aspect permite separat fontul titlului si legendei, salvate pe grafic.
+Scari comune: preset-uri de pas X/Y 0.01, 0.025, 0.05, 0.1, 0.25,
+0.5, 1, 2, 2.5, 5, 10 in ns/V; 0 = automat. Nu schimba esantionarea.
+Export: Aleg eu caracteristicile -> Alege caracteristici. Poti filtra
+lista, selecta randuri si ascunde N/A. Personalizeaza textul legendei
+alege CH/nume/rol/redare/opacitate; canalele scoase din legenda raman
+pe grafic. Latimea panoului din dreapta este reglabila intre 22 si 50%.
+Fonturi finale in px pentru axe/titlu/legenda/markeri/tabele; 0 = automat.
+Scara procentuala se aplica modului automat, valorile in px sunt finale.
+Text mare: 2560 x 1440. Publicatie 4K: 3840 x 2160. Previzualizare:
+incadrare si 50/100/200%, fara alegerea unei destinatii. Creste inaltimea
+sau redu fontul/randurile daca raportul nu incape. Graficul se restaureaza
+la iesirea din export/previzualizare. Vezi docs/USABILITY.md pentru pasi
+practici, sursele consultate si ideile propuse pentru o etapa viitoare.
+
+
+COMPARATIE ANSYS SI GEOMETRIE NATIVA (1.2.1)
+Eye height/width observat sunt deschideri intre bin-uri ocupate, nu
+aceeasi definitie ca EyeHeight/EyeWidth statistice Ansys. Compara si
+MinEyeHeight/MinEyeWidth. Tabelul include separat estimarea 3-sigma,
+calculata pe o coloana, cu limita metodologica fata de o fereastra mai larga.
+Sunt necesare aceleasi UI, Vref, centru, offseturi si conditii de masurare.
+Versiunea 1.2.1 pastreaza marginile grilelor uniforme reconstruite din
+centrele celulelor; nu mai considera centrele ca margini exterioare.
+Nu au fost modificate CSV-urile. Population pastreaza numararea, insa
+nu recupereaza exact pozitia in bin sau ordinea fiecarui esantion.
+Pastreaza waveform-ul original pentru verificari timing fine.
+
+
+TABELE SI FONTURI SEPARATE (1.3.0)
+Fonturi si continut tabel: pictograma tabel a graficului, Aspect sau
+Setari tabel in caracteristicile complete. Ascunde valorile N/A este
+implicit activ; zero si False raman valide. Poti debifa pentru toate
+valorile sau bifa Aleg eu randurile afisate si Alege randurile.
+Lista are cautare si bife; include metadatele si ROI disponibile.
+Debifeaza personalizarea pentru toate randurile eligibile; selectia
+personalizata goala arata zero randuri. Datele nu se sterg din analiza.
+Seteaza separat X, Y, legenda si markeri in puncte (pt), tabelul in px.
+Font tabel 0 = automat din interfata. Aplica schimbarile; fontul tabelului
+se pastreaza chiar la schimbarea scarii UI. Etichetele lungi se impart
+pe randuri. Fontul se aplica si editorului de markeri; fontul markerilor
+controleaza etichetele desenate pe grafic. Setarile se salveaza per grafic
+in sesiune. Export are propriile filtre si fonturi in pixeli finali,
+inclusiv X si Y independente, cu suport pentru vechile setari comune.
+
+
+CORECTIE 1.3.1 - COMPARATIE PARAMETRI CU ANSYS
+Nivelurile, zgomotul si EyeHeight 3-sigma folosesc acum zona 40-60% UI, cu ponderarea bin-urilor partiale. EyeOpeningFactor statistic este separat de deschiderea observata/amplitudine. Pe WRITE: 667.260 mV, fata de 676.0 mV Ansys si 813.592 mV anterior.
+Jitterul/width 3-sigma din grile grosiere pot fi N/A cu motiv in Precizie temporala eye. Este o protectie conservatoare a aplicatiei; un bin nu poate recupera pozitiile crossing-urilor din interior. Pentru rise/fall 20-80% este necesar waveform cronologic.
+Verifica aceleasi UI, Vref/cross amplitude, measurement point, delay, Start/End Offset. Rafinarea interna Ansys nu este publicata integral; nu garantam valori identice din Population. Comparatia tuturor celor 13 parametri este in teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt.

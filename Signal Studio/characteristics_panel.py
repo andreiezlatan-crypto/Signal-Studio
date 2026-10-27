@@ -1,6 +1,7 @@
 """Readable measurement legend with definitions and explicit unavailable values."""
 from PySide6 import QtWidgets as Q, QtCore
 from localization import LocalizedComboBox, tr
+from table_view import TablePreferences,unavailable
 from matplotlib.ticker import EngFormatter
 from signal_characteristics import MODELS
 
@@ -52,24 +53,36 @@ GROUPS={
 ("ui_phase_jitter_pp_s","Jitter faza UI P2P","Model Date NRZ: dispersia fronturilor la Vref modulo UI, cu faza constanta eliminata. Nu este TIE neimpachetat."),
 ("ui_phase_jitter_rms_s","Jitter faza UI RMS","Dispersie de faza, cu fronturi crescatoare si descrescatoare. Cu clock extern: faza normalizata la clock."),
 ("ui_phase_edges","Fronturi pentru faza UI","Numarul de fronturi folosite; concentratia de faza trebuie sa fie suficienta."),
-("eye_hist_jitter_pp_s","Jitter eye P2P (histograma)","Largimea observata a distributiei temporale la randul Vref, pe centrele bin-urilor, circular pe un UI. Estimare limitata de binning."),
-("eye_hist_jitter_rms_s","Jitter eye RMS (histograma)","Dispersia ponderata a centrelor bin-urilor la Vref; nu separa fronturile crescatoare/descrescatoare."),
+("eye_hist_jitter_pp_s","Jitter eye P2P (histograma)","Dispersia temporala la Vref pe centrele bin-urilor. Un UI: circular; doua UI: doua crossing-uri separate, cu mediile eliminate. Limitata de binning."),
+("eye_hist_jitter_rms_s","Jitter eye RMS (histograma)","Dispersia ponderata la Vref. Pentru doua crossing-uri se elimina separat media fiecaruia; fronturile crescatoare/descrescatoare raman combinate."),
 ("random_jitter_rms_s","RJ separat","N/A: nu exista model de separare RJ/DJ implementat."),
 ("deterministic_jitter_pp_s","DJ separat","N/A: nu exista model de separare RJ/DJ implementat."),
 ("total_jitter_ber_s","TJ la BER tinta","N/A: necesita model statistic si o tinta BER; nu se deduce din P2P observat.")],
-"Eye / niveluri binare la centru":[
+"Eye / niveluri binare si statistici":[
 ("configured_ui_s","UI configurat","Valoarea din Sincronizare; nu este rata masurata automat."),
 ("configured_bit_rate_hz","Rata NRZ configurata (bit/s)","1/UI; numai interpretare NRZ, nu rata de simbol/biti pentru orice modulatie."),
-("eye_height_observed_v","Eye height observat","Spatiul liber vertical la centru, folosind pragul de ocupare al histogramei."),
-("eye_width_observed_s","Eye width observat","Spatiul liber orizontal la Vref; limitat de rezolutia si suportul histogramei."),
+("eye_height_observed_v","Eye height observat","Gol vertical intre celule ocupate, la centru/Vref. Aproximatie limitata de bin-uri; nu este EyeHeight statistic 3-sigma din Ansys."),
+("eye_width_observed_s","Eye width observat","Gol orizontal intre celule ocupate, la Vref. Limitat de bin-uri; nu este EyeWidth statistic 3-sigma din Ansys."),
 ("eye_width_percent","Eye width / UI","Latimea observata impartita la UI configurat, x 100."),
-("eye_level_zero_v","Nivel logic 0 estimat","Media ponderata a tensiunilor sub Vref in coloana centrului eye."),
-("eye_level_one_v","Nivel logic 1 estimat","Media ponderata a tensiunilor deasupra Vref in coloana centrului eye."),
-("eye_amplitude_v","Amplitudine eye","Media nivelului 1 minus media nivelului 0, la centru."),
-("eye_noise_zero_rms_v","Zgomot nivel 0 RMS","Dispersia ponderata a nivelului 0 la centru; include ISI, nu doar zgomot aleator."),
-("eye_noise_one_rms_v","Zgomot nivel 1 RMS","Dispersia ponderata a nivelului 1 la centru; include ISI."),
+("eye_level_zero_v","Nivel logic 0 estimat","Media ponderata sub Vref in fereastra centrala 40-60% UI. Bin-urile partiale contribuie proportional cu suprapunerea. Fara UI: coloana centrala."),
+("eye_level_one_v","Nivel logic 1 estimat","Media ponderata deasupra Vref in fereastra centrala 40-60% UI. Fara UI: coloana centrala."),
+("eye_amplitude_v","Amplitudine eye","Media nivelului 1 minus media nivelului 0, in fereastra statistica."),
+("eye_noise_zero_rms_v","Zgomot nivel 0 RMS","Dispersia ponderata a nivelului 0 in fereastra statistica; include ISI, nu doar zgomot aleator."),
+("eye_noise_one_rms_v","Zgomot nivel 1 RMS","Dispersia ponderata a nivelului 1 in fereastra statistica; include ISI."),
 ("eye_q_factor","Factor Q estimat","(Media1-Media0)/(Sigma1+Sigma0), model binar. N/A daca dispersia este zero. Nu reprezinta BER masurat."),
-("eye_height_3sigma_v","Eye height 3-sigma estimat","Amplitudine eye - 3*(Sigma1+Sigma0), model binar; poate fi negativ."),
+("eye_height_3sigma_v","Eye height 3-sigma estimat","Amplitudine eye - 3*(Sigma1+Sigma0), in fereastra 40-60% UI. Formula publicata AEDT; estimare limitata de binning si de centrul/Vref configurate. Fara rafinarea interna Ansys. Poate fi negativ."),
+("eye_width_3sigma_s","Eye width 3-sigma estimat","Diferenta mediilor crossing-urilor minus 3*(SigmaStanga+SigmaDreapta); pe un UI periodic: UI-6*Sigma. Limitat de binning si Vref, fara rafinarea AEDT."),
+("eye_opening_factor","Eye opening factor estimat","(Amplitudine-Sigma0-Sigma1)/Amplitudine. Formula statistica publicata AEDT; diferita de deschiderea observata/amplitudine."),
+("eye_rise_20_80_s","Eye rise time 20-80% estimat","Media timpilor crossing 20-80% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor; nu este rise time 10-90%."),
+("eye_fall_80_20_s","Eye fall time 80-20% estimat","Media timpilor crossing 80-20% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor."),
+("eye_statistics_method","Metoda statistica eye","Metoda efectiva de calcul; estimarile din Population nu reproduc rafinarea interna AEDT."),
+("eye_timing_status","Precizie temporala eye","Jitterul si latimea statistica nu sunt raportate cand dispersia centrelor celulelor este sub jumatate din pasul X; o astfel de grila nu rezolva distributia reala."),
+("eye_transition_status","Metoda rise/fall eye","Precizeaza disponibilitatea waveform-ului cronologic pentru analiza fronturilor."),
+("eye_window_start_s","Inceput fereastra statistica","Centru configurat minus 10% UI, in coordonatele sursa."),
+("eye_window_end_s","Sfarsit fereastra statistica","Centru configurat plus 10% UI, in coordonatele sursa."),
+("eye_window_population","Populatie fereastra 40-60%","Populatia ponderata din fereastra statistica; bin-urile partiale sunt ponderate cu fractia de suprapunere."),
+("eye_crossing_left_s","Crossing stanga estimat","Media distributiei temporale stanga la Vref, in coordonatele sursa."),
+("eye_crossing_right_s","Crossing dreapta estimat","Media distributiei temporale dreapta la Vref, in coordonatele sursa."),
 ("eye_opening_percent","Deschidere verticala / amplitudine","Eye height observat / amplitudine eye x 100."),
 ("eye_bin_time_s","Rezolutie histograma X","Latimea maxima a unui bin temporal; limiteaza masuratorile fine."),
 ("eye_bin_voltage_v","Rezolutie histograma Y","Latimea maxima a unui bin de tensiune."),
@@ -96,7 +109,7 @@ GROUPS={
 
 
 def format_value(key,value):
-    if value is None:return "N/A"
+    if unavailable(value):return "N/A"
     if isinstance(value,bool):return "Da" if value else "Nu"
     if isinstance(value,(int,float)):
         if key=="configured_bit_rate_hz":return EngFormatter(unit="bit/s",places=3)(value)
@@ -111,12 +124,14 @@ def format_value(key,value):
 class CharacteristicsPanel(Q.QWidget):
     def __init__(self,parent=None):
         super().__init__(parent)
+        self.table_preferences=TablePreferences()
         layout=Q.QVBoxLayout(self);layout.setSpacing(5)
         self.heading=Q.QLabel("Selecteaza un semnal.");self.heading.setWordWrap(True);layout.addWidget(self.heading)
         row=Q.QHBoxLayout();layout.addLayout(row)
         row.addWidget(Q.QLabel("Model timing:"))
         self.model=LocalizedComboBox();self.model.addItems(MODELS);row.addWidget(self.model,1)
         copy=Q.QPushButton("Copiaza valorile");copy.clicked.connect(self.copy_values);row.addWidget(copy)
+        self.configure=Q.QPushButton('Setari tabel');row.addWidget(self.configure)
         self.search=Q.QLineEdit();self.search.setPlaceholderText("Cauta: jitter, RMS, eye height, amplitudine...")
         self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
         self.tree=Q.QTreeWidget();self.tree.setHeaderLabels(["Caracteristica","Valoare","Definitie / interpretare"])
@@ -142,6 +157,7 @@ class CharacteristicsPanel(Q.QWidget):
             parent.setExpanded(group not in collapsed)
             for key,label,definition in rows:
                 value=metrics.get(key)
+                if not self.table_preferences.accepts(key,value):continue
                 reason=definition
                 if value is None:
                     if data.kind=="eye" and group in ("Timing si impulsuri (waveform)","Captura si esantionare") and key not in ("point_count","population","offset_s"):

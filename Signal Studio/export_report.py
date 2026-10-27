@@ -34,10 +34,15 @@ def formatted(key,value):
     return str(value)
 
 
-def measurement_rows(report,detail):
+def measurement_rows(report,detail,keys=None,hide_unavailable=False):
     metrics=report.get('metrics',{});eye=report.get('mode')=='Eye diagram'
     fields=EYE+(EYE_EXTRA if detail=='detailed' else []) if eye else WAVE
+    if detail=='custom':
+        from characteristics_panel import GROUPS
+        labels={key:label for rows in GROUPS.values() for key,label,_ in rows}
+        fields=[(key,labels[key]) for key in (keys or []) if key in labels]
     result=[(tr(label),formatted(key,metrics.get(key))) for key,label in fields]
+    if hide_unavailable:result=[row for row in result if row[1]!='N/A']
     return result
 
 
@@ -53,7 +58,7 @@ def wrap(text,width,font_px):
 
 @contextmanager
 def report_layout(figure,settings,report=None):
-    right=settings.measurements_table or settings.legend and settings.legend_outside
+    right=settings.measurements_table or settings.legend and settings.legend_outside and figure.axes and figure.axes[0].get_legend() is not None
     bottom=settings.markers_table
     if not right and not bottom:
         yield;return
@@ -66,22 +71,29 @@ def report_layout(figure,settings,report=None):
     legends=[];fonts=[];added=[];tick_styles=[];label_pads=[];title_offsets=[]
     width,height=settings.width,settings.height
     scale=min(width/1920,height/1080)*settings.font_scale/100
-    font_px=max(11.,(15 if settings.measurement_detail=='detailed' else 18)*scale);font_pt=font_px*72/settings.dpi
+    font_px=settings.table_font_px/.9 if settings.table_font_px else max(11.,(15 if settings.measurement_detail=='detailed' else 18)*scale)
+    font_pt=font_px*72/settings.dpi
+    legend_px=settings.legend_font_px or font_px*.92
     margin=max(14.,width*.018);gap=max(18.,width*.018)
-    sidebar=width*.305 if right else 0.
+    sidebar=width*settings.sidebar_percent/100 if right else 0.
     marker_data=marker_rows(report) if bottom else []
     row_height=font_px*1.65
     footer_height=max(100*scale,(len(marker_data)+3.7)*row_height) if bottom else 0.
     if footer_height>height*.43:raise ValueError('Prea multi markeri pentru aceasta inaltime. Mareste inaltimea exportului sau micsoreaza fonturile.')
-    left=margin+max(55.,font_px*3.3);base=margin+footer_height+(font_px*3.6 if bottom else font_px*3.)
-    top=height-max(52.,font_px*3.3)
-    colorbar_space=font_px*4. if len(original_axes)>1 else 0.
+    x_px=settings.x_font_px or settings.axis_font_px or font_px*1.15
+    y_px=settings.y_font_px or settings.axis_font_px or font_px*1.15
+    left=margin+max(55.,y_px*3.8);base=margin+footer_height+max(font_px*3.6 if bottom else font_px*3.,x_px*4.8)
+    top=height-max(52.,(settings.title_font_px or font_px*1.5)*2.2)
+    colorbar_space=y_px*4. if len(original_axes)>1 else 0.
     graph_right=width-margin-sidebar-(gap if right else 0)-colorbar_space
     if graph_right-left<300*scale or top-base<180*scale:
         raise ValueError('Dimensiunile sunt prea mici pentru grafic si tabele. Alege Full HD/4K sau mareste inaltimea.')
-    foreground='#162432' if settings.background in ('white','transparent') else '#e5eef6'
-    panel_bg='none' if settings.background.startswith('transparent') else '#f3f6fa' if settings.background=='white' else '#142130'
-    border='#c4d1df' if settings.background in ('white','transparent') else '#3b5168'
+    screen_light=settings.background=='screen' and sum(figure.get_facecolor()[:3])/3>.6
+    light=settings.background in ('white','transparent') or screen_light
+    foreground='#162432' if light else '#e5eef6'
+    panel_bg='none' if settings.background.startswith('transparent') else '#f3f6fa' if light else '#142130'
+    if settings.background=='screen' and not light and max(figure.get_facecolor()[:3])-min(figure.get_facecolor()[:3])<.01:panel_bg='#141414'
+    border='#c4d1df' if light else '#3b5168'
     def panel(rect):
         ax=figure.add_axes([rect[0]/width,rect[1]/height,rect[2]/width,rect[3]/height],label=f'ss-export-panel-{len(added)}')
         added.append(ax);ax.set_axis_off()
@@ -132,19 +144,19 @@ def report_layout(figure,settings,report=None):
             if labels:
                 text(side,inset,y,'LEGENDA CANALE',size=1.05,weight='bold');y-=row_height*1.4/available
                 for handle,label in zip(handles,labels):
-                    wrapped=wrap(label,sidebar*.83,font_px*.92)
+                    wrapped=wrap(label,sidebar*.83,legend_px)
                     # Use actual proxy color from the on-screen legend.
                     color=handle.get_color() if hasattr(handle,'get_color') else foreground
                     side.plot([inset,inset+.055],[y-.009,y-.009],transform=side.transAxes,color=color,lw=2.2,clip_on=False)
-                    text(side,inset+.075,y,wrapped,size=.92)
-                    y-=(wrapped.count('\n')+1)*font_px*1.4/available+.012
+                    text(side,inset+.075,y,wrapped,size=legend_px/font_px)
+                    y-=(wrapped.count('\n')+1)*legend_px*1.4/available+.012
                     if y<.05:raise ValueError('Legenda nu incape. Mareste inaltimea exportului sau redu fonturile.')
                 y-=row_height*.55/available
             if settings.measurements_table:
                 text(side,inset,y,'CARACTERISTICI SEMNAL',size=1.05,weight='bold');y-=row_height*1.4/available
                 identity=wrap(report.get('channel_label','Canal selectat'),sidebar*.91,font_px*.9)
                 text(side,inset,y,identity,size=.9);y-=(identity.count('\n')+1)*font_px*1.35/available+.025
-                rows=measurement_rows(report,settings.measurement_detail)
+                rows=measurement_rows(report,settings.measurement_detail,settings.measurement_keys,settings.hide_unavailable)
                 for label,value in rows:
                     label=wrap(label,sidebar*.55,font_px*.9);value=wrap(value,sidebar*.32,font_px*.9)
                     used=max(label.count('\n'),value.count('\n'))+1

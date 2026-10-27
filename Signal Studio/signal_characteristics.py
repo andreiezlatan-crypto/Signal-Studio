@@ -95,29 +95,116 @@ def waveform_characteristics(data, threshold=0., ui=None, model=MODELS[0],
 
 
 def eye_characteristics(hist,xe,ye,center,vref,ui=None):
+    """NRZ histogram estimates using the published AEDT vertical aperture.
+
+    Partial columns contribute by overlap (piecewise uniform within each cell).
+    Native sampling/binning and AEDT's undocumented crossing refinement remain
+    sources of uncertainty. Never use display smoothing or a target screenshot.
+    """
+    hist=np.asarray(hist,dtype=float);xe=np.asarray(xe);ye=np.asarray(ye)
     result={"eye_bin_time_s":float(np.max(np.diff(xe))),
             "eye_bin_voltage_v":float(np.max(np.diff(ye))),
             "eye_populated_cells":int(np.count_nonzero(hist)),
-            "eye_total_population":float(hist.sum())}
+            "eye_total_population":float(hist.sum()),
+            "eye_statistics_method":"Histograma nativa; fereastra 40-60% UI; Vref si centru configurate. Estimare, fara rafinarea interna AEDT.",
+            "eye_rise_20_80_s":None,"eye_fall_80_20_s":None,
+            "eye_transition_status":"Histograma nu pastreaza ordinea fronturilor; pentru rise/fall 20-80% este necesar waveform cronologic."}
     tx=(xe[:-1]+xe[1:])/2;vy=(ye[:-1]+ye[1:])/2
     if xe[0]<=center<=xe[-1]:
         col=min(hist.shape[1]-1,max(0,np.searchsorted(xe,center,side="right")-1))
-        weights=hist[:,col];lo=vy<vref;hi=vy>=vref
+        result["eye_center_population"]=float(hist[:,col].sum())
+        if ui is not None and np.isfinite(ui) and ui>0:
+            left,right=center-.1*ui,center+.1*ui
+            result.update(eye_window_start_s=float(left),eye_window_end_s=float(right))
+            if left>=xe[0] and right<=xe[-1]:
+                fraction=np.maximum(0.,np.minimum(xe[1:],right)-np.maximum(xe[:-1],left))/np.diff(xe)
+                weights=hist@fraction
+            else:
+                weights=np.zeros(len(vy))
+                result["eye_statistics_method"]="Fereastra 40-60% UI nu este complet acoperita; nivelurile statistice nu sunt calculate."
+        else:
+            weights=hist[:,col]
+            result["eye_statistics_method"]="Estimare punctuala la centru; UI lipsa, fara fereastra 40-60%."
+        result["eye_window_population"]=float(weights.sum())
+        lo=vy<vref;hi=vy>=vref
         zero=distribution(vy[lo],weights[lo]);one=distribution(vy[hi],weights[hi])
-        result["eye_center_population"]=float(weights.sum())
         if zero:result.update(eye_level_zero_v=zero[0],eye_noise_zero_rms_v=zero[1])
         if one:result.update(eye_level_one_v=one[0],eye_noise_one_rms_v=one[1])
         if zero and one:
             amplitude=one[0]-zero[0];noise=zero[1]+one[1]
             result.update(eye_amplitude_v=float(amplitude),eye_noise_sum_v=float(noise),
                           eye_q_factor=float(amplitude/noise) if noise>0 else None,
-                          eye_height_3sigma_v=float(amplitude-3*noise))
+                          eye_height_3sigma_v=float(amplitude-3*noise),
+                          eye_opening_factor=float((amplitude-noise)/amplitude) if amplitude>0 else None)
     if ye[0]<=vref<=ye[-1]:
         row=min(hist.shape[0]-1,max(0,np.searchsorted(ye,vref,side="right")-1))
         weights=hist[row,:]
         result["eye_crossing_population"]=float(weights.sum())
-        if ui and ui>0 and .9<=(xe[-1]-xe[0])/ui<=1.1:
-            spread=phase_spread(tx,weights,ui)
-            if spread:
-                result.update(eye_hist_jitter_pp_s=spread[0],eye_hist_jitter_rms_s=spread[1])
+        if ui and np.isfinite(ui) and ui>0:
+            span=xe[-1]-xe[0]
+            if .9<=span/ui<=1.1:
+                spread=phase_spread(tx,weights,ui)
+                if spread:
+                    result.update(eye_hist_jitter_pp_s=spread[0],eye_hist_jitter_rms_s=spread[1],
+                                  eye_width_3sigma_s=float(ui-6*spread[1]))
+            elif span>=1.5*ui:
+                # Separate the two actual crossings surrounding the configured eye.
+                # Cropped/incomplete or diffuse clusters are not silently extrapolated.
+                groups=[]
+                for expected in (center-ui/2,center+ui/2):
+                    a,b=expected-ui/4,expected+ui/4
+                    if a<xe[0] or b>xe[-1]:break
+                    keep=(tx>=a)&(tx<b)&(weights>0)
+                    if not np.any(keep):break
+                    values=tx[keep];w=weights[keep];mean,sigma=distribution(values,w)
+                    groups.append((values,w,mean,sigma))
+                if len(groups)==2:
+                    l,r=groups
+                    separation=r[2]-l[2]
+                    if .5*ui<separation<1.5*ui:
+                        residual=np.r_[l[0]-l[2],r[0]-r[2]];w=np.r_[l[1],r[1]]
+                        rms=distribution(residual,w)[1]
+                        result.update(eye_hist_jitter_pp_s=float(np.ptp(residual)),
+                                      eye_hist_jitter_rms_s=float(rms),
+                                      eye_width_3sigma_s=float(separation-3*(l[3]+r[3])),
+                                      eye_crossing_left_s=float(l[2]),eye_crossing_right_s=float(r[2]))
+    rms=result.get("eye_hist_jitter_rms_s")
+    if rms is not None:
+        if rms<result["eye_bin_time_s"]/2:
+            # Concentration in one or two cells can falsely suggest almost zero
+            # jitter. The original within-cell crossing coordinates are lost.
+            result.update(eye_hist_jitter_pp_s=None,eye_hist_jitter_rms_s=None,eye_width_3sigma_s=None,
+                          eye_timing_status="Rezolutie X insuficienta: dispersia centrelor bin-urilor este sub jumatate de bin. Pentru jitter si width 3-sigma foloseste waveform-ul original; netezirea nu recupereaza timpii.")
+        else:
+            result["eye_timing_status"]="Estimare pe centrele bin-urilor la Vref; incertitudine temporala de ordinul unui bin, fara rafinarea AEDT."
+    else:
+        result["eye_timing_status"]="Crossing-uri complete/concentrate indisponibile la Vref si UI configurate."
+    return result
+
+
+def eye_transition_times(t,v,level_zero,level_one,ui):
+    """Chronological 20/80 threshold crossings, mean time of complete edges.
+
+    This is an explicit interpolated-waveform estimate, not AEDT histogram
+    refinement. Incomplete excursions and edges longer than one UI are excluded.
+    """
+    result={}
+    if not level_one>level_zero or not ui>0:return result
+    low=level_zero+.2*(level_one-level_zero);high=level_zero+.8*(level_one-level_zero)
+    for key,start,end,direction in (("eye_rise_20_80_s",low,high,"rising"),
+                                    ("eye_fall_80_20_s",high,low,"falling")):
+        starts=crossings(t,v,start,direction);ends=crossings(t,v,end,direction)
+        indices=np.searchsorted(ends,starts,side="right");valid=indices<len(ends)
+        starts=starts[valid];indices=indices[valid]
+        if len(starts):
+            durations=ends[indices]-starts
+            # Only the last start before a completion belongs to that edge.
+            unique=np.r_[indices[1:]!=indices[:-1],True]
+            reverse=crossings(t,v,start,"falling" if direction=="rising" else "rising")
+            reverse_idx=np.searchsorted(reverse,starts,side="right")
+            next_reverse=np.full(len(starts),np.inf)
+            keep=reverse_idx<len(reverse);next_reverse[keep]=reverse[reverse_idx[keep]]
+            durations=durations[unique&(durations<=ui)&(ends[indices]<=next_reverse)]
+            if len(durations):result[key]=float(durations.mean())
+    result["eye_transition_status"]="Waveform cronologic; medie crossing-uri interpolate 20-80%, fara histogramele interne AEDT."
     return result

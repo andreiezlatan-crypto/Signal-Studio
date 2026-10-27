@@ -1,7 +1,8 @@
 """Export dialog, plot restoration and real/synthetic eye report previews."""
-from dataclasses import asdict
+from dataclasses import asdict,replace
 from pathlib import Path
 import sys
+import os
 import numpy as np
 from PySide6 import QtWidgets as Q
 from analysis_core import load_signal
@@ -16,7 +17,9 @@ def check():
     root=Path(__file__).resolve().parents[2];out=root/'teste/rezultate/export_raport';out.mkdir(parents=True,exist_ok=True)
     try:
         if '--real' in sys.argv:
-            base=Path('/Users/andrei/Desktop/Lecroy & Ansys DDR3')
+            base=Path(os.environ['SIGNAL_STUDIO_TEST_DATA']) if os.environ.get('SIGNAL_STUDIO_TEST_DATA') else next(
+                folder for folder in (Path.home()/'Desktop').glob('Lecroy & Ansys*')
+                if (folder/'Ansys/DDR/Dupa popularizare/Write/WRITE_eye_population.csv').exists())
             sim=load_signal(base/'Ansys/DDR/Dupa popularizare/Write/WRITE_eye_population.csv')
             measured=load_signal(base/'Lecroy/DDR/Write-DDRAL1Eye--Trace--00000.CSV')
         else:sim=generated('Simulat');measured=generated('Masurat',.04)
@@ -49,6 +52,11 @@ def check():
         assert len(w.figure.axes)==2
         axes=tuple(w.figure.axes);settings.measurement_detail='essential'
         export_figure(w.figure,out/'eye_raport_persistenta.png',settings,report=w.export_report_context())
+        assert tuple(w.figure.axes)==axes
+        custom=replace(settings,width=2560,height=1440,axis_font_px=24,title_font_px=30,legend_font_px=20,table_font_px=20,marker_font_px=18,
+                       measurement_detail='custom',measurement_keys=['eye_height_observed_v','eye_width_observed_s','eye_hist_jitter_pp_s','peak_to_peak_v'],
+                       hide_unavailable=True,legend_fields=['channel','name','role'])
+        export_figure(w.figure,out/'eye_raport_custom.png',custom,report=w.export_report_context())
         assert tuple(w.figure.axes)==axes
         print('EXPORT REPORT GUI OK: dialog/preset, outside legend, selected raw metrics, referenced markers, exact dimensions and screen restoration.')
     finally:w.close();app.processEvents()

@@ -14,6 +14,9 @@ from dataclasses import asdict
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from localization import LocalizedComboBox, install_localization, tr
+from appearance import install_appearance, style_figure
+from settings_sections import SettingsSection
+from table_view import TablePreferences,style_table,unavailable,MeasurementTable
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from matplotlib.patches import Polygon, Rectangle
@@ -36,7 +39,7 @@ from plot_rendering import draw_eye, draw_waveform, STYLES
 from eye_comparison import native_grid, draw_channel_eye
 from export_settings import ExportSettings, export_figure, tag_artist
 from export_dialog import ExportDialog
-from signal_characteristics import waveform_characteristics, eye_characteristics, MODELS
+from signal_characteristics import waveform_characteristics, eye_characteristics, eye_transition_times, MODELS
 from characteristics_panel import CharacteristicsPanel
 from ansys_eye_import import ansys_header
 from convert_eye_csv_for_ansys import open_text, detect_delimiter, _kind, TIME_UNITS, VOLT_UNITS
@@ -165,6 +168,7 @@ class Studio(Q.QMainWindow):
         self.markers=[]; self.regions=[]; self.marker_artists=[]
         self.mask_polygons=None; self.mask_provenance={}
         self.metrics={}; self.last_points=None; self.dragging=None; self.refreshing=False
+        self.table_metrics={};self.table_preferences=TablePreferences()
         self.last_mode=None; self.last_selected=None; self.cached_eye=None
         self.pending_session=None
         self.applied_import_views=set()
@@ -185,6 +189,7 @@ class Studio(Q.QMainWindow):
         self.help_shortcut=QtGui.QShortcut(QtGui.QKeySequence("F1"),self)
         self.help_shortcut.activated.connect(lambda:self.show_help(context=True))
         install_localization().changed.connect(self.schedule)
+        install_appearance().changed.connect(self.schedule)
 
     def show_help(self,context=False,topic=""):
         if context:
@@ -232,8 +237,9 @@ class Studio(Q.QMainWindow):
         split=Q.QSplitter();self.analysis_splitter=split; layout.addWidget(split,1)
         side=Q.QWidget();side.setObjectName("sidebar"); sl=Q.QVBoxLayout(side);sl.setContentsMargins(12,12,12,12)
         side_scroll=Q.QScrollArea();side_scroll.setWidgetResizable(True);side_scroll.setWidget(side)
-        self.settings_widget=side_scroll
-        side_scroll.setMinimumWidth(320);split.addWidget(side_scroll)
+        self.settings_widget=Q.QWidget();self.settings_header_layout=Q.QVBoxLayout(self.settings_widget)
+        self.settings_header_layout.setContentsMargins(0,0,0,0);self.settings_header_layout.addWidget(side_scroll,1)
+        self.settings_widget.setMinimumWidth(320);split.addWidget(self.settings_widget)
         channels=Q.QLabel("CANALE  /  Bifeaza pentru suprapunere");channels.setObjectName("sectionTitle");sl.addWidget(channels)
         self.list=Q.QListWidget(); self.list.setMaximumHeight(135)
         self.list.currentRowChanged.connect(self.select_signal)
@@ -271,13 +277,18 @@ class Studio(Q.QMainWindow):
         self.channel_fine_eye.toggled.connect(self.change_channel_style)
         self.channel_eye_heatmap.toggled.connect(self.change_channel_style)
         self.note=Q.QLabel("Niciun semnal incarcat."); self.note.setWordWrap(True); sl.addWidget(self.note)
-        tabs=Q.QTabWidget();tabs.setMinimumHeight(300); sl.addWidget(tabs,1)
+        self.settings_search=Q.QLineEdit();self.settings_search.setPlaceholderText('Cauta setari: font, UI, masca, scara...')
+        self.settings_search.setClearButtonEnabled(True);self.settings_header_layout.insertWidget(0,self.settings_search)
+        tools=Q.QHBoxLayout();self.settings_header_layout.insertLayout(1,tools)
+        for label,expanded in (('Extinde',True),('Restrange',False)):
+            button=Q.QPushButton(label);tools.addWidget(button)
+            button.clicked.connect(lambda checked=False,value=expanded:[section.set_expanded(value) for section in self.settings_sections.values()])
+        self.settings_sections={};self._section_search_state=None
 
         def tab(title):
-            scroll=Q.QScrollArea(); scroll.setWidgetResizable(True)
-            widget=Q.QWidget(); form=Q.QFormLayout(widget); form.setSpacing(9)
-            form.setRowWrapPolicy(Q.QFormLayout.WrapLongRows)
-            scroll.setWidget(widget); tabs.addTab(scroll,title); return form
+            section=SettingsSection(title,expanded=title=='Vizualizare')
+            self.settings_sections[title]=section;sl.addWidget(section)
+            return section.form
         view=tab("Vizualizare")
         self.mode=self.combo(view,"Afisare",["Eye diagram","Semnal in timp"])
         self.xunit=self.combo(view,"Unitate X",list(TIME_SCALES),"ns")
@@ -292,6 +303,8 @@ class Studio(Q.QMainWindow):
         self.scales_button.setIcon(icon('axes'))
         self.scales_button.setProperty("help_query","Scari comune")
         self.scales_button.clicked.connect(self.show_axis_scales);view.addRow(self.scales_button)
+        self.crop_eye_button=Q.QPushButton('Decupeaza un ochi / interval X');self.crop_eye_button.setIcon(icon('region'))
+        self.crop_eye_button.clicked.connect(self.show_eye_window);view.addRow(self.crop_eye_button)
         reset=Q.QPushButton("Reset zoom / Incadreaza tot")
         reset.clicked.connect(self.reset_view);view.addRow(reset)
         self.binx=self.integer(view,"Binning X",512,32,2048)
@@ -361,9 +374,14 @@ class Studio(Q.QMainWindow):
         self.title=Q.QLineEdit("Signal analysis"); style.addRow("Titlu grafic",self.title)
         self.xlabel=Q.QLineEdit("Timp"); style.addRow("Eticheta X",self.xlabel)
         self.ylabel=Q.QLineEdit("Tensiune"); style.addRow("Eticheta Y",self.ylabel)
-        self.xfont=self.integer(style,"Font axa X",11,6,40)
-        self.yfont=self.integer(style,"Font axa Y",11,6,40)
-        self.mfont=self.integer(style,"Font markere",10,6,40)
+        self.xfont=self.integer(style,"Font axa X",11,6,72)
+        self.yfont=self.integer(style,"Font axa Y",11,6,72)
+        self.mfont=self.integer(style,"Font markere",10,6,72)
+        self.title_font=self.integer(style,'Font titlu',10 if self.embedded else 14,6,40)
+        self.legend_font=self.integer(style,'Font legenda',9,6,72)
+        self.table_font=self.integer(style,'Font text tabel (px; 0 = automat)',0,0,40);self.table_font.setSpecialValueText('Automat')
+        self.table_font.valueChanged.connect(self.apply_table_preferences)
+        table_button=Q.QPushButton('Fonturi si continut tabel');table_button.setIcon(icon('table'));table_button.clicked.connect(self.show_table_settings);style.addRow(table_button)
         self.dpi=self.integer(style,"Rezolutie export (DPI)",300,72,600)
         self.cmap=self.combo(style,"Paleta eye",["turbo","viridis","inferno","plasma","cividis"])
         refresh=Q.QPushButton("Actualizeaza graficul"); refresh.clicked.connect(self.schedule); style.addRow(refresh)
@@ -380,9 +398,10 @@ class Studio(Q.QMainWindow):
         main.addWidget(plot)
         self.details=Q.QTabWidget(); main.addWidget(self.details); main.setSizes([520,380]); split.setSizes([430,1050])
         self.characteristics=CharacteristicsPanel()
+        self.characteristics.configure.clicked.connect(self.show_table_settings)
         self.details.addTab(self.characteristics,"Legenda / caracteristici")
         self.characteristics.model.currentIndexChanged.connect(self.schedule)
-        self.metric_table=Q.QTableWidget(0,2); self.metric_table.setHorizontalHeaderLabels(["Masuratoare","Valoare"])
+        self.metric_table=MeasurementTable(0,2); self.metric_table.setHorizontalHeaderLabels(["Masuratoare","Valoare"])
         self.metric_table.horizontalHeader().setStretchLastSection(True); self.metric_table.setEditTriggers(Q.QAbstractItemView.NoEditTriggers)
         self.details.addTab(self.metric_table,"Masuratori")
         self.marker_table=Q.QTableWidget(0,3); self.marker_table.setHorizontalHeaderLabels(["Nume","Timp (ns)","Tensiune (V)"])
@@ -397,7 +416,7 @@ class Studio(Q.QMainWindow):
         for w in [self.auto_view,self.auto_y,self.log_density,self.eye_overlay,self.mask_enabled,self.clock_auto,self.sample_points]:
             w.toggled.connect(self.schedule)
         for w in [self.center,self.tdiv,self.binx,self.biny,self.ui,self.divisions,self.clock_threshold,
-                  self.vref,self.eye_center,self.occupancy,self.mask_width,self.mask_height,self.mask_cx,
+                  self.vref,self.eye_center,self.occupancy,self.mask_width,self.mask_height,self.mask_cx,self.title_font,self.legend_font,
                   self.mask_cy,self.xfont,self.yfont,self.mfont,self.smoothing,self.contrast,self.line_width,self.ycenter,self.vdiv]:
             w.valueChanged.connect(self.schedule)
         self.offset.valueChanged.connect(self.change_offset)
@@ -405,6 +424,9 @@ class Studio(Q.QMainWindow):
             w.editingFinished.connect(self.schedule)
         self.marker_mode.toggled.connect(self.toggle_marker)
         self.roi_mode.toggled.connect(self.toggle_roi)
+        sl.addStretch();self.settings_search.textChanged.connect(self.search_settings)
+        self.canvas.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        self.canvas.customContextMenuRequested.connect(self.plot_context_menu)
         self.canvas.mpl_connect("button_press_event",self.press)
         self.canvas.mpl_connect("motion_notify_event",self.motion)
         self.canvas.mpl_connect("button_release_event",self.release)
@@ -421,6 +443,26 @@ class Studio(Q.QMainWindow):
         self.tdiv.valueChanged.connect(self.manual_x_scale)
         self.ycenter.valueChanged.connect(self.manual_y_scale)
         self.vdiv.valueChanged.connect(self.manual_y_scale)
+
+    def search_settings(self,query):
+        if query and self._section_search_state is None:
+            self._section_search_state={name:s.header.isChecked() for name,s in self.settings_sections.items()}
+        for name,section in self.settings_sections.items():
+            section.setVisible(not query or section.matches(query))
+            if query:section.set_expanded(True)
+            elif self._section_search_state is not None:section.set_expanded(self._section_search_state[name])
+        if not query:self._section_search_state=None
+
+    def plot_context_menu(self,position):
+        menu=Q.QMenu(self)
+        for glyph,label,callback in [('reset','Reset zoom / Incadreaza tot',self.reset_view),
+                                     ('axes','Scari comune / Min, Max, Pas',self.show_axis_scales),
+                                     ('export','Export',self.export_image)]:
+            menu.addAction(icon(glyph),tr(label),callback)
+        menu.addSeparator()
+        menu.addAction(tr('Incadreaza numai X'),lambda:self.auto_view.setChecked(True))
+        menu.addAction(tr('Incadreaza numai Y'),lambda:self.auto_y.setChecked(True))
+        menu.exec(self.canvas.mapToGlobal(position))
 
     def manual_x_scale(self):
         if not self.refreshing:self.auto_view.setChecked(False)
@@ -459,6 +501,21 @@ class Studio(Q.QMainWindow):
             self.statusBar().showMessage("Selecteaza un semnal pentru configurarea scarilor.");return
         sources=self.axis_sources_provider() if self.axis_sources_provider else ()
         AxisScalesDialog(self,sources=sources,title=self.axis_scales_title).exec()
+
+    def show_table_settings(self):
+        from table_preferences_dialog import TablePreferencesDialog
+        TablePreferencesDialog(self).exec()
+
+    def apply_table_preferences(self,*_):
+        if not hasattr(self,'metric_table'):return
+        self.characteristics.table_preferences=self.table_preferences
+        self.refresh_table_views()
+
+    def show_eye_window(self):
+        if self.selected() is None or self.selected().kind!='eye':
+            self.statusBar().showMessage('Selecteaza un eye-grid cu Population. Pentru waveform foloseste Creare Population.');return
+        from eye_window_dialog import EyeWindowDialog
+        EyeWindowDialog(self).exec()
 
     def eye_palette(self, signal):
         if self.eye_colors.currentText()=="Densitati colorate CH":
@@ -802,11 +859,13 @@ class Studio(Q.QMainWindow):
 
     def draw_empty(self):
         self.metrics={}
+        self.table_metrics={}
         self.characteristics.tree.clear();self.characteristics.heading.setText("Selecteaza un semnal.")
         self.metrics_changed.emit({})
         ax=self._axes()
         ax.text(.5,.5,"SIGNAL STUDIO\n"+tr("Importa un CSV sau deschide exemplele"),ha="center",va="center",
                 color="#57d7ec",fontsize=18,transform=ax.transAxes)
+        style_figure(self.figure)
         self.canvas.draw_idle()
 
     def render(self):
@@ -896,6 +955,9 @@ class Studio(Q.QMainWindow):
                                                period=ui if data.kind=="waveform" else None))
                 self.metrics.update(eye_characteristics(hist,xe,ye,self.eye_center.value()*1e-12,
                                                        self.vref.value(),ui))
+                if data.kind=="waveform" and self.metrics.get("eye_amplitude_v",0)>0:
+                    self.metrics.update(eye_transition_times(data.t,data.v,
+                        self.metrics["eye_level_zero_v"],self.metrics["eye_level_one_v"],ui))
                 width=self.metrics.get("eye_width_observed_s")
                 if width is not None:self.metrics["eye_width_percent"]=100*width/ui
                 height=self.metrics.get("eye_height_observed_v");amplitude=self.metrics.get("eye_amplitude_v")
@@ -918,6 +980,8 @@ class Studio(Q.QMainWindow):
                     window=data.initial_view["window_uis"]*data.initial_view["ui_ps"]*1e-12
                     start=data.initial_view.get("time_start_ps",0.)*1e-12+data.offset+display_dx
                     eye_bounds[:2]=[min(start/xs,eye_bounds[0]),max((start+window)/xs,eye_bounds[1])]
+                if data.kind=='eye' and data.initial_view.get('eye_window_export'):
+                    eye_bounds[:2]=[(data.initial_view[key]*1e-12+data.offset+display_dx)/xs for key in ('time_start_ps','time_stop_ps')]
                 if self.overlay_channels and self.eye_overlay.isChecked():
                     for s in self.signals:
                         if s is data or not s.visible: continue
@@ -981,7 +1045,7 @@ class Studio(Q.QMainWindow):
                     if idx.size:
                         idx=idx[::max(1,math.ceil(len(idx)/10000))]
                         tag_artist(ax.scatter((t[idx]+display_dx)/xs,(v[idx]+display_dy)/ys,s=8,c="#ff4565",alpha=.7,label="Mask hits"),"mask")
-            ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=10 if self.embedded else 14,pad=8 if self.embedded else 12)
+            ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=self.title_font.value(),pad=8 if self.embedded else 12)
             dx,dy=self.eye_display_shift(data)
             referenced=self.mode.currentText()=="Eye diagram" and self.render_style.currentText()!="Celule exacte"
             ax.set_xlabel(tr("Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
@@ -1020,6 +1084,9 @@ class Studio(Q.QMainWindow):
                     " | Redare: "+self.render_style.currentText())
                 self.validation_banner.setStyleSheet("color:#c6dfec;padding:6px;")
             self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()))
+            if self.ax.get_legend():
+                for text in self.ax.get_legend().get_texts():text.set_fontsize(self.legend_font.value())
+            style_figure(self.figure)
             self.toolbar.update(); self.toolbar.push_current(); self.canvas.draw_idle()
             self.statusBar().showMessage(f"{data.name} | {data.kind} | {len(data.t):,} puncte originale | zoomul nu reduce datele")
         except Exception as exc:
@@ -1042,27 +1109,35 @@ class Studio(Q.QMainWindow):
                 keep=(t>=x0)&(t<=x1)&(v>=y0)&(v<=y1)
                 stats=weighted_stats(v[keep],w[keep])
                 for key,value in stats.items(): metrics[region["name"]+" / "+key]=value
+        self.table_metrics=metrics
+        self.refresh_table_views()
+
+    def refresh_table_views(self):
+        metrics=self.table_metrics
+        for table in (self.metric_table,self.marker_table,self.characteristics.tree):style_table(table,self.table_font.value())
         priority=["mask_status","opening_limits_result","peak_to_peak_v","eye_height_observed_v",
-                  "eye_width_observed_s","eye_height_margin_v","eye_width_margin_s","mask_population_hits",
+                  "eye_height_3sigma_v","eye_width_3sigma_s","eye_width_observed_s","eye_height_margin_v","eye_width_margin_s","mask_population_hits",
                   "mask_segment_hits","rms_v","frequency_hz","rise_10_90_s","fall_10_90_s"]
         ordered=[(key,metrics[key]) for key in priority if key in metrics]
         ordered += [(key,value) for key,value in metrics.items() if key not in priority]
+        ordered=[(key,value) for key,value in ordered if self.table_preferences.accepts(key,value)]
         labels={"peak_to_peak_v":"Peak-to-peak","eye_height_observed_v":"Eye height observat",
-                "eye_width_observed_s":"Eye width observat","mask_population_hits":"Populatie in masca",
+                "eye_height_3sigma_v":"Eye height 3-sigma estimat","eye_width_3sigma_s":"Eye width 3-sigma estimat","eye_width_observed_s":"Eye width observat","mask_population_hits":"Populatie in masca",
                 "mask_segment_hits":"Segmente intersectate","frequency_hz":"Frecventa fronturilor",
                 "rise_10_90_s":"Rise time 10–90%","fall_10_90_s":"Fall time 90–10%",
                 "eye_height_margin_v":"Marja verticala observata","eye_width_margin_s":"Marja orizontala observata"}
         self.metric_table.setRowCount(len(ordered))
         for i,(key,value) in enumerate(ordered):
-            text="N/A (suport insuficient)" if value is None else f"{value:.9g}" if isinstance(value,float) else str(value)
-            if value is not None and isinstance(value,(float,int)):
+            text="N/A (suport insuficient)" if unavailable(value) else f"{value:.9g}" if isinstance(value,float) else str(value)
+            if not unavailable(value) and isinstance(value,(float,int)):
                 if key.endswith("_s"):text=EngFormatter(unit="s",places=4)(value)
                 elif key.endswith("_v"):text=EngFormatter(unit="V",places=4)(value)
                 elif key.endswith("_hz"):text=EngFormatter(unit="Hz",places=4)(value)
                 elif key.endswith("_percent"):text=f"{value:.4g} %"
             self.metric_table.setItem(i,0,Q.QTableWidgetItem(labels.get(key,key)))
             self.metric_table.setItem(i,1,Q.QTableWidgetItem(text))
-        self.metric_table.resizeColumnToContents(0)
+        self.metric_table.fit_contents()
+        self.characteristics.table_preferences=self.table_preferences
         if self.selected():
             self.characteristics.update_values(self.selected(),metrics,self.mode.currentText()=="Eye diagram")
         self.metrics_changed.emit(metrics)
@@ -1166,7 +1241,7 @@ class Studio(Q.QMainWindow):
             if self.render_timer.isActive():self.render_timer.stop();self.render()
             settings=ExportSettings.from_dict(asdict(self.export_settings))
             settings.dpi=self.dpi.value()
-            dialog=ExportDialog(settings,self,screen_size=self.canvas.get_width_height())
+            dialog=ExportDialog(settings,self,screen_size=self.canvas.get_width_height(),report=self.export_report_context())
             if dialog.exec()!=Q.QDialog.Accepted:return
             settings=dialog.values();settings.validate()
             self.export_settings=settings
@@ -1183,7 +1258,14 @@ class Studio(Q.QMainWindow):
 
     def export_report_context(self):
         source=self.selected()
+        legend=self.ax.get_legend();channels=[]
+        if legend:
+            for label in legend.get_texts():
+                signal=next((s for s in self.signals if label.get_text().startswith(f'CH{s.channel} — ')),None)
+                if signal:channels.append(dict(channel=signal.channel,name=signal.name,role=signal.role,
+                                               opacity=signal.opacity,style='persistenta' if signal.eye_heatmap else self.render_style.currentText()))
         return dict(mode=self.mode.currentText(),channel_label=self.channel_label(source) if source else 'Niciun canal',
+            channels=channels,
             metrics=self.metrics.copy(),markers=[m.copy() for m in self.markers],
             xunit=self.xunit.currentText(),yunit=self.yunit.currentText(),
             xscale=TIME_SCALES[self.xunit.currentText()],yscale=VOLT_SCALES[self.yunit.currentText()],
@@ -1201,6 +1283,9 @@ class Studio(Q.QMainWindow):
                             opacity=s.opacity,role=s.role,line_style=s.line_style,fine_eye=s.fine_eye,eye_heatmap=s.eye_heatmap,
                             display_voltage_reference_v=s.eye_reference_v if self.eye_zero_voltage.isChecked() else None,initial_view=s.initial_view) for s in self.signals],
               export_settings=asdict(self.export_settings),
+              table_preferences=asdict(self.table_preferences),
+              display_fonts=dict(x_pt=self.xfont.value(),y_pt=self.yfont.value(),legend_pt=self.legend_font.value(),
+                                 marker_pt=self.mfont.value(),table_px=self.table_font.value()),
               measurement_model=self.characteristics.model.currentText(),
               measurement_scope="Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
               display_references=dict(eye_centre_zero=self.eye_zero_time.isChecked(),voltage_midlevel_zero=self.eye_zero_voltage.isChecked(),
@@ -1236,7 +1321,10 @@ class Studio(Q.QMainWindow):
         obj["session"]=True; obj["mode"]=self.mode.currentText()
         obj["styles"]=dict(xunit=self.xunit.currentText(),yunit=self.yunit.currentText(),
             title=self.title.text(),xlabel=self.xlabel.text(),ylabel=self.ylabel.text(),
-            xfont=self.xfont.value(),yfont=self.yfont.value(),mfont=self.mfont.value())
+            xfont=self.xfont.value(),yfont=self.yfont.value(),mfont=self.mfont.value(),
+            title_font=self.title_font.value(),legend_font=self.legend_font.value())
+        obj['styles']['table_font']=self.table_font.value()
+        obj['table_preferences']=asdict(self.table_preferences)
         obj["visibility"]=[s.visible for s in self.signals]
         obj["selected_index"]=self.list.currentRow()
         obj["clock_index"]=self.clock.currentData()
@@ -1260,6 +1348,7 @@ class Studio(Q.QMainWindow):
         if not obj.get("session"):raise ValueError("Acesta nu este un fisier de sesiune.")
         if self.loading:raise ValueError("Asteapta finalizarea importului curent.")
         self.signals=[]; self.list.clear(); self.next_channel_id=1;self.applied_import_views.clear();self.update_clock_list()
+        self.table_metrics={}
         self.pending_session=obj
         self.markers=obj.get("markers",[]);self.regions=obj.get("regions",[])
         self.ui.setValue(obj.get("ui_s",400e-12)*1e12)
@@ -1268,10 +1357,12 @@ class Studio(Q.QMainWindow):
         self.mask_provenance=obj.get("mask_provenance",{})
         self.mask_enabled.setChecked(obj.get("mask_enabled",False))
         styles=obj.get("styles",{})
+        self.table_preferences=TablePreferences.from_dict(obj.get('table_preferences',{}))
         for key in ("xunit","yunit"):
             getattr(self,key).setCurrentText(styles.get(key,getattr(self,key).currentText()))
         for key in ("title","xlabel","ylabel"):getattr(self,key).setText(styles.get(key,getattr(self,key).text()))
-        for key in ("xfont","yfont","mfont"):getattr(self,key).setValue(styles.get(key,getattr(self,key).value()))
+        for key in ("xfont","yfont","mfont","title_font","legend_font","table_font"):getattr(self,key).setValue(styles.get(key,0 if key=='table_font' else getattr(self,key).value()))
+        self.apply_table_preferences()
         for i,source in enumerate(obj.get("sources",[])):
             source=dict(source);source["visible"]=obj.get("visibility",[True]*len(obj["sources"]))[i]
             self.load_path(source["path"],dict(kind=source["kind"],**source.get("import_options",{})),source)

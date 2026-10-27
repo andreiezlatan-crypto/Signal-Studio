@@ -1,6 +1,8 @@
 """Native Qt theme and small, consistently drawn vector icons."""
 from PySide6 import QtCore, QtGui, QtWidgets as Q, QtSvg
 from pathlib import Path
+from functools import lru_cache
+from appearance import install_appearance, current_appearance, themed_color
 from localization import install_localization
 
 PATHS={
@@ -38,7 +40,18 @@ PATHS={
 }
 
 
-def icon(name,color="#b7c9df",size=22):
+ICON_REGISTRY={}
+
+
+def icon(name,color=None,size=22):
+    manager=current_appearance();theme=manager.values.theme if manager else 'blue'
+    return _cached_icon(name,color,size,theme)
+
+
+@lru_cache(maxsize=512)
+def _cached_icon(name,color,size,theme):
+    original=color
+    color=themed_color(color or '#b7c9df',theme)
     svg=(f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
          f'<g fill="none" stroke="{color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
          +PATHS.get(name,PATHS["signal"])+"</g></svg>")
@@ -46,7 +59,8 @@ def icon(name,color="#b7c9df",size=22):
     painter=QtGui.QPainter(pixmap)
     QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode())).render(painter)
     painter.end();pixmap.setDevicePixelRatio(2)
-    return QtGui.QIcon(pixmap)
+    result=QtGui.QIcon(pixmap);ICON_REGISTRY[result.cacheKey()]=(name,original,size)
+    return result
 
 
 def setup_native_theme():
@@ -56,15 +70,7 @@ def setup_native_theme():
     app.studio_theme_ready=True
     app.setStyle("Fusion")
     font=QtGui.QFont("Helvetica Neue",10);app.setFont(font)
-    palette=QtGui.QPalette()
-    for role,color in (("Window","#101722"),("WindowText","#dce7f5"),
-                       ("Base","#172332"),("AlternateBase","#1b293a"),
-                       ("Text","#dce7f5"),("Button","#1c2b3d"),("ButtonText","#dce7f5"),
-                       ("Highlight","#1f6477"),("HighlightedText","#ffffff"),
-                       ("ToolTipBase","#223449"),("ToolTipText","#e6f7ff")):
-        palette.setColor(getattr(QtGui.QPalette,role),QtGui.QColor(color))
-    palette.setColor(QtGui.QPalette.Disabled,QtGui.QPalette.Text,QtGui.QColor("#72839a"))
-    app.setPalette(palette)
+    install_appearance().apply_palette()
 
 
 STYLESHEET="""

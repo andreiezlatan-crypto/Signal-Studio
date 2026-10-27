@@ -112,6 +112,8 @@ class LanguageManager(QtCore.QObject):
             if isinstance(obj,Q.QGroupBox):prop(obj,'title',obj.title,obj.setTitle)
             if isinstance(obj,(Q.QLineEdit,Q.QPlainTextEdit)):
                 prop(obj,'placeholder',obj.placeholderText,obj.setPlaceholderText)
+            if isinstance(obj,(Q.QSpinBox,Q.QDoubleSpinBox)):
+                prop(obj,'specialValue',obj.specialValueText,obj.setSpecialValueText)
             if isinstance(obj,Q.QTabBar):
                 for i in range(obj.count()):
                     prop(obj,f'tab{i}',lambda i=i:obj.tabText(i),lambda text,i=i:obj.setTabText(i,text))

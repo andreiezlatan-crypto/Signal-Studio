@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.0.0** · Analiza waveform/eye, comparatie canale si pregatire CSV pentru Ansys.
+**1.3.0** · Analiza waveform/eye, comparatie canale si pregatire CSV pentru Ansys.
 
 [Instalare pas cu pas / Installation](INSTALL.md) · [Istoric versiuni](CHANGELOG.md) ·
 [English user guide](docs/USER_GUIDE.en.md) · [Development](CONTRIBUTING.md)
@@ -13,6 +13,27 @@ Pornire: **Start Signal Studio.bat** (Windows) / **Porneste analizorul.command**
 Rotita dintata **Setari aplicatie** schimba limba Romana / English imediat si
 o pastreaza intre porniri. Include versiunea si accesul la instalare/istoric.
 Pictogramele pentru axe, aranjament, tabele si preferinte sunt distincte.
+
+**Fonturi si continut tabel** (pictograma tabel din antetul graficului sau
+**Aspect**) permite ascunderea N/A si alegerea exacta a randurilor afisate.
+N/A este ascuns implicit; zero ramane o valoare valida. Fonturile X, Y,
+legenda si markeri sunt independente (pt); textul tabelelor are marime
+proprie (px, 0 = fontul UI automat). Setarile se salveaza per grafic in
+sesiune. In Export exista controale X/Y separate in pixeli finali;
+filtrul de export ramane configurabil separat de tabelele de pe ecran.
+
+Tot in **Setari aplicatie** alegi tema **Albastru original / Alb / Negru**,
+fundalul graficului, familia si marimea fontului UI, pictogramele si grila.
+Preset-urile **Compact / Confort / Prezentare** ajuta pe ecrane diferite.
+Setarile graficului au un singur scroll, sectiuni pliabile si cautare fixa;
+**Ctrl+K** activeaza cautarea. Click dreapta pe grafic ofera comenzile uzuale.
+In **Scari comune / Min, Max, Pas**, preset-urile X/Y includ 0.1, 0.25,
+0.5, 1 si alte intervale, in ns/V. Pasul modifica gradatiile, nu datele.
+
+In **Export**, alege caracteristicile individuale, informatiile/canalele
+din legenda si fonturi separate in pixeli. **Text mare / Publicatie 4K**
+pregatesc dimensiuni lizibile; **Previzualizare** arata rezultatul inclusiv
+la 100%, fara un fisier de destinatie. Vezi [utilizare practica si idei](docs/USABILITY.md).
 
 Documentatia de instalare explica si crearea unui shortcut/alias pe Desktop.
 `scripts/setup_env.py --check`, rulat cu Python din `.venv`, verifica instalarea.
@@ -120,6 +141,22 @@ legenda, markerele, zonele, masca si grila. SVG/PDF pastreaza axele,
 textul si trasele vectoriale; densitatea eye ramane imagine.
 Setarile canalelor si exportului se pastreaza in sesiune.
 
+**Comparatie cu Ansys:** Eye height/width observat descriu goluri intre
+celule ocupate, la rezolutia histogramei. EyeHeight/EyeWidth statistice din
+Ansys au alta definitie decat MinEyeHeight/MinEyeWidth. Tabelul arata si
+**Eye height 3-sigma estimat**, calculat punctual; acesta nu reproduce
+garantat fereastra statistica Ansys. Din 1.2.1, grilele uniforme isi
+pastreaza limitele native in masuratori, fara restrangerea axelor la
+centrele bin-urilor. Pastreaza waveform-ul pentru verificari timing fine.
+
+Pentru o grila care afiseaza multi ochi, **Vizualizare → Decupeaza un ochi /
+interval X** detecteaza o fereastra sau accepta limite manuale in ns.
+Salveaza separat coloanele reale, cu tensiunile/Population intacte in
+interval. Centrarea la zero este numai o translatie temporala. Pastreaza
+CSV-ul cu **.eye-window.json**; la reimport se preia fereastra fara a
+ghici UI-ul fizic. Verifica UI-ul si unitatile inainte de compararea cu
+simularea. Decupajul nu elimina jitter si nu scurteaza captura cronologica.
+
 Presetul **Raport curat: grafic + legenda externa + tabele** pune legenda
 canalelor si caracteristicile canalului selectat in dreapta, iar numele si
 coordonatele X/Y ale markerilor dedesubt. Panourile au bife independente;
@@ -208,3 +245,8 @@ mediul nu mai functioneaza, recreeaza-l folosind `requirements.txt`.
 
 Rezultatele analizei sunt observationale, pentru datele si masca selectate;
 nu reprezinta certificare PCI-SIG/JEDEC/IEEE.
+
+
+### Corectie masuratori eye — 1.3.1
+
+Nivelurile si inaltimea 3-sigma folosesc fereastra 40–60% UI; factorul de deschidere statistic este separat de deschiderea observata. Jitterul sub rezolutia grilei este marcat indisponibil, cu motiv. Metodele sunt estimari documentate, fara echivalenta verificata cu rafinarea interna AEDT. Vezi [comparatia WRITE cu 13 parametri](teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt) si ajutorul «Diferente fata de Ansys». Reproducere: `.venv/bin/python -m teste.masuratori_ansys.analiza_write` (necesita fisierele originale locale indicate de script).

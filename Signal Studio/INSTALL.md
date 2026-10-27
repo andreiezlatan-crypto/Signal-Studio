@@ -1,6 +1,6 @@
 # Signal Studio — Instalare / Installation
 
-Versiune: **1.0.0**, 27 octombrie 2026. Program desktop Python/Qt, complet local.
+Versiune: **1.3.0**, 27 octombrie 2026. Program desktop Python/Qt, complet local.
 
 ## Cerinte
 
@@ -70,6 +70,7 @@ Lansatorul porneste instalatorul daca mediul lipseste. Pentru acces rapid pe Win
 1. Apasa **Exemple**: trebuie sa apara canale si grafice.
 2. Alege un canal si verifica afisarea Timp/Eye.
 3. Deschide **Setari aplicatie** (rotita dintata) → **Limba interfetei** → Romana / English. Se aplica imediat si se retine la urmatoarea pornire.
+   Tot aici poti alege tema albastra/alba/neagra, fontul, pictogramele si grila.
 4. Apasa **F1** pentru ghidul local cu cautare. In engleza este disponibil ghidul de utilizare in engleza.
 5. Exporta un PNG mic pentru a verifica scrierea fisierelor.
 

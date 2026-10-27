@@ -1,4 +1,46 @@
-# Signal Studio 1.0 — User guide
+# Signal Studio 1.3.1 — User guide
+
+## Select table rows, hide N/A and set independent fonts
+
+Open Fonts and table content using the table icon in a plot header, Appearance, or Table settings in the full characteristics panel. Hide N/A values is enabled by default; uncheck it to inspect unavailable measurements. Zero and false flags remain valid. Custom table rows opens a searchable checklist, including available metadata and ROI values. Uncheck custom selection to show all eligible rows; an empty custom selection shows no measurement rows.
+
+Set X axis, Y axis, legend and marker fonts independently in points. Table text has its own pixel size; 0 follows the interface font. Large labels wrap and table rows resize to fit. Click Apply. Changes apply to the active plot's compact table and detailed measurement tables, with the table font also used in the marker editor. Save the session to retain each plot's choices and font sizes. Hiding a row does not delete its measurement or change source data or plot limits.
+
+Export offers separate final X/Y pixel sizes and its own table-content/N/A options. Its defaults preserve older shared-axis-font settings. On-screen row filters do not silently change the exported table; choose export measurements in Export when required.
+
+## Comparing measurements with AEDT
+
+Since 1.3.1, NRZ levels, rail noise and 3-sigma height use the middle 40–60% UI window at the configured eye centre. Partial native columns are weighted by their overlap. Without UI the method explicitly falls back to one column. Height = amplitude − 3(σ0+σ1); opening factor = (amplitude − σ0 − σ1)/amplitude. Observed height/width remain separate bin-gap estimates, closer to minimum openings.
+
+Timing estimates use the configured Vref and separate crossing clusters for two-UI grids. If the discrete timing sigma is below half an X bin, jitter and statistical width are unavailable with an explanation in Eye timing precision. This conservative Signal Studio guard is not an AEDT rule. Smoothing cannot restore within-bin coordinates. A complete Population count preserves contributions, not chronology or original sample coordinates. Keep the original waveform for accurate timing analysis. Chronological eye rise/fall use 20–80% thresholds; generic waveform rise/fall use 10–90%.
+
+Check identical source, UI, units, centre, Vref, start/end offsets and automatic report options. AEDT internally refines crossing amplitude/time; its published help does not specify the exact refinement or horizontal strip width. These are explicit histogram estimates, not verified AEDT equivalence. On the supplied WRITE case, height changes from 0.813592 V to 0.667260 V, compared with 0.6760 V in the AEDT screenshot. Other residual differences are documented in the comparison report.
+
+Reference: [AEDT 2026 R1 eye measurements](https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm).
+
+## Extract one eye from a multi-eye histogram
+
+Select the measured eye grid, then View → Crop one eye / X interval. Automatic detection proposes one repetition of the histogram image; you can edit source X minimum/maximum in ns. This is a geometric period, not proof of the physical bit UI. Confirm source units and the actual UI independently before comparison with a simulation.
+
+Save to a separate CSV. The operation preserves the selected native voltage rows and population values; optional centring translates time without scaling it. The original complete source is retained. A .eye-window.json sidecar records bounds, selected/excluded population and source/output SHA256 checksums. Keep it beside the CSV for automatic display bounds on reimport. It does not change the configured analysis UI. The optional Open result action disables eye overlay and fits the new window; use Home if importing into an existing manual view.
+
+Cropping an accumulated histogram does not shorten acquisition duration, remove accumulated jitter, recover chronological order or improve native resolution. If you need another acquisition interval or clock recovery, use the chronological waveform and a confirmed data/clock relationship. Never stretch the time axis just to make two eyes match.
+
+## Appearance, themes and readable controls
+
+Application settings offers Original blue, White and Black themes. Plot background can follow the interface or use its own theme. Choose the interface font family, text size (10–20 px), icon size (14–28 px) and compact controls. Compact, Comfort and Presentation presets provide starting points; Reset appearance restores the default blue setup. These are persistent global preferences, independent of analysis sessions.
+
+The settings panel has one scroll area with collapsible sections. Search remains fixed above it; Ctrl+K opens search for the active plot. Expand/Collapse controls change section visibility. Clearing search restores the previous expanded sections. Right-click a plot for Fit all, Fit X only, Fit Y only, shared scales and Export. Each plot also has independent title and legend font sizes saved in its session.
+
+Grid choices are full, major only, zero cross and hidden, with an intensity control. A zero cross draws reference lines at X=0 and Y=0; these are display guides, not measured crossings. Tick step presets in the scale editor include 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 2.5, 5 and 10 in ns/V. Automatic step is 0. Limits and raw samples remain unchanged when changing tick spacing or appearance.
+
+## Custom report content, font sizes and preview
+
+In Export choose Custom measurements, then Choose measurements. Search the grouped list and select exactly the rows required; Hide N/A values is optional. The table uses original measurements of the selected channel. Customise legend text selects CH identifier, signal name, role, rendering mode and opacity. Choose legend channels filters legend entries only; all plotted channels remain drawn.
+
+Set explicit final pixel sizes for axes/ticks, title, legend, graph marker labels and tables. A value of 0 uses automatic sizing. Percentage font scaling applies to automatic fonts; explicit pixel sizes remain independent of export DPI. Table font controls the measurement table and marker list. Adjust Right panel width between 22 and 50 percent when labels need more space.
+
+Large text sets a 2560 x 1440 report; 4K publication sets 3840 x 2160 with larger text. Preview renders the actual export without asking for a destination file. Switch between fit, 50%, actual size (100%) and 200% to judge readability. Large content must still fit: increase image height/panel width, reduce text or choose fewer measurements if needed. Temporary files are removed and the live graph's legend, font sizes, data and manual limits are restored after preview/export, including failures.
 
 ## First launch and application settings
 

@@ -11,6 +11,7 @@ from convert_eye_csv_for_ansys import prepare_source
 from ansys_eye_import import load_ansys_columns
 from population_metadata import read_metadata
 from eye_trace_display import load_trace_display
+from eye_window import read_window_metadata
 
 
 @dataclass
@@ -81,12 +82,15 @@ def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=Non
         t=np.remainder(t-lower,span)+lower
     if kind == "auto":
         kind = "eye" if mode in ("eye", "matrix") or np.unique(t).size != t.size or np.any(w != 1) else "waveform"
+    window_settings=read_window_metadata(path) if kind=='eye' else None
+    if window_settings:initial_view.update(window_settings)
     if kind == "waveform":
         order = np.argsort(t, kind="stable")
         t, v, w = t[order], v[order], w[order]
         if np.any(np.diff(t) <= 0):
             raise ValueError("Waveform-ul necesita timpi distincti. Un eye-grid nu poate fi reconstruit ca waveform.")
     note = "Histograma: ordinea temporala nu este disponibila." if kind == "eye" else "Waveform cronologic."
+    if window_settings:note+=' Decupaj X exact, fara scalarea timpului sau tensiunii. UI fizic neconfirmat; configureaza-l conform masurarii/simularii.'
     if metadata:note+=" UI si fereastra sunt preluate automat din metadatele CSV."
     display=load_trace_display(path,metadata)
     if display is not None:note+=" Trase fine disponibile (interpolare liniara numai vizuala)."
@@ -94,7 +98,7 @@ def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=Non
         note += " Sursa pare redusa: masuratorile fine sunt limitate de rezolutie."
     return SignalData(name or Path(path).stem, str(Path(path).resolve()), kind,
                       t.copy(), v.copy(), w.copy(), note=note, import_options=options.copy(),initial_view=initial_view,
-                      eye_display=display)
+                      eye_display=display,fine_eye=bool(window_settings),eye_heatmap=bool(window_settings))
 
 
 def crossings(t, v, level, edge="rising"):
@@ -218,7 +222,21 @@ def eye_histogram(t,v,w,bins=(512,256),discrete=True):
     if np.ptp(tx)<=0 or np.ptp(vy)<=0:
         raise ValueError("Eye-ul necesita cel putin doua coordonate distincte pe fiecare axa.")
     # Never upsample discrete grid axes into artificial empty histogram bins.
-    if discrete:bins=(min(bins[0],np.unique(tx).size),min(bins[1],np.unique(vy).size))
+    if discrete:
+        ux=np.unique(tx);uy=np.unique(vy)
+        bins=(min(bins[0],len(ux)),min(bins[1],len(uy)))
+        if len(ux)>1 and len(uy)>1 and len(ux)*len(uy)<=8388608 and \
+                np.allclose(np.diff(ux),np.median(np.diff(ux)),rtol=1e-5,atol=1e-24) and \
+                np.allclose(np.diff(uy),np.median(np.diff(uy)),rtol=1e-5,atol=1e-15):
+            # Imported grid coordinates are CELL CENTRES, not outer edges.
+            # Retain their physical bounds; fewer bins merge native neighbours.
+            def edges(centres,count):
+                middle=(centres[:-1]+centres[1:])/2
+                native=np.r_[centres[0]-(centres[1]-centres[0])/2,middle,
+                             centres[-1]+(centres[-1]-centres[-2])/2]
+                return native[np.linspace(0,len(centres),int(count)+1,dtype=int)]
+            hist,xe,ye=np.histogram2d(tx,vy,bins=(edges(ux,bins[0]),edges(uy,bins[1])),weights=weights)
+            return hist.T,xe,ye
     hist,xe,ye=np.histogram2d(tx,vy,bins=bins,weights=weights)
     return hist.T,xe,ye
 

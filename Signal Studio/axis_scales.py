@@ -146,6 +146,12 @@ class AxisScalesDialog(Q.QDialog):
                 control.setMinimumWidth(230);f.addRow(f"{caption} ({unit})",control);self.fields[axis+key]=control
                 control.valueChanged.connect(lambda _,a=axis:self.dirty_axes.add(a))
                 if key!="step":control.valueChanged.connect(lambda _,a=auto:a.setChecked(False))
+            presets=LocalizedComboBox();presets.addItem('Pas rapid — alege',None)
+            for step in (0.,.01,.025,.05,.1,.25,.5,1.,2.,2.5,5.,10.):
+                presets.addItem('Automat' if step==0 else f'{step:g} {unit}',step)
+            f.addRow('Preset pas gradatii',presets)
+            presets.currentIndexChanged.connect(lambda _,box=presets,a=axis:self.fields[a+'step'].setValue(box.currentData()) if box.currentData() is not None else None)
+            setattr(self,axis+'_step_preset',presets)
         self.message=Q.QLabel();self.message.setWordWrap(True);layout.addWidget(self.message)
         note=Q.QLabel("Pasul controleaza gradatiile/grila, nu esantionarea sursei. Copierea scarii nu modifica tensiunile, offsetul canalului sau datele. Pentru aspect comparabil, foloseste panouri de dimensiuni egale.")
         note.setWordWrap(True);layout.addWidget(note)
