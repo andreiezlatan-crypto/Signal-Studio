@@ -141,6 +141,10 @@ DPI: densitatea fizica; la pixeli fixi schimba dimensiunea fizica si marimea rel
 Calitate JPEG: 1-100; 95 este implicit.
 Scara fonturilor: 25-300%, numai pentru export.
 Include in export: legenda CH, markere, zone, masca si grila pot fi ascunse separat.
+Raport curat: grafic + legenda externa + tabele activeaza panourile separate. Legenda canalelor apare in dreapta, caracteristicile canalului selectat sub ea, iar tabelul markerilor sub grafic. Fiecare panou poate fi bifat separat.
+Caracteristici: Valori esentiale sau Valori detaliate. Pentru eye: UI, eye height/width, amplitudine, jitter si niveluri; pentru waveform: tensiuni, RMS, frecventa, jitter de perioada si timpi de front. Valorile sunt calculate pe datele originale, independent de zoom; N/A inseamna indisponibil. Nu reprezinta automat o certificare de conformitate.
+Markeri X / Y: numele si coordonatele in unitatile axelor exportate, inclusiv referinta zero. Bifa Markere controleaza desenul pe grafic; Tabel markeri controleaza separat lista de dedesubt.
+Latimea si inaltimea includ graficul si panourile. Recomandat Full HD/4K. Daca textele nu incap, mareste inaltimea sau redu scara fonturilor; markerii nu sunt omisi pe ascuns. Panourile si setarile sunt pastrate in sesiune.
 Alege fisierul: deschide destinatia; extensia trebuie sa corespunda formatului.
 Aspectul din aplicatie este restaurat dupa salvare.
 
@@ -599,6 +603,31 @@ densitate este o imagine. Nu se transforma histograma in date noi.
 - Scara fonturilor: 25-300%, aplicata numai imaginii exportate. Regleaz-o
   pentru a pastra textele lizibile la rezolutia si DPI-ul alese.
 - Bife separate: legenda, markere, zone selectate, masca si grila.
+
+RAPORT CU TABELE IN AFARA GRAFICULUI
+Apasa "Raport curat: grafic + legenda externa + tabele" pentru a activa:
+- Legenda canalelor in dreapta, cu identificatorii si culorile CH.
+- Tabel caracteristici in dreapta, pentru canalul selectat. Alege Valori
+  esentiale sau Valori detaliate. La eye sunt incluse UI, eye height/width,
+  amplitudine, jitter, niveluri logice si RMS; detaliat adauga zgomot,
+  factor Q estimat, rezolutie histograma si populatie. Pentru waveform:
+  min/max, P2P, medie, RMS, frecventa, jitter perioada si timpi de front.
+- Tabel markeri X / Y dedesubt, cu numele si coordonatele fiecarui marker.
+
+Poti bifa separat fiecare panou. Bifa Markere controleaza desenul pe
+grafic; Tabel markeri controleaza separat lista, chiar daca ascunzi desenul.
+Coordonatele din tabel respecta unitatile si referintele zero ale axelor
+exportate. Markerii originali nu se modifica. Caracteristicile sunt cele
+calculate pe datele originale ale canalului selectat, independent de zoom.
+La suprapunere, legenda enumera canalele vizibile; tabelul de masuratori
+identifica explicit canalul selectat. N/A inseamna informatie indisponibila,
+nu zero. Jitterul observat si factorul Q estimat nu certifica un standard.
+
+Dimensiunile alese includ graficul si toate panourile. Foloseste Full HD
+sau 4K. Daca sunt prea multi markeri ori nume lungi, mareste inaltimea
+sau redu scara fonturilor. Exportul anunta daca informatia nu incape,
+fara sa elimine pe ascuns randuri. Setarile sunt pastrate in sesiune.
+Panourile apar numai la export; zoomul si aspectul din aplicatie se pastreaza.
 
 Apasa Exporta, apoi alege destinatia. Imaginea pastreaza intervalul/zoomul
 curent si opacitatea canalelor. Imaginile nu includ controalele aplicatiei.

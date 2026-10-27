@@ -6,6 +6,7 @@ from pathlib import Path
 import math
 from matplotlib.text import Text
 from matplotlib import rc_context, rcParams
+from export_report import report_layout
 
 
 @dataclass
@@ -22,6 +23,10 @@ class ExportSettings:
     regions: bool = True
     mask: bool = True
     grid: bool = True
+    legend_outside: bool = False
+    measurements_table: bool = False
+    markers_table: bool = False
+    measurement_detail: str = "essential"
 
     @classmethod
     def from_dict(cls,value):
@@ -33,6 +38,8 @@ class ExportSettings:
             raise ValueError("Format de export necunoscut.")
         if self.background not in ("screen","white","black","transparent","transparent_dark"):
             raise ValueError("Fundal de export necunoscut.")
+        if self.measurement_detail not in ('essential','detailed'):
+            raise ValueError('Nivel de detaliu necunoscut pentru tabel.')
         for value,minimum,maximum,name in (
             (self.width,64,8192,"latime"),(self.height,64,8192,"inaltime"),
             (self.dpi,72,600,"DPI"),(self.jpeg_quality,1,100,"calitate JPEG"),
@@ -41,6 +48,8 @@ class ExportSettings:
                 raise ValueError(f"Valoare invalida pentru {name}.")
         if self.format=="jpg" and self.background.startswith("transparent"):
             raise ValueError("JPEG nu accepta fundal transparent. Alege PNG sau un fundal alb/negru.")
+        if (self.measurements_table or self.markers_table or self.legend and self.legend_outside) and (self.width<1000 or self.height<650):
+            raise ValueError('Pentru grafic si panouri alege cel putin 1000 x 650 px; recomandat Full HD sau 4K.')
 
 
 def tag_artist(artist,category):
@@ -124,7 +133,7 @@ def export_appearance(figure,settings):
         figure.set_dpi(original_dpi)
 
 
-def export_figure(figure,path,settings):
+def export_figure(figure,path,settings,report=None):
     settings.validate()
     path=Path(path)
     allowed={"png":(".png",),"jpg":(".jpg",".jpeg"),"svg":(".svg",),"pdf":(".pdf",)}[settings.format]
@@ -137,6 +146,7 @@ def export_figure(figure,path,settings):
     try:
         with rc_context({"savefig.bbox":None}):
             with export_appearance(figure,settings):
-                figure.savefig(path,facecolor=figure.get_facecolor(),edgecolor=figure.get_edgecolor(),**kwargs)
+                with report_layout(figure,settings,report):
+                    figure.savefig(path,facecolor=figure.get_facecolor(),edgecolor=figure.get_edgecolor(),**kwargs)
     finally:
         figure.canvas.draw_idle()

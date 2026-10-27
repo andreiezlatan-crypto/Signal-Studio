@@ -87,6 +87,13 @@ legenda, markerele, zonele, masca si grila. SVG/PDF pastreaza axele,
 textul si trasele vectoriale; densitatea eye ramane imagine.
 Setarile canalelor si exportului se pastreaza in sesiune.
 
+Presetul **Raport curat: grafic + legenda externa + tabele** pune legenda
+canalelor si caracteristicile canalului selectat in dreapta, iar numele si
+coordonatele X/Y ale markerilor dedesubt. Panourile au bife independente;
+caracteristicile pot fi esentiale sau detaliate. Markerii respecta unitatile
+si referintele axelor exportate; masuratorile din tabel sunt pe datele
+originale. Recomandat Full HD/4K; dimensiunile includ toate panourile.
+
 In **Vizualizare**, **Reset zoom / Incadreaza tot** (sau Home/Reset zoom
 deasupra graficului) revine la intregul semnal. Poti seta centrul si
 timpul/diviziune pe X, respectiv centrul si tensiunea/diviziune pe Y.

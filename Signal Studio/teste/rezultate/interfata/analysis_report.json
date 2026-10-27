@@ -141,7 +141,11 @@
     "markers": true,
     "regions": true,
     "mask": true,
-    "grid": true
+    "grid": true,
+    "legend_outside": false,
+    "measurements_table": false,
+    "markers_table": false,
+    "measurement_detail": "essential"
   },
   "measurement_model": "Date NRZ (UI configurat)",
   "measurement_scope": "Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",

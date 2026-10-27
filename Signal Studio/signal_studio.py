@@ -1160,6 +1160,7 @@ class Studio(Q.QMainWindow):
 
     def export_image(self):
         try:
+            if self.render_timer.isActive():self.render_timer.stop();self.render()
             settings=ExportSettings.from_dict(asdict(self.export_settings))
             settings.dpi=self.dpi.value()
             dialog=ExportDialog(settings,self,screen_size=self.canvas.get_width_height())
@@ -1172,9 +1173,18 @@ class Studio(Q.QMainWindow):
             path,_=Q.QFileDialog.getSaveFileName(self,"Export imagine",f"signal.{extension}",filters[settings.format])
             if not path:return
             if not Path(path).suffix:path+="."+extension
-            export_figure(self.figure,path,settings)
+            if self.render_timer.isActive():self.render_timer.stop();self.render()
+            export_figure(self.figure,path,settings,report=self.export_report_context())
             self.statusBar().showMessage(f"Salvat: {path} | {settings.width} x {settings.height} px | {settings.dpi} DPI")
         except Exception as exc:self.error(exc)
+
+    def export_report_context(self):
+        source=self.selected()
+        return dict(mode=self.mode.currentText(),channel_label=self.channel_label(source) if source else 'Niciun canal',
+            metrics=self.metrics.copy(),markers=[m.copy() for m in self.markers],
+            xunit=self.xunit.currentText(),yunit=self.yunit.currentText(),
+            xscale=TIME_SCALES[self.xunit.currentText()],yscale=VOLT_SCALES[self.yunit.currentText()],
+            display_shift=self.eye_display_shift(source))
 
     def write_json(self,path,obj):
         try:Path(path).write_text(json.dumps(safe_json(obj),indent=2,ensure_ascii=False,allow_nan=False),encoding="utf-8")
