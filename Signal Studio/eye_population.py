@@ -8,7 +8,7 @@ import re
 from decimal import Decimal, InvalidOperation
 import numpy as np
 from analysis_core import load_signal, crossings
-from population_metadata import save_metadata
+from population_metadata import save_metadata,csv_digest
 from eye_trace_display import build_trace_display, save_trace_display
 
 
@@ -114,7 +114,7 @@ def create_population(source,destination,*,ui_ps,bins_x=256,bins_y=256,origin_ps
         os.replace(temporary,destination);temporary=None
     finally:
         if temporary is not None:temporary.unlink(missing_ok=True)
-    result=dict(path=str(destination),source=str(source),ui_ps=ui_ps,origin_ps=origin_ps,
+    result=dict(path=str(destination),source=str(source),source_sha256=csv_digest(source),source_options=opts,ui_ps=ui_ps,origin_ps=origin_ps,
                 axis_mode=axis_mode,csv_coordinates=axis_mode,time_min_ps=lower*1e12,time_max_ps=(lower+window)*1e12,
                 eye_center_ps=eye_center*1e12,
                 requested_origin_ps=requested_origin,window_uis=window_uis,window_ps=ui_ps*window_uis,

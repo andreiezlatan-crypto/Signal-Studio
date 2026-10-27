@@ -38,6 +38,8 @@ class SignalData:
     eye_heatmap: bool = False
     eye_visual_grid: dict | None = None
     eye_reference_v: float | None = None
+    eye_source: object | None = field(default=None,repr=False)
+    eye_source_status: str = ""
 
 
 def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=None, eye_fit_all=False,

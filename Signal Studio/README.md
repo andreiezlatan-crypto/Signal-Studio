@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.3.0** · Analiza waveform/eye, comparatie canale si pregatire CSV pentru Ansys.
+**1.3.3** · Analiza waveform/eye, comparatie canale si pregatire CSV pentru Ansys.
 
 [Instalare pas cu pas / Installation](INSTALL.md) · [Istoric versiuni](CHANGELOG.md) ·
 [English user guide](docs/USER_GUIDE.en.md) · [Development](CONTRIBUTING.md)
@@ -250,3 +250,15 @@ nu reprezinta certificare PCI-SIG/JEDEC/IEEE.
 ### Corectie masuratori eye — 1.3.1
 
 Nivelurile si inaltimea 3-sigma folosesc fereastra 40–60% UI; factorul de deschidere statistic este separat de deschiderea observata. Jitterul sub rezolutia grilei este marcat indisponibil, cu motiv. Metodele sunt estimari documentate, fara echivalenta verificata cu rafinarea interna AEDT. Vezi [comparatia WRITE cu 13 parametri](teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt) si ajutorul «Diferente fata de Ansys». Reproducere: `.venv/bin/python -m teste.masuratori_ansys.analiza_write` (necesita fisierele originale locale indicate de script).
+
+
+### Comparatie directa cu Ansys — 1.3.2
+
+In modul Eye, primele valori folosesc exact cele 13 nume si ordinea Ansys. Presetul din Fonturi si continut tabel poate afisa numai aceste 13 randuri. La import se verifica originalul cronologic fata de fiecare celula Population; daca este disponibil si compatibil, masuratorile se fac pe original, fara cuantizarea grilei. Referintele automate pot fi dezactivate pentru Vref/centru manuale.
+
+[Comparatia completa WRITE/READ](teste/rezultate/masuratori_ansys/final/RAPORT_FINAL_WRITE_READ.txt) include si diferentele ramase, in special EyeJitterP2P. Pentru audit exista [exportul Legend nativ](scripts/export_aedt_eye_reference.py), de rulat in AEDT Windows cu Tools > Run Script, dupa Add All Eye Measurements. Nu declara echivalenta verificata intre estimatorul Signal Studio si algoritmul intern AEDT.
+
+
+### Precizie de interpolare — 1.3.3
+
+In Sincronizare, Interpolare masuratori eye permite PCHIP (fara overshoot) sau Liniara (compatibilitate). PCHIP este implicita pentru grafice noi si se aplica numai masuratorilor pe originalul verificat. Sesiunile vechi raman liniare; metoda si referintele manuale sunt salvate separat. Punctele, grila si statisticile nivelurilor nu sunt netezite. [Raportul comparativ WRITE/READ](teste/rezultate/masuratori_ansys/optimisation/RAPORT_OPTIMIZARE.txt) include toate imbunatatirile si diferentele ramase fata de Ansys.

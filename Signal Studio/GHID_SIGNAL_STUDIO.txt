@@ -1267,3 +1267,17 @@ CORECTIE 1.3.1 - COMPARATIE PARAMETRI CU ANSYS
 Nivelurile, zgomotul si EyeHeight 3-sigma folosesc acum zona 40-60% UI, cu ponderarea bin-urilor partiale. EyeOpeningFactor statistic este separat de deschiderea observata/amplitudine. Pe WRITE: 667.260 mV, fata de 676.0 mV Ansys si 813.592 mV anterior.
 Jitterul/width 3-sigma din grile grosiere pot fi N/A cu motiv in Precizie temporala eye. Este o protectie conservatoare a aplicatiei; un bin nu poate recupera pozitiile crossing-urilor din interior. Pentru rise/fall 20-80% este necesar waveform cronologic.
 Verifica aceleasi UI, Vref/cross amplitude, measurement point, delay, Start/End Offset. Rafinarea interna Ansys nu este publicata integral; nu garantam valori identice din Population. Comparatia tuturor celor 13 parametri este in teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt.
+
+
+VERSIUNEA 1.3.2 - NUME/ORDINE ANSYS SI ORIGINAL CRONOLOGIC
+In modul Eye sunt primele aceleasi 13 caracteristici Ansys, de la EyeLevelZero la MinEyeHeight. EyeHeight NU este MinEyeHeight. Din Fonturi si continut tabel > Ansys: cele 13 caracteristici eye > Aplica poti izola exact aceste randuri.
+La import se cauta originalul referit de Population, inclusiv in folderul CSV/parinte. Fiecare celula se verifica prin reconstruire; nu este suficienta suma populatiilor. Daca originalul lipseste ori nu corespunde, ramane metoda de histograma cu limite explicite. Pastreaza originalul!
+Cu original verificat: crossing-uri interpolate, MinEyeHeight la fiecare centru UI, niveluri si dispersii pe toate UI-urile in fereastra 40-60%, fara rotunjirea prin grila. Referintele automate pot fi debifate pentru Vref si centru manuale. Sesiunile vechi isi pastreaza modul manual.
+Pe WRITE: MinEyeHeight 0.968209 V vs 0.9647 V Ansys, EyeWidth 2.346893 ns vs 2.3452 ns. Pe READ: MinEyeHeight 1.488937 V vs 1.4883 V. Comparatia tuturor parametrilor: teste/rezultate/masuratori_ansys/final/RAPORT_FINAL_WRITE_READ.txt.
+EyeJitterP2P ramane diferit, fiind un estimator la prag exact, iar Ansys utilizeaza histograme interne pe banda orizontala. Pentru audit complet: Add All Eye Measurements in AEDT, apoi Tools > Run Script > scripts/export_aedt_eye_reference.py. Utilitarul exporta Legend si proprietatile disponibile langa proiect, intr-un folder nou; nu ruleaza simularea si nu modifica proiectul. Executia nativa AEDT nu a fost verificata pe acest Mac.
+
+
+VERSIUNEA 1.3.3 - INTERPOLARE DE MASURARE PCHIP
+In Sincronizare > Interpolare masuratori eye poti alege PCHIP (fara overshoot) sau Liniara (compatibilitate). PCHIP este implicita pentru grafice noi; sesiunile vechi fara acest camp raman liniare. Se aplica la crossing-uri, MinEyeHeight si timpii 20-80%; nu este un filtru si nu modifica punctele/grila sau statisticile nivelurilor originale.
+Metoda locala este verificata fata de SciPy inclusiv pe timpi neuniformi/capete. Nu se interpoleaza peste goluri mai mari de un UI. Media fazelor pentru histograma este aritmetica dupa unwrap.
+Pe WRITE, EyeJitterRMS devine aproximativ 25.733 ps fata de 25.8 ps Ansys, reducand abaterea de la 1.09% la 0.26%. Comparatia tuturor celor 13 valori, inclusiv diferentele P2P ramase, este in teste/rezultate/masuratori_ansys/optimisation/RAPORT_OPTIMIZARE.txt. Nu se aplica factori alesi pentru a copia valorile din captura.

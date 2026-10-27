@@ -19,11 +19,17 @@ Alege separat fonturile X, Y, legenda si markeri (pt) si textul tabelului (px, 0
 
 Masuratori / Diferente fata de Ansys: EyeHeight si MinEyeHeight
 --------------------------------------------------
+Din 1.3.3, Interpolare masuratori eye permite PCHIP fara overshoot sau metoda Liniara. PCHIP este implicita pentru grafice noi cu waveform original verificat; sesiunile vechi pastreaza modelul anterior. Nivelurile si zgomotul raman calculate din esantioanele originale, iar crossing-urile si punctele de masurare folosesc modelul ales. Este o estimare din datele exportate, nu o reconstructie a datelor interne Ansys.
+
+Din 1.3.2, modul Eye pune primele cele 13 nume Ansys, in aceeasi ordine: EyeLevelZero, EyeLevelOne, EyeAmplitude, EyeHeight, EyeSignalToNoise, EyeOpeningFactor, EyeWidth, EyeJitterP2P, EyeJitterRMS, EyeRiseTime, EyeFallTime, MinEyeWidth, MinEyeHeight. Valorile celor 13 randuri folosesc explicit unitatile axelor (implicit V/ns), cu sase zecimale, pentru comparatie directa; nu se schimba datele SI. Din Fonturi si continut tabel, presetul Ansys: cele 13 caracteristici eye selecteaza exact aceste randuri, inclusiv N/A; apasa Aplica.
+
+La importul normal, originalul din metadatele Population este cautat si verificat in fundal: toate celulele trebuie reconstruite identic. Daca trece verificarea, masuratorile folosesc waveform-ul original, nu bin-urile, iar graficul pastreaza grila Population. Pastreaza originalul la calea din metadate sau langa CSV/folderul lui. Daca lipseste ori nu corespunde, se pastreaza estimarile histogramei si se afiseaza motivul. Cu waveform verificat, MinEyeHeight se interpoleaza la centrul fiecarui UI, iar jitterul si MinEyeWidth folosesc crossing-urile originale. Nivelurile folosesc toate UI-urile, nu doar paritatea selectata de o grila de doua UI. Referinte automate eye poate fi debifat pentru Vref/centru manuale; sesiunile vechi fara acest comutator isi pastreaza referintele manuale.
+
 Compara mai intai aceeasi caracteristica. In Signal Studio, Eye height/width observat sunt goluri intre celulele ocupate ale histogramei, la centru/Vref. Sunt aproximatii ale deschiderilor minime, limitate de binning. Din 1.3.1, nivelurile, zgomotul si inaltimea 3-sigma folosesc fereastra centrala 40-60% UI, cu bin-urile partiale ponderate proportional. Cu UI lipsa se foloseste o estimare punctuala, precizata in Metoda statistica eye.
 
 Verifica UI, unitatile, centrul, Vref, pragul de ocupare, start/end offset si optiunile automate ale raportului Ansys. Jitterul si width 3-sigma folosesc crossing-urile la Vref, inclusiv pentru doua UI. Daca dispersia centrelor celulelor este sub jumatate de bin X, se afiseaza N/A si motivul in Precizie temporala eye: este o protectie conservatoare Signal Studio, nu o regula Ansys. Netezirea nu recupereaza coordonatele pierdute. Suma Population egala cu numarul esantioanelor confirma numararea, dar nu pastreaza pozitia exacta a fiecarui esantion in bin sau cronologia. Pastreaza waveform-ul original.
 
-Eye opening factor = (Amplitudine-Sigma0-Sigma1)/Amplitudine, separat de deschiderea observata/amplitudine. Eye rise/fall 20-80% necesita waveform cronologic; nu se confunda cu 10-90%. Ansys rafineaza intern crossing amplitude/time; documentatia nu publica detaliile algoritmului si ale benzii orizontale. Valorile din Population sunt estimari, nu echivalenta verificata cu AEDT. Referinta: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm. Din 1.2.1 marginile grilelor uniforme sunt reconstruite din centre cu jumatate de pas; masuratorile nu mai restrang artificial extinderea grilei. Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor.
+Eye opening factor = (Amplitudine-Sigma0-Sigma1)/Amplitudine, separat de deschiderea observata/amplitudine. Eye rise/fall 20-80% necesita waveform cronologic; nu se confunda cu 10-90%. Ansys rafineaza intern crossing amplitude/time; documentatia nu publica detaliile algoritmului si ale benzii orizontale. Valorile din Population sunt estimari, nu echivalenta verificata cu AEDT. Referinta: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm. Din 1.2.1 marginile grilelor uniforme sunt reconstruite din centre cu jumatate de pas; masuratorile nu mai restrang artificial extinderea grilei. Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor. EyeJitterP2P pe waveform foloseste prag exact (banda zero); Ansys foloseste o banda orizontala interna. Diferenta nu este declarata rezolvata integral. Pentru audit nativ: in AEDT, Add All Eye Measurements, apoi Tools > Run Script > scripts/export_aedt_eye_reference.py. Acesta exporta Legend si proprietatile disponibile intr-un folder nou langa proiect, fara simulare sau modificarea rapoartelor. Scriptul nu a fost executat pe AEDT Windows in acest mediu.
 
 Eye / comparatie / Decupeaza un ochi / interval X
 ------------------------------
@@ -1450,6 +1456,28 @@ Nivelurile, zgomotul si EyeHeight 3-sigma folosesc acum zona 40-60% UI, cu ponde
 Jitterul/width 3-sigma din grile grosiere pot fi N/A cu motiv in Precizie temporala eye. Este o protectie conservatoare a aplicatiei; un bin nu poate recupera pozitiile crossing-urilor din interior. Pentru rise/fall 20-80% este necesar waveform cronologic.
 Verifica aceleasi UI, Vref/cross amplitude, measurement point, delay, Start/End Offset. Rafinarea interna Ansys nu este publicata integral; nu garantam valori identice din Population. Comparatia tuturor celor 13 parametri este in teste/rezultate/masuratori_ansys/write/RAPORT_WRITE.txt.
 
+
+VERSIUNEA 1.3.2 - NUME/ORDINE ANSYS SI ORIGINAL CRONOLOGIC
+In modul Eye sunt primele aceleasi 13 caracteristici Ansys, de la EyeLevelZero la MinEyeHeight. EyeHeight NU este MinEyeHeight. Din Fonturi si continut tabel > Ansys: cele 13 caracteristici eye > Aplica poti izola exact aceste randuri.
+La import se cauta originalul referit de Population, inclusiv in folderul CSV/parinte. Fiecare celula se verifica prin reconstruire; nu este suficienta suma populatiilor. Daca originalul lipseste ori nu corespunde, ramane metoda de histograma cu limite explicite. Pastreaza originalul!
+Cu original verificat: crossing-uri interpolate, MinEyeHeight la fiecare centru UI, niveluri si dispersii pe toate UI-urile in fereastra 40-60%, fara rotunjirea prin grila. Referintele automate pot fi debifate pentru Vref si centru manuale. Sesiunile vechi isi pastreaza modul manual.
+Pe WRITE: MinEyeHeight 0.968209 V vs 0.9647 V Ansys, EyeWidth 2.346893 ns vs 2.3452 ns. Pe READ: MinEyeHeight 1.488937 V vs 1.4883 V. Comparatia tuturor parametrilor: teste/rezultate/masuratori_ansys/final/RAPORT_FINAL_WRITE_READ.txt.
+EyeJitterP2P ramane diferit, fiind un estimator la prag exact, iar Ansys utilizeaza histograme interne pe banda orizontala. Pentru audit complet: Add All Eye Measurements in AEDT, apoi Tools > Run Script > scripts/export_aedt_eye_reference.py. Utilitarul exporta Legend si proprietatile disponibile langa proiect, intr-un folder nou; nu ruleaza simularea si nu modifica proiectul. Executia nativa AEDT nu a fost verificata pe acest Mac.
+
+
+VERSIUNEA 1.3.3 - INTERPOLARE DE MASURARE PCHIP
+In Sincronizare > Interpolare masuratori eye poti alege PCHIP (fara overshoot) sau Liniara (compatibilitate). PCHIP este implicita pentru grafice noi; sesiunile vechi fara acest camp raman liniare. Se aplica la crossing-uri, MinEyeHeight si timpii 20-80%; nu este un filtru si nu modifica punctele/grila sau statisticile nivelurilor originale.
+Metoda locala este verificata fata de SciPy inclusiv pe timpi neuniformi/capete. Nu se interpoleaza peste goluri mai mari de un UI. Media fazelor pentru histograma este aritmetica dupa unwrap.
+Pe WRITE, EyeJitterRMS devine aproximativ 25.733 ps fata de 25.8 ps Ansys, reducand abaterea de la 1.09% la 0.26%. Comparatia tuturor celor 13 valori, inclusiv diferentele P2P ramase, este in teste/rezultate/masuratori_ansys/optimisation/RAPORT_OPTIMIZARE.txt. Nu se aplica factori alesi pentru a copia valorile din captura.
+
+Controale si setari / Interpolare masuratori eye
+--------------------------
+PCHIP interpoleaza local fara overshoot pentru crossing-uri, MinEyeHeight si timpii 20-80%. Nu filtreaza esantioanele, nu schimba grila afisata si nu recupereaza informatia lipsa din export. Liniara pastreaza modelul anterior. Metoda se salveaza per grafic; sesiunile vechi fara aceasta setare raman liniare.
+
+Controale si setari / Referinte automate eye (crossing + centru)
+------------------------------------------
+Pe waveform original verificat, crossing amplitude este estimata din intersectia fazelor medii rising/falling, iar measurement point este centrul UI. Debifeaza pentru Vref si centru manuale. Nu modifica limitele axelor. Este un estimator NRZ propriu, nu algoritmul privat AEDT.
+
 Controale si setari / Font text tabel
 ---------------
 Marimea textului tabelelor in pixeli; 0 preia fontul interfetei. Este independenta de fonturile axelor, legendei si markerilor si se salveaza pe grafic in sesiune.
@@ -1709,6 +1737,97 @@ Densitatea de export. Dimensiunile finale in pixeli, fundalul si calitatea sunt 
 Controale si setari / Paleta eye
 ----------
 turbo, viridis, inferno, plasma sau cividis. Controleaza densitatea originala; in modul Densitati colorate CH se folosesc culorile canalelor.
+
+Dictionar masuratori / EyeLevelZero
+------------
+Media nivelului zero din zona centrala 40-60% UI, sub crossing amplitude. Waveform: esantioane originale din toate UI-urile; Population: ponderile celulelor si suprapunerea ferestrei.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeLevelOne
+-----------
+Media nivelului unu din zona centrala 40-60% UI, deasupra crossing amplitude. Sursa efectiva este precizata in Metoda statistica eye.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeAmplitude
+------------
+Media nivelului 1 minus media nivelului 0, in fereastra statistica.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeHeight
+---------
+EyeHeight = (LevelOne-3*SigmaOne)-(LevelZero+3*SigmaZero), in fereastra 40-60% UI. Diferit de MinEyeHeight. Metoda si sursa efectiva sunt raportate separat.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeSignalToNoise
+----------------
+EyeSignalToNoise (Factor Q estimat) = (LevelOne-LevelZero)/(SigmaOne+SigmaZero). Nu este BER masurat.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeOpeningFactor
+----------------
+(Amplitudine-Sigma0-Sigma1)/Amplitudine. Formula statistica publicata AEDT; diferita de deschiderea observata/amplitudine.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeWidth
+--------
+EyeWidth = UI-6*EyeJitterRMS pentru NRZ periodic; pe histograma cu doua crossing-uri: diferenta mediilor minus 3*(SigmaStanga+SigmaDreapta). Diferit de MinEyeWidth.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeJitterP2P
+------------
+EyeJitterP2P: dispersia extrema a timpilor de crossing. Waveform: prag exact, interpolare liniara/PCHIP; Population: estimare pe bin-uri. Banda interna AEDT nu este publicata; metoda nu este declarata identica.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeJitterRMS
+------------
+EyeJitterRMS: deviatia standard a timpilor de crossing; pe waveform se folosesc toate fronturile originale modulo UI, fara binning.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeRiseTime
+-----------
+Media timpilor crossing 20-80% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor; nu este rise time 10-90%.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeFallTime
+-----------
+Media timpilor crossing 80-20% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / MinEyeWidth
+-----------
+MinEyeWidth: deschiderea orizontala minima la crossing amplitude. Pe waveform: UI minus dispersia extrema a crossing-urilor; fara waveform: gol intre celule ocupate, limitat de binning.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / MinEyeHeight
+------------
+MinEyeHeight: deschiderea verticala minima la EyeMeasurementPoint; pe waveform se interpoleaza fiecare UI cu metoda selectata (liniara/PCHIP). Fara waveform: aproximatie intre marginile celulelor Population, limitata de rezolutie. Nu este EyeHeight statistic.
+
+Grup: Eye / Ansys
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
 Dictionar masuratori / Minim
 -----
@@ -2011,20 +2130,6 @@ Numarul de fronturi folosite; concentratia de faza trebuie sa fie suficienta.
 Grup: Jitter observat (fara extrapolare BER)
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
-Dictionar masuratori / Jitter eye P2P (histograma)
----------------------------
-Dispersia temporala la Vref pe centrele bin-urilor. Un UI: circular; doua UI: doua crossing-uri separate, cu mediile eliminate. Limitata de binning.
-
-Grup: Jitter observat (fara extrapolare BER)
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Jitter eye RMS (histograma)
----------------------------
-Dispersia ponderata la Vref. Pentru doua crossing-uri se elimina separat media fiecaruia; fronturile crescatoare/descrescatoare raman combinate.
-
-Grup: Jitter observat (fara extrapolare BER)
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
 Dictionar masuratori / RJ separat
 ----------
 N/A: nu exista model de separare RJ/DJ implementat.
@@ -2060,44 +2165,9 @@ Dictionar masuratori / Rata NRZ configurata (bit/s)
 Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
 
-Dictionar masuratori / Eye height observat
--------------------
-Gol vertical intre celule ocupate, la centru/Vref. Aproximatie limitata de bin-uri; nu este EyeHeight statistic 3-sigma din Ansys.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye width observat
-------------------
-Gol orizontal intre celule ocupate, la Vref. Limitat de bin-uri; nu este EyeWidth statistic 3-sigma din Ansys.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
 Dictionar masuratori / Eye width / UI
 --------------
 Latimea observata impartita la UI configurat, x 100.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Nivel logic 0 estimat
----------------------
-Media ponderata sub Vref in fereastra centrala 40-60% UI. Bin-urile partiale contribuie proportional cu suprapunerea. Fara UI: coloana centrala.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Nivel logic 1 estimat
----------------------
-Media ponderata deasupra Vref in fereastra centrala 40-60% UI. Fara UI: coloana centrala.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Amplitudine eye
----------------
-Media nivelului 1 minus media nivelului 0, in fereastra statistica.
 
 Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
@@ -2112,48 +2182,6 @@ Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponi
 Dictionar masuratori / Zgomot nivel 1 RMS
 ------------------
 Dispersia ponderata a nivelului 1 in fereastra statistica; include ISI.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Factor Q estimat
-----------------
-(Media1-Media0)/(Sigma1+Sigma0), model binar. N/A daca dispersia este zero. Nu reprezinta BER masurat.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye height 3-sigma estimat
---------------------------
-Amplitudine eye - 3*(Sigma1+Sigma0), in fereastra 40-60% UI. Formula publicata AEDT; estimare limitata de binning si de centrul/Vref configurate. Fara rafinarea interna Ansys. Poate fi negativ.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye width 3-sigma estimat
--------------------------
-Diferenta mediilor crossing-urilor minus 3*(SigmaStanga+SigmaDreapta); pe un UI periodic: UI-6*Sigma. Limitat de binning si Vref, fara rafinarea AEDT.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye opening factor estimat
---------------------------
-(Amplitudine-Sigma0-Sigma1)/Amplitudine. Formula statistica publicata AEDT; diferita de deschiderea observata/amplitudine.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye rise time 20-80% estimat
-----------------------------
-Media timpilor crossing 20-80% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor; nu este rise time 10-90%.
-
-Grup: Eye / niveluri binare si statistici
-Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
-
-Dictionar masuratori / Eye fall time 80-20% estimat
-----------------------------
-Media timpilor crossing 80-20% din waveform cronologic. Indisponibil din Population fara ordinea fronturilor.
 
 Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
@@ -2259,6 +2287,48 @@ Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponi
 Dictionar masuratori / Populatie eye totala
 --------------------
 Suma ponderilor histogramei afisate.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Interpolare efectiva eye
+------------------------
+Metoda efectiva pentru crossing-uri si measurement point: linear sau pchip. Nu este netezirea vizuala si nu modifica punctele originale.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / EyeCrossingAmplitude
+--------------------
+Tensiunea efectiva pentru masuratorile orizontale; auto sau manuala, conform metodei afisate.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Referinte masurare eye
+----------------------
+Algoritmul de alegere a centrului si crossing amplitude; metoda proprie NRZ, nu rafinarea privata AEDT.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Sursa masuratorilor eye
+-----------------------
+Waveform-ul original este acceptat numai dupa reconstructia identica a tuturor celulelor Population. Fara sursa verificata se pastreaza estimarile grilei.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Esantioane waveform pentru eye
+------------------------------
+Numarul esantioanelor cronologice originale folosite pentru masuratori, fara decimare.
+
+Grup: Eye / niveluri binare si statistici
+Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.
+
+Dictionar masuratori / Fronturi pentru eye
+-------------------
+Numarul crossing-urilor interpolate la tensiunea efectiva.
 
 Grup: Eye / niveluri binare si statistici
 Gasesti valoarea in Legenda / caracteristici. N/A indica o masuratoare indisponibila; pentru detalii cauta model timing sau sectiunea de masuratori din ghid.

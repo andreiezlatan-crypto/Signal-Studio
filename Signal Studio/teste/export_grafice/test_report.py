@@ -27,8 +27,8 @@ class ReportExportTests(unittest.TestCase):
         _,_,report=self.make();rows=marker_rows(report)
         self.assertEqual(rows,[('M1','0.5','300')])
         values=dict(measurement_rows(report,'essential'))
-        self.assertIn('140.000',values['Jitter P2P (hist.)'])
-        self.assertEqual(values['Eye width observat'],'N/A')
+        self.assertEqual(values['EyeJitterP2P'],'0.140000 ns')
+        self.assertEqual(values['MinEyeWidth'],'N/A')
 
     def test_panels_are_outside_plot_and_live_state_is_restored(self):
         figure,ax,report=self.make();original=tuple(figure.axes);engine=figure.get_layout_engine()

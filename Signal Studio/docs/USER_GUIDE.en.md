@@ -1,4 +1,4 @@
-# Signal Studio 1.3.1 — User guide
+# Signal Studio 1.3.3 — User guide
 
 ## Select table rows, hide N/A and set independent fonts
 
@@ -8,15 +8,33 @@ Set X axis, Y axis, legend and marker fonts independently in points. Table text 
 
 Export offers separate final X/Y pixel sizes and its own table-content/N/A options. Its defaults preserve older shared-axis-font settings. On-screen row filters do not silently change the exported table; choose export measurements in Export when required.
 
+## Measurement interpolation: PCHIP or linear
+
+Under Synchronisation, Eye measurement interpolation selects Linear (compatibility) or PCHIP (no overshoot). New plots default to PCHIP when verified original samples are available; older sessions without this field retain linear interpolation. The setting is independent of display smoothing and is saved per plot. It applies to crossing times, minimum vertical opening at measurement instants and 20–80% transition times. Voltage means/noise still use the original 40–60% UI samples; no point is discarded or smoothed.
+
+Local PCHIP is checked against SciPy on nonuniform grids, two/three-point cases and boundary segments. It preserves monotonicity without overshoot and avoids allocating coefficients for an entire multimillion-point spline. Exact candidate-segment indexing speeds crossing searches without removing any eligible edge. Gaps longer than one UI are not interpolated; observed endpoint samples remain valid. The histogram centre uses an arithmetic mean after phase unwrapping; circular statistics only choose the unwrap branch.
+
+Interpolation remains a model of the exported samples. It cannot recover unpublished AEDT histograms or missing native samples, and does not establish exact AEDT equivalence. On WRITE the RMS timing estimate changes from about 25.518 ps (linear) to 25.733 ps (PCHIP), compared with AEDT 25.8 ps. All 13 parameters on WRITE and READ, including residual P2P differences and timings, are in `teste/rezultate/masuratori_ansys/optimisation/`. Reproduce with `python -m teste.masuratori_ansys.optimisations_interpolation` when the original user files are available.
+
+Reference: [SciPy PCHIP method and shape-preservation guarantees](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.PchipInterpolator.html).
+
 ## Comparing measurements with AEDT
 
-Since 1.3.1, NRZ levels, rail noise and 3-sigma height use the middle 40–60% UI window at the configured eye centre. Partial native columns are weighted by their overlap. Without UI the method explicitly falls back to one column. Height = amplitude − 3(σ0+σ1); opening factor = (amplitude − σ0 − σ1)/amplitude. Observed height/width remain separate bin-gap estimates, closer to minimum openings.
+Eye tables now lead with the same 13 names and order as AEDT: EyeLevelZero, EyeLevelOne, EyeAmplitude, EyeHeight, EyeSignalToNoise, EyeOpeningFactor, EyeWidth, EyeJitterP2P, EyeJitterRMS, EyeRiseTime, EyeFallTime, MinEyeWidth, MinEyeHeight. The Fonts and table content dialog offers an Ansys preset selecting exactly those rows, including unavailable values; click Apply. Custom row filters remain per plot.
 
-Timing estimates use the configured Vref and separate crossing clusters for two-UI grids. If the discrete timing sigma is below half an X bin, jitter and statistical width are unavailable with an explanation in Eye timing precision. This conservative Signal Studio guard is not an AEDT rule. Smoothing cannot restore within-bin coordinates. A complete Population count preserves contributions, not chronology or original sample coordinates. Keep the original waveform for accurate timing analysis. Chronological eye rise/fall use 20–80% thresholds; generic waveform rise/fall use 10–90%.
+EyeHeight is the statistical 3-sigma opening; MinEyeHeight is the minimum vertical opening. EyeWidth and MinEyeWidth likewise have different definitions. General waveform RMS and voltage P2P follow the eye table rather than appearing first. Exports and the full characteristics panel use the same canonical names. The 13 values use explicit axis units (by default V/ns) with six decimals, avoiding automatic switches to mV/ps when comparing with AEDT; internal SI values are unchanged.
 
-Check identical source, UI, units, centre, Vref, start/end offsets and automatic report options. AEDT internally refines crossing amplitude/time; its published help does not specify the exact refinement or horizontal strip width. These are explicit histogram estimates, not verified AEDT equivalence. On the supplied WRITE case, height changes from 0.813592 V to 0.667260 V, compared with 0.6760 V in the AEDT screenshot. Other residual differences are documented in the comparison report.
+Normal background import searches for the original chronological waveform referenced by Population metadata, also checking its folder and parent for a portable copy. It is accepted only after reproducing every native Population cell. New Population metadata also records the original SHA256 and import options. Missing, modified or incompatible originals never silently replace measurements. Original-source analysis avoids Population timing/voltage quantisation and counts all original samples in the central 40–60% of every UI, pooling both bit parities. Minimum height is interpolated at each measurement instant; crossings use linear interpolation without display smoothing. The existing grid remains the graph source.
 
-Reference: [AEDT 2026 R1 eye measurements](https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm).
+Automatic eye references use the intersection of mean rising/falling phase curves and the UI centre. This independent NRZ estimator is not AEDT's private refinement algorithm. Uncheck Automatic eye references to retain manual Vref and measurement point. New sessions save this flag; older sessions retain their manual references. Plot limits, fonts, rendering and export do not change numerical results.
+
+When an original is unavailable, histogram estimates remain labelled by their method. Bin-gap openings approximate minimum openings; insufficient timing resolution remains unavailable. Population preserves contribution counts, not within-cell coordinates or edge order.
+
+Residual differences remain explicit: exact-threshold crossing P2P is not necessarily the same estimator as AEDT's finite horizontal-strip histogram. An AEYEPROBE plot CSV does not include that internal histogram or all measurement settings. On the supplied WRITE case, MinEyeHeight is 0.968209 V versus AEDT 0.9647 V; EyeWidth is 2.346893 ns versus 2.3452 ns. The complete READ/WRITE comparison includes every residual, not only improved values, in `teste/rezultate/masuratori_ansys/final/`.
+
+For native audit on Windows: display Add All Eye Measurements in AEDT, then run `scripts/export_aedt_eye_reference.py` with Tools > Run Script. It requires no external Python packages and exports existing Legend tables and available properties to a unique folder beside the project. It neither runs a simulation nor edits/saves reports. Property failures are recorded, not guessed. Its API contract is tested with mocks; native AEDT execution has not been validated from this macOS environment.
+
+References: [AEDT eye measurements](https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm), [native Legend export API](https://aedt.docs.pyansys.com/version/stable/API/visualization/_autosummary/ansys.aedt.core.visualization.report.standard.Standard.export_table_to_file.html).
 
 ## Extract one eye from a multi-eye histogram
 

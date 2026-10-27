@@ -18,7 +18,7 @@ def check():
                                    [1.489768470163788,1.1982316017047325,2.34375,78.125],rtol=1e-8)
         assert m['eye_total_population']==8388576
         labels=[w.panel(1).table.item(row,0).text() for row in range(w.panel(1).table.rowCount())]
-        assert 'Eye height 3-sigma estimat' in labels[:8]
+        assert 'EyeHeight' in labels[:8]
         out=Path(__file__).resolve().parents[2]/'teste/rezultate/masuratori_ansys/giovi';out.mkdir(parents=True,exist_ok=True)
         w.grab().save(str(out/'signal_studio_corectat.png'))
         print('GIOVI GUI OK: native-grid height/width, explicit 3-sigma estimate, UI=2500 ps, full population and both reference-zero translations.')

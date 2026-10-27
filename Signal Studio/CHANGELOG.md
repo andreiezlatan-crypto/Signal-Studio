@@ -1,5 +1,26 @@
 # Version history / Istoric versiuni
 
+## 1.3.3 — 2026-10-27
+
+- Interpolare de masurare selectabila Liniara/PCHIP pentru waveform original. PCHIP pastreaza monotonia si nu produce overshoot; se aplica crossing-urilor, measurement point/MinEyeHeight si timpilor 20–80%, fara filtrarea punctelor originale.
+- Implementare locala, verificata fata de SciPy inclusiv la capete si timpi neuniformi; evita construirea unui spline complet pentru milioane de puncte.
+- Indexarea exacta a segmentelor candidate evita scanari repetate la cautarea crossing amplitude si a pragurilor 20–80%. Nu se elimina esantioane sau fronturi. Cache-ul include metoda de interpolare si setarile manuale.
+- Corectie de momente: media circulara alege numai ramura de faza; centrul histogramei se calculeaza cu media aritmetica dupa unwrap.
+- Nu se interpoleaza peste goluri mai mari de un UI; esantioanele observate la marginile lor raman disponibile si nu sunt deformate de vecinii de peste gol.
+- PCHIP este implicita pentru grafice noi; sesiunile fara noul camp se restaureaza cu metoda liniara. Unitati, axe manuale, numele/ordinea celor 13 parametri si fisierele sursa sunt pastrate.
+- Comparatie reproductibila pentru toate cele 13 caracteristici pe WRITE si READ in teste/rezultate/masuratori_ansys/optimisation/. Eroarea RMS pe WRITE scade de la aproximativ 1.09% la 0.26%; diferentele P2P ramase sunt explicit raportate, fara factori de corectie alesi dupa capturi.
+
+## 1.3.2 — 2026-10-27
+
+- Aceleasi 13 denumiri si aceeasi ordine ca Ansys in tabelele Eye, caracteristicile complete si export. EyeHeight statistic este separat clar de MinEyeHeight; la fel pentru latime. Cheile interne raman compatibile cu sesiunile existente.
+- Preset de tabel Ansys cu exact cele 13 randuri, inclusiv N/A. Filtrele personalizate raman disponibile. Valorile folosesc unitatile explicite ale axelor (implicit V/ns) si sase zecimale, fara schimbarea datelor SI.
+- Importul in fundal poate lega waveform-ul original numai dupa reconstructia identica a tuturor celulelor Population; suporta grile sparse, metadate vechi si cautare portabila in folder/parinte. Sursele noi sunt legate si prin SHA256/optiuni de import.
+- Masuratori pe esantioanele cronologice originale, fara cuantizarea Population, pooling al tuturor UI-urilor, statistici de tensiune stabile numeric si crossing-uri interpolate liniar. Graficul pastreaza sursa sa vizuala.
+- Crossing/measurement point automate prin estimator NRZ propriu si mod manual separat; rezultatele sunt memorate per setari. Sesiunile vechi isi pastreaza referintele manuale; limitele axelor nu sunt resetate.
+- WRITE: MinEyeHeight 0.968209 V fata de 0.9647 V Ansys, EyeWidth 2.346893 ns fata de 2.3452 ns. READ: MinEyeHeight 1.488937 V fata de 1.4883 V. Raport reproductibil pentru toate cele 13 valori pe ambele cazuri.
+- Diferentele EyeJitterP2P si ale altor estimatori sunt raportate explicit; nu se declara identitate cu rafinarea/histogramele interne AEDT si nu se ajusteaza algoritmul dupa capturi.
+- Utilitar pentru exportul Legend/proprietatilor native din AEDT Windows, fara simulare sau editarea proiectului; contract API testat, executie nativa neverificata aici.
+
 ## 1.3.1 — 2026-10-27
 
 - Corectie numerica NRZ: nivelurile, zgomotul, Q-ul si EyeHeight 3-sigma folosesc fereastra 40–60% UI, nu o singura coloana. Bin-urile partiale contribuie proportional; fereastra incompleta nu produce valori inventate.

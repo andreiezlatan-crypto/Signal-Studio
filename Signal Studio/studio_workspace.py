@@ -12,6 +12,7 @@ from ansys_lossless_tab import AnsysLosslessTab
 from characteristics_panel import GROUPS, format_value
 from studio_theme import STYLESHEET, setup_native_theme, icon
 from table_view import style_table,MeasurementTable
+from eye_measurements import ordered_metric_keys
 
 COMPACT="""
 QToolBar {padding:2px; spacing:2px; border-radius:9px;}
@@ -129,13 +130,14 @@ class GraphPanel(Q.QWidget):
     def update_metrics(self,metrics):
         first=["peak_to_peak_v","rms_v","frequency_hz","period_jitter_pp_s","period_jitter_rms_s",
                "eye_height_observed_v","eye_height_3sigma_v","eye_width_3sigma_s","eye_width_observed_s","eye_hist_jitter_pp_s","mask_status"]
-        keys=[key for key in first if key in metrics]+[key for key in metrics if key not in first]
+        keys=(ordered_metric_keys(metrics,True) if self.studio.mode.currentText()=="Eye diagram" else
+              [key for key in first if key in metrics]+[key for key in metrics if key not in first])
         keys=[key for key in keys if self.studio.table_preferences.accepts(key,metrics[key])]
         style_table(self.table,self.studio.table_font.value())
         scroll=self.table.verticalScrollBar().value();self.table.setRowCount(len(keys))
         for row,key in enumerate(keys):
             label=Q.QTableWidgetItem(LABELS.get(key,key));label.setToolTip(DEFINITIONS.get(key,key))
-            self.table.setItem(row,0,label);self.table.setItem(row,1,Q.QTableWidgetItem(format_value(key,metrics[key])))
+            self.table.setItem(row,0,label);self.table.setItem(row,1,Q.QTableWidgetItem(format_value(key,metrics[key],self.studio.xunit.currentText(),self.studio.yunit.currentText())))
         self.table.fit_contents()
         self.table.verticalScrollBar().setValue(scroll)
 

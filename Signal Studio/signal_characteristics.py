@@ -182,25 +182,26 @@ def eye_characteristics(hist,xe,ye,center,vref,ui=None):
     return result
 
 
-def eye_transition_times(t,v,level_zero,level_one,ui):
+def eye_transition_times(t,v,level_zero,level_one,ui,crossing_fn=None):
     """Chronological 20/80 threshold crossings, mean time of complete edges.
 
     This is an explicit interpolated-waveform estimate, not AEDT histogram
     refinement. Incomplete excursions and edges longer than one UI are excluded.
     """
     result={}
+    find_crossings=crossing_fn or crossings
     if not level_one>level_zero or not ui>0:return result
     low=level_zero+.2*(level_one-level_zero);high=level_zero+.8*(level_one-level_zero)
     for key,start,end,direction in (("eye_rise_20_80_s",low,high,"rising"),
                                     ("eye_fall_80_20_s",high,low,"falling")):
-        starts=crossings(t,v,start,direction);ends=crossings(t,v,end,direction)
+        starts=find_crossings(t,v,start,direction);ends=find_crossings(t,v,end,direction)
         indices=np.searchsorted(ends,starts,side="right");valid=indices<len(ends)
         starts=starts[valid];indices=indices[valid]
         if len(starts):
             durations=ends[indices]-starts
             # Only the last start before a completion belongs to that edge.
             unique=np.r_[indices[1:]!=indices[:-1],True]
-            reverse=crossings(t,v,start,"falling" if direction=="rising" else "rising")
+            reverse=find_crossings(t,v,start,"falling" if direction=="rising" else "rising")
             reverse_idx=np.searchsorted(reverse,starts,side="right")
             next_reverse=np.full(len(starts),np.inf)
             keep=reverse_idx<len(reverse);next_reverse[keep]=reverse[reverse_idx[keep]]

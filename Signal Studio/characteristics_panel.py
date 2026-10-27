@@ -4,6 +4,7 @@ from localization import LocalizedComboBox, tr
 from table_view import TablePreferences,unavailable
 from matplotlib.ticker import EngFormatter
 from signal_characteristics import MODELS
+from eye_measurements import EYE_FIELDS,EYE_KEYS,EYE_LABELS,format_eye_value
 
 # key, display name, definition
 GROUPS={
@@ -108,7 +109,32 @@ GROUPS={
 }
 
 
-def format_value(key,value):
+# One definition/name/order for screen tables, the field chooser and exports.
+_original_rows={key:(label,note) for rows in GROUPS.values() for key,label,note in rows}
+_eye_definitions={
+    "eye_q_factor":"EyeSignalToNoise (Factor Q estimat) = (LevelOne-LevelZero)/(SigmaOne+SigmaZero). Nu este BER masurat.",
+    "eye_height_3sigma_v":"EyeHeight = (LevelOne-3*SigmaOne)-(LevelZero+3*SigmaZero), in fereastra 40-60% UI. Diferit de MinEyeHeight. Metoda si sursa efectiva sunt raportate separat.",
+    "eye_height_observed_v":"MinEyeHeight: deschiderea verticala minima la EyeMeasurementPoint; pe waveform se interpoleaza fiecare UI cu metoda selectata (liniara/PCHIP). Fara waveform: aproximatie intre marginile celulelor Population, limitata de rezolutie. Nu este EyeHeight statistic.",
+    "eye_width_observed_s":"MinEyeWidth: deschiderea orizontala minima la crossing amplitude. Pe waveform: UI minus dispersia extrema a crossing-urilor; fara waveform: gol intre celule ocupate, limitat de binning.",
+    "eye_hist_jitter_pp_s":"EyeJitterP2P: dispersia extrema a timpilor de crossing. Waveform: prag exact, interpolare liniara/PCHIP; Population: estimare pe bin-uri. Banda interna AEDT nu este publicata; metoda nu este declarata identica.",
+    "eye_hist_jitter_rms_s":"EyeJitterRMS: deviatia standard a timpilor de crossing; pe waveform se folosesc toate fronturile originale modulo UI, fara binning.",
+    "eye_level_zero_v":"Media nivelului zero din zona centrala 40-60% UI, sub crossing amplitude. Waveform: esantioane originale din toate UI-urile; Population: ponderile celulelor si suprapunerea ferestrei.",
+    "eye_level_one_v":"Media nivelului unu din zona centrala 40-60% UI, deasupra crossing amplitude. Sursa efectiva este precizata in Metoda statistica eye.",
+    "eye_width_3sigma_s":"EyeWidth = UI-6*EyeJitterRMS pentru NRZ periodic; pe histograma cu doua crossing-uri: diferenta mediilor minus 3*(SigmaStanga+SigmaDreapta). Diferit de MinEyeWidth.",
+}
+GROUPS={"Eye / Ansys":[(key,name,_eye_definitions.get(key,_original_rows[key][1])) for key,name in EYE_FIELDS],
+        **{group:[(key,label,note) for key,label,note in rows if key not in EYE_KEYS] for group,rows in GROUPS.items()}}
+GROUPS["Eye / niveluri binare si statistici"] += [
+    ("eye_interpolation","Interpolare efectiva eye","Metoda efectiva pentru crossing-uri si measurement point: linear sau pchip. Nu este netezirea vizuala si nu modifica punctele originale."),
+    ("eye_crossing_amplitude_v","EyeCrossingAmplitude","Tensiunea efectiva pentru masuratorile orizontale; auto sau manuala, conform metodei afisate."),
+    ("eye_reference_status","Referinte masurare eye","Algoritmul de alegere a centrului si crossing amplitude; metoda proprie NRZ, nu rafinarea privata AEDT."),
+    ("eye_measurement_source","Sursa masuratorilor eye","Waveform-ul original este acceptat numai dupa reconstructia identica a tuturor celulelor Population. Fara sursa verificata se pastreaza estimarile grilei."),
+    ("eye_source_samples","Esantioane waveform pentru eye","Numarul esantioanelor cronologice originale folosite pentru masuratori, fara decimare."),
+    ("eye_crossing_edges","Fronturi pentru eye","Numarul crossing-urilor interpolate la tensiunea efectiva.")]
+
+def format_value(key,value,time_unit="ns",voltage_unit="V"):
+    eye_text=format_eye_value(key,value,time_unit,voltage_unit)
+    if eye_text is not None:return eye_text
     if unavailable(value):return "N/A"
     if isinstance(value,bool):return "Da" if value else "Nu"
     if isinstance(value,(int,float)):
@@ -142,7 +168,7 @@ class CharacteristicsPanel(Q.QWidget):
         self.note=Q.QLabel("N/A = masuratoare indisponibila sau model nepotrivit. Valorile folosesc datele integrale.")
         self.note.setWordWrap(True);layout.addWidget(self.note)
 
-    def update_values(self,data,metrics,eye_mode):
+    def update_values(self,data,metrics,eye_mode,time_unit="ns",voltage_unit="V"):
         scroll=self.tree.verticalScrollBar().value()
         collapsed={self.tree.topLevelItem(i).text(0) for i in range(self.tree.topLevelItemCount())
                    if not self.tree.topLevelItem(i).isExpanded()}
@@ -163,7 +189,7 @@ class CharacteristicsPanel(Q.QWidget):
                     if data.kind=="eye" and group in ("Timing si impulsuri (waveform)","Captura si esantionare") and key not in ("point_count","population","offset_s"):
                         reason="N/A: eye-grid fara ordine temporala. "+definition
                     else:reason="N/A: model neales, date insuficiente sau masuratoare neimplementata. "+definition
-                item=Q.QTreeWidgetItem(parent,[label,format_value(key,value),reason])
+                item=Q.QTreeWidgetItem(parent,[label,format_value(key,value,time_unit,voltage_unit),reason])
                 item.setData(0,QtCore.Qt.UserRole,key)
                 for col in range(3):item.setToolTip(col,reason)
         self.filter_rows();self.tree.verticalScrollBar().setValue(scroll)

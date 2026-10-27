@@ -12,6 +12,8 @@ from appearance import install_appearance,palette
 
 ROOT=Path(__file__).resolve().parent
 CONTROL_HELP={
+"eye_interpolation":('Interpolare masuratori eye','PCHIP interpoleaza local fara overshoot pentru crossing-uri, MinEyeHeight si timpii 20-80%. Nu filtreaza esantioanele, nu schimba grila afisata si nu recupereaza informatia lipsa din export. Liniara pastreaza modelul anterior. Metoda se salveaza per grafic; sesiunile vechi fara aceasta setare raman liniare.'),
+"eye_auto_measure":('Referinte automate eye (crossing + centru)','Pe waveform original verificat, crossing amplitude este estimata din intersectia fazelor medii rising/falling, iar measurement point este centrul UI. Debifeaza pentru Vref si centru manuale. Nu modifica limitele axelor. Este un estimator NRZ propriu, nu algoritmul privat AEDT.'),
 "table_font":('Font text tabel','Marimea textului tabelelor in pixeli; 0 preia fontul interfetei. Este independenta de fonturile axelor, legendei si markerilor si se salveaza pe grafic in sesiune.'),
 "title_font":('Font titlu','Marimea titlului graficului in puncte. Se pastreaza pe grafic in sesiune; la export poti alege separat marimea finala in pixeli.'),
 "legend_font":('Font legenda','Marimea legendei graficului in puncte. Fontul legendei exportate poate fi ales separat in pixeli.'),
@@ -114,13 +116,21 @@ def build_articles():
         'Exportul are propriile filtre si fonturi finale in pixeli, inclusiv X/Y separate; filtrul de pe ecran nu modifica automat selectia de export.',
         'Tabele'),
         Article('Diferente fata de Ansys: EyeHeight si MinEyeHeight',
+        'Din 1.3.3, Interpolare masuratori eye permite PCHIP fara overshoot sau metoda Liniara. PCHIP este implicita pentru grafice noi cu waveform original verificat; sesiunile vechi pastreaza modelul anterior. '
+        'Nivelurile si zgomotul raman calculate din esantioanele originale, iar crossing-urile si punctele de masurare folosesc modelul ales. Este o estimare din datele exportate, nu o reconstructie a datelor interne Ansys.\n\n'
+        'Din 1.3.2, modul Eye pune primele cele 13 nume Ansys, in aceeasi ordine: EyeLevelZero, EyeLevelOne, EyeAmplitude, EyeHeight, EyeSignalToNoise, EyeOpeningFactor, EyeWidth, EyeJitterP2P, EyeJitterRMS, EyeRiseTime, EyeFallTime, MinEyeWidth, MinEyeHeight. '
+        'Valorile celor 13 randuri folosesc explicit unitatile axelor (implicit V/ns), cu sase zecimale, pentru comparatie directa; nu se schimba datele SI. Din Fonturi si continut tabel, presetul Ansys: cele 13 caracteristici eye selecteaza exact aceste randuri, inclusiv N/A; apasa Aplica.\n\n'
+        'La importul normal, originalul din metadatele Population este cautat si verificat in fundal: toate celulele trebuie reconstruite identic. Daca trece verificarea, masuratorile folosesc waveform-ul original, nu bin-urile, iar graficul pastreaza grila Population. '
+        'Pastreaza originalul la calea din metadate sau langa CSV/folderul lui. Daca lipseste ori nu corespunde, se pastreaza estimarile histogramei si se afiseaza motivul. '
+        'Cu waveform verificat, MinEyeHeight se interpoleaza la centrul fiecarui UI, iar jitterul si MinEyeWidth folosesc crossing-urile originale. Nivelurile folosesc toate UI-urile, nu doar paritatea selectata de o grila de doua UI. '
+        'Referinte automate eye poate fi debifat pentru Vref/centru manuale; sesiunile vechi fara acest comutator isi pastreaza referintele manuale.\n\n'
         'Compara mai intai aceeasi caracteristica. In Signal Studio, Eye height/width observat sunt goluri intre celulele ocupate ale histogramei, la centru/Vref. '
         'Sunt aproximatii ale deschiderilor minime, limitate de binning. Din 1.3.1, nivelurile, zgomotul si inaltimea 3-sigma folosesc fereastra centrala 40-60% UI, cu bin-urile partiale ponderate proportional. Cu UI lipsa se foloseste o estimare punctuala, precizata in Metoda statistica eye.\n\n'
         'Verifica UI, unitatile, centrul, Vref, pragul de ocupare, start/end offset si optiunile automate ale raportului Ansys. '
         'Jitterul si width 3-sigma folosesc crossing-urile la Vref, inclusiv pentru doua UI. Daca dispersia centrelor celulelor este sub jumatate de bin X, se afiseaza N/A si motivul in Precizie temporala eye: este o protectie conservatoare Signal Studio, nu o regula Ansys. Netezirea nu recupereaza coordonatele pierdute. Suma Population egala cu numarul esantioanelor confirma numararea, '
         'dar nu pastreaza pozitia exacta a fiecarui esantion in bin sau cronologia. Pastreaza waveform-ul original.\n\n'
         'Eye opening factor = (Amplitudine-Sigma0-Sigma1)/Amplitudine, separat de deschiderea observata/amplitudine. Eye rise/fall 20-80% necesita waveform cronologic; nu se confunda cu 10-90%. Ansys rafineaza intern crossing amplitude/time; documentatia nu publica detaliile algoritmului si ale benzii orizontale. Valorile din Population sunt estimari, nu echivalenta verificata cu AEDT. Referinta: https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm. Din 1.2.1 marginile grilelor uniforme sunt reconstruite din centre cu jumatate de pas; masuratorile nu mai restrang artificial extinderea grilei. '
-        'Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor.',
+        'Nu se aplica factori de corectie pentru a forta potrivirea rezultatelor. EyeJitterP2P pe waveform foloseste prag exact (banda zero); Ansys foloseste o banda orizontala interna. Diferenta nu este declarata rezolvata integral. Pentru audit nativ: in AEDT, Add All Eye Measurements, apoi Tools > Run Script > scripts/export_aedt_eye_reference.py. Acesta exporta Legend si proprietatile disponibile intr-un folder nou langa proiect, fara simulare sau modificarea rapoartelor. Scriptul nu a fost executat pe AEDT Windows in acest mediu.',
         'Masuratori'),
         Article('Decupeaza un ochi / interval X',
         'Selecteaza eye-grid-ul si apasa Vizualizare > Decupeaza un ochi / interval X. Detectarea propune o repetitie geometrica; limitele originale X se pot introduce manual in ns. '

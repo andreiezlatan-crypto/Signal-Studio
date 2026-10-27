@@ -40,6 +40,9 @@ from eye_comparison import native_grid, draw_channel_eye
 from export_settings import ExportSettings, export_figure, tag_artist
 from export_dialog import ExportDialog
 from signal_characteristics import waveform_characteristics, eye_characteristics, eye_transition_times, MODELS
+from eye_measurements import EYE_KEYS,EYE_LABELS,ordered_metric_keys,format_eye_value
+from population_source import link_population_source
+from eye_waveform import WaveformEyeSource
 from characteristics_panel import CharacteristicsPanel
 from ansys_eye_import import ansys_header
 from convert_eye_csv_for_ansys import open_text, detect_delimiter, _kind, TIME_UNITS, VOLT_UNITS
@@ -345,6 +348,18 @@ class Studio(Q.QMainWindow):
         explain.setWordWrap(True); timing.addRow(explain)
         self.vref=self.spin(timing,"Vref / prag date (V)",0,-1e9,1e9,6)
         self.eye_center=self.spin(timing,"Centru masurare eye (ps)",200,-1e18,1e18,6)
+        self.eye_interpolation=LocalizedComboBox()
+        self.eye_interpolation.addItem("Liniara (compatibilitate)","linear")
+        self.eye_interpolation.addItem("PCHIP (fara overshoot)","pchip")
+        self.eye_interpolation.setCurrentIndex(1)
+        self.eye_interpolation.setToolTip("Model pentru crossing-uri si MinEyeHeight pe waveform original. PCHIP pastreaza forma si monotonia; nu filtreaza punctele si nu modifica grila afisata.")
+        timing.addRow("Interpolare masuratori eye",self.eye_interpolation)
+        self.eye_interpolation.currentIndexChanged.connect(self.schedule)
+        self.eye_auto_measure=Q.QCheckBox("Referinte automate eye (crossing + centru)")
+        self.eye_auto_measure.setChecked(True)
+        self.eye_auto_measure.setToolTip("Pe waveform original: intersectia fazelor medii rising/falling si centrul UI. Debifeaza pentru Vref si centru manuale. Metoda proprie, fara rafinarea privata AEDT.")
+        timing.addRow(self.eye_auto_measure)
+        self.eye_auto_measure.toggled.connect(self.schedule)
         self.occupancy=self.spin(timing,"Populatie minima ocupata",1,1e-12,1e15,6)
 
         masks=tab("Masca")
@@ -634,7 +649,7 @@ class Studio(Q.QMainWindow):
         self.loading+=1; self.statusBar().showMessage("Se incarca: "+str(path))
         def work():
             try:
-                data=load_signal(path,**(options or {}))
+                data=link_population_source(load_signal(path,**(options or {})))
                 self.results.put((data,restore,None))
             except Exception as exc: self.results.put((None,None,str(exc)))
         self.loader.submit(work)
@@ -879,6 +894,29 @@ class Studio(Q.QMainWindow):
             xs=TIME_SCALES[self.xunit.currentText()]; ys=VOLT_SCALES[self.yunit.currentText()]
             self.metrics={"name":data.name,"kind":data.kind,"point_count":int(data.t.size),
                           "offset_s":data.offset,**weighted_stats(data.v,data.w)}
+            exact_eye=None
+            raw_source=data.eye_source
+            if self.mode.currentText()=="Eye diagram" and self.reference() is None:
+                if data.kind=="waveform":
+                    if raw_source is None:
+                        raw_source=WaveformEyeSource(data.t,data.v,path=data.path)
+                        data.eye_source=raw_source
+                if raw_source is not None:
+                    try:
+                        exact_eye=raw_source.measure(self.ui.value()*1e-12,
+                            self.eye_center.value()*1e-12-data.offset,self.vref.value(),self.eye_auto_measure.isChecked(),self.eye_interpolation.currentData())
+                        for key in ("eye_center_s","eye_window_start_s","eye_window_end_s","eye_crossing_left_s","eye_crossing_right_s"):
+                            if key in exact_eye:exact_eye[key]+=data.offset
+                        if self.eye_auto_measure.isChecked():
+                            for widget,key,scale in ((self.eye_center,"eye_center_s",1e12),(self.vref,"vref_v",1.)):
+                                if key in exact_eye:
+                                    blocked=widget.blockSignals(True);widget.setValue(exact_eye[key]*scale);widget.blockSignals(blocked)
+                    except ValueError as exc:
+                        self.metrics['eye_measurement_source']=str(exc)
+                else:self.metrics['eye_measurement_source']=data.eye_source_status or "Population fara waveform original verificat; estimari limitate de binning."
+            self.eye_interpolation.setEnabled(exact_eye is not None)
+            self.vref.setEnabled(not (exact_eye is not None and self.eye_auto_measure.isChecked()))
+            self.eye_center.setEnabled(not (exact_eye is not None and self.eye_auto_measure.isChecked()))
             model=self.characteristics.model.currentText()
             if data.kind=="waveform":
                 self.metrics.update(waveform_characteristics(data,self.vref.value(),self.ui.value()*1e-12,
@@ -955,9 +993,15 @@ class Studio(Q.QMainWindow):
                                                period=ui if data.kind=="waveform" else None))
                 self.metrics.update(eye_characteristics(hist,xe,ye,self.eye_center.value()*1e-12,
                                                        self.vref.value(),ui))
-                if data.kind=="waveform" and self.metrics.get("eye_amplitude_v",0)>0:
+                if data.kind=="waveform" and exact_eye is None and self.metrics.get("eye_amplitude_v",0)>0:
                     self.metrics.update(eye_transition_times(data.t,data.v,
                         self.metrics["eye_level_zero_v"],self.metrics["eye_level_one_v"],ui))
+                if exact_eye is not None:
+                    # Clear histogram estimates before installing original-source
+                    # measurements: a failed calculation must not leave stale rails.
+                    for key in EYE_KEYS:self.metrics[key]=exact_eye.get(key)
+                    self.metrics.update(exact_eye)
+                for key in EYE_KEYS:self.metrics.setdefault(key,None)
                 width=self.metrics.get("eye_width_observed_s")
                 if width is not None:self.metrics["eye_width_percent"]=100*width/ui
                 height=self.metrics.get("eye_height_observed_v");amplitude=self.metrics.get("eye_amplitude_v")
@@ -1118,6 +1162,7 @@ class Studio(Q.QMainWindow):
         priority=["mask_status","opening_limits_result","peak_to_peak_v","eye_height_observed_v",
                   "eye_height_3sigma_v","eye_width_3sigma_s","eye_width_observed_s","eye_height_margin_v","eye_width_margin_s","mask_population_hits",
                   "mask_segment_hits","rms_v","frequency_hz","rise_10_90_s","fall_10_90_s"]
+        if self.mode.currentText()=="Eye diagram":priority=list(EYE_KEYS)
         ordered=[(key,metrics[key]) for key in priority if key in metrics]
         ordered += [(key,value) for key,value in metrics.items() if key not in priority]
         ordered=[(key,value) for key,value in ordered if self.table_preferences.accepts(key,value)]
@@ -1126,6 +1171,7 @@ class Studio(Q.QMainWindow):
                 "mask_segment_hits":"Segmente intersectate","frequency_hz":"Frecventa fronturilor",
                 "rise_10_90_s":"Rise time 10–90%","fall_10_90_s":"Fall time 90–10%",
                 "eye_height_margin_v":"Marja verticala observata","eye_width_margin_s":"Marja orizontala observata"}
+        labels.update(EYE_LABELS)
         self.metric_table.setRowCount(len(ordered))
         for i,(key,value) in enumerate(ordered):
             text="N/A (suport insuficient)" if unavailable(value) else f"{value:.9g}" if isinstance(value,float) else str(value)
@@ -1134,12 +1180,14 @@ class Studio(Q.QMainWindow):
                 elif key.endswith("_v"):text=EngFormatter(unit="V",places=4)(value)
                 elif key.endswith("_hz"):text=EngFormatter(unit="Hz",places=4)(value)
                 elif key.endswith("_percent"):text=f"{value:.4g} %"
+            eye_text=format_eye_value(key,value,self.xunit.currentText(),self.yunit.currentText())
+            if eye_text is not None:text=eye_text
             self.metric_table.setItem(i,0,Q.QTableWidgetItem(labels.get(key,key)))
             self.metric_table.setItem(i,1,Q.QTableWidgetItem(text))
         self.metric_table.fit_contents()
         self.characteristics.table_preferences=self.table_preferences
         if self.selected():
-            self.characteristics.update_values(self.selected(),metrics,self.mode.currentText()=="Eye diagram")
+            self.characteristics.update_values(self.selected(),metrics,self.mode.currentText()=="Eye diagram",self.xunit.currentText(),self.yunit.currentText())
         self.metrics_changed.emit(metrics)
 
     def draw_markers(self):
@@ -1301,6 +1349,7 @@ class Studio(Q.QMainWindow):
               mask_provenance=self.mask_provenance,test_context=self.test_context.text(),
               histogram_resolution=[self.binx.value(),self.biny.value()],
               eye_center_s=self.eye_center.value()*1e-12,vref_v=self.vref.value(),
+              eye_auto_measure=self.eye_auto_measure.isChecked(),eye_interpolation=self.eye_interpolation.currentData(),
               occupancy_threshold=self.occupancy.value(),
               display_rendering=dict(style=self.render_style.currentText(),
                   persistence_sigma_px=self.smoothing.value(),contrast_percentile=self.contrast.value(),
@@ -1382,6 +1431,8 @@ class Studio(Q.QMainWindow):
         self.clock.setCurrentIndex(max(0,idx))
         self.eye_center.setValue(obj.get("eye_center_s",0)*1e12)
         self.vref.setValue(obj.get("vref_v",0))
+        self.eye_auto_measure.setChecked(obj.get("eye_auto_measure",False))
+        self.eye_interpolation.setCurrentIndex(max(0,self.eye_interpolation.findData(obj.get("eye_interpolation","linear"))))
         self.occupancy.setValue(obj.get("occupancy_threshold",1))
         bins=obj.get("histogram_resolution",[512,256])
         self.binx.setValue(bins[0]);self.biny.setValue(bins[1])

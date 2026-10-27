@@ -7,17 +7,15 @@ from matplotlib.ticker import EngFormatter
 from matplotlib.text import Text
 from matplotlib.transforms import ScaledTranslation
 from localization import tr
+from eye_measurements import EYE_FIELDS,EYE_KEYS,format_eye_value
 
 
-EYE=[('configured_ui_s','UI configurat'),('eye_height_observed_v','Eye height observat'),
-     ('eye_width_observed_s','Eye width observat'),('eye_amplitude_v','Amplitudine eye'),
-     ('eye_hist_jitter_pp_s','Jitter P2P (hist.)'),('eye_hist_jitter_rms_s','Jitter RMS (hist.)'),
-     ('eye_level_zero_v','Nivel logic 0'),('eye_level_one_v','Nivel logic 1'),
-     ('peak_to_peak_v','Tensiune peak-to-peak'),('rms_v','Tensiune RMS')]
+EYE=list(EYE_FIELDS)
 EYE_EXTRA=[('eye_opening_percent','Deschidere verticala'),('eye_width_percent','Eye width / UI'),
            ('eye_noise_zero_rms_v','Zgomot nivel 0 RMS'),('eye_noise_one_rms_v','Zgomot nivel 1 RMS'),
            ('eye_q_factor','Factor Q estimat'),('eye_bin_time_s','Rezolutie hist. X'),
            ('eye_bin_voltage_v','Rezolutie hist. Y'),('eye_total_population','Populatie eye')]
+EYE_EXTRA=[(key,label) for key,label in EYE_EXTRA if key not in EYE_KEYS]
 WAVE=[('peak_to_peak_v','Tensiune peak-to-peak'),('min_v','Minim'),('max_v','Maxim'),
       ('mean_v','Medie'),('rms_v','RMS'),('frequency_hz','Frecventa fronturilor'),
       ('period_jitter_pp_s','Jitter perioada P2P'),('period_jitter_rms_s','Jitter perioada RMS'),
@@ -41,7 +39,7 @@ def measurement_rows(report,detail,keys=None,hide_unavailable=False):
         from characteristics_panel import GROUPS
         labels={key:label for rows in GROUPS.values() for key,label,_ in rows}
         fields=[(key,labels[key]) for key in (keys or []) if key in labels]
-    result=[(tr(label),formatted(key,metrics.get(key))) for key,label in fields]
+    result=[(tr(label),format_eye_value(key,metrics.get(key),report.get("xunit","ns"),report.get("yunit","V")) or formatted(key,metrics.get(key))) for key,label in fields]
     if hide_unavailable:result=[row for row in result if row[1]!='N/A']
     return result
 
@@ -165,6 +163,9 @@ def report_layout(figure,settings,report=None):
                     text(side,inset,y,label,size=.9);text(side,.955,y,value,size=.9,ha='right')
                     y-=max(row_height,used*font_px*1.4)/available
                 note='Masuratori pe date originale.\nN/A = indisponibil; jitter observat / binning.'
+                if report.get('metrics',{}).get('eye_source_samples'):
+                    note=('Masuratori pe waveform original.\nPCHIP; crossing la prag exact.' if report['metrics'].get('eye_interpolation')=='pchip' else
+                          'Masuratori pe waveform original.\nLiniar; crossing la prag exact.')
                 text(side,inset,.065,note,size=.7)
         if bottom:
             foot=panel((margin,margin,width-2*margin,footer_height));fw=width-2*margin;fh=footer_height
