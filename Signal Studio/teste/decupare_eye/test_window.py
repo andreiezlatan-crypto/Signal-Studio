@@ -3,8 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import numpy as np
-from analysis_core import SignalData,load_signal
-from eye_window import crop_eye,suggest_window,grid,read_window_metadata
+from signalstudio.analysis_core import SignalData, load_signal
+from signalstudio.eye_window import crop_eye, suggest_window, grid, read_window_metadata
 
 
 class EyeWindowTests(unittest.TestCase):

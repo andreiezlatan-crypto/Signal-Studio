@@ -2,9 +2,9 @@
 from pathlib import Path
 from time import perf_counter
 import csv,json
-from analysis_core import load_signal
-from population_source import link_population_source
-from eye_measurements import EYE_FIELDS
+from signalstudio.analysis_core import load_signal
+from signalstudio.population_source import link_population_source
+from signalstudio.eye_measurements import EYE_FIELDS
 from .analiza_finala import REFERENCES
 
 

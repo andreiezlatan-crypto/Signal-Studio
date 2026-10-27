@@ -6,9 +6,9 @@ from unittest.mock import patch
 import unittest
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from export_settings import ExportSettings,export_figure
-from export_report import measurement_rows
-from appearance import AppearanceSettings,stylesheet
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.export_report import measurement_rows
+from signalstudio.appearance import AppearanceSettings, stylesheet
 
 
 class CustomReportTests(unittest.TestCase):

@@ -4,11 +4,11 @@ import unittest
 from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
-from analysis_core import load_signal, eye_histogram, eye_metrics
-from eye_population import create_population
-from eye_trace_display import build_trace_display, load_trace_display
-from plot_rendering import draw_eye
-from population_metadata import read_metadata
+from signalstudio.analysis_core import load_signal, eye_histogram, eye_metrics
+from signalstudio.eye_population import create_population
+from signalstudio.eye_trace_display import build_trace_display, load_trace_display
+from signalstudio.plot_rendering import draw_eye
+from signalstudio.population_metadata import read_metadata
 
 
 class TraceDisplayTests(unittest.TestCase):

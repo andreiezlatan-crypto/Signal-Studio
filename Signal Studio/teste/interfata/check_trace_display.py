@@ -2,8 +2,8 @@
 from pathlib import Path
 import sys
 from PySide6.QtWidgets import QApplication
-from analysis_core import load_signal
-from signal_studio import Studio
+from signalstudio.analysis_core import load_signal
+from signalstudio.signal_studio import Studio
 
 
 def main():

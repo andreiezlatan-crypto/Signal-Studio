@@ -1,7 +1,7 @@
 """Search, indexing and plain text reference checks (no window required)."""
 import unittest
-from help_center import Article, build_articles, search_articles, normalize, guide_text, CONTROL_HELP
-from characteristics_panel import GROUPS
+from signalstudio.help_center import Article, build_articles, search_articles, normalize, guide_text, CONTROL_HELP
+from signalstudio.characteristics_panel import GROUPS
 
 
 class HelpTests(unittest.TestCase):

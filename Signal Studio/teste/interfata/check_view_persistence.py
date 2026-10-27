@@ -5,11 +5,11 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import numpy as np
 from PySide6 import QtWidgets as Q
-from analysis_core import load_signal
-from eye_population import create_population
-from export_settings import ExportSettings,export_figure
-from signal_studio import Studio,safe_json
-from studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.eye_population import create_population
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.signal_studio import Studio, safe_json
+from signalstudio.studio_workspace import StudioWorkspaceWindow
 from .check_workspace import wait_for
 
 

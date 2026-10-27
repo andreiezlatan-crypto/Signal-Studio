@@ -2,7 +2,7 @@
 from pathlib import Path
 import numpy as np,json
 from scipy.optimize import brentq
-from analysis_core import load_signal
+from signalstudio.analysis_core import load_signal
 
 
 def pchip_crossings(t,v,level):

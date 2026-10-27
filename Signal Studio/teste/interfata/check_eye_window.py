@@ -3,10 +3,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from eye_window_dialog import EyeWindowDialog
-from eye_window import crop_eye,suggest_window
-from analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.eye_window_dialog import EyeWindowDialog
+from signalstudio.eye_window import crop_eye, suggest_window
+from signalstudio.analysis_core import load_signal
 
 
 def check():

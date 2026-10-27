@@ -2,10 +2,10 @@
 from pathlib import Path
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio, TIME_SCALES, VOLT_SCALES
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
-from axis_scales import AxisScalesDialog, displayed_scales, apply_scales, SafeStepLocator
+from signalstudio.signal_studio import Studio, TIME_SCALES, VOLT_SCALES
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.axis_scales import AxisScalesDialog, displayed_scales, apply_scales, SafeStepLocator
 
 
 def check():

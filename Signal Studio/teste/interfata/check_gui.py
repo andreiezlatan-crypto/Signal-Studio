@@ -7,10 +7,10 @@ import numpy as np
 from unittest.mock import patch
 from pathlib import Path
 from PySide6 import QtWidgets, QtCore, QtGui
-from analysis_core import load_signal
-from signal_studio import Studio
-from export_dialog import ExportDialog
-from export_settings import ExportSettings
+from signalstudio.analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings
 
 def check():
     app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])

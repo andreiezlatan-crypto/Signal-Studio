@@ -5,10 +5,10 @@ import sys
 import os
 import numpy as np
 from PySide6 import QtWidgets as Q
-from analysis_core import load_signal
-from export_dialog import ExportDialog
-from export_settings import ExportSettings,export_figure
-from signal_studio import Studio
+from signalstudio.analysis_core import load_signal
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.signal_studio import Studio
 from .check_eye_comparison import generated
 
 

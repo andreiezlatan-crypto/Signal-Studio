@@ -2,8 +2,8 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from ansys_converter import convert_file, suggest_channel
-from convert_eye_csv_for_ansys import analyze_source
+from signalstudio.ansys_converter import convert_file, suggest_channel
+from signalstudio.convert_eye_csv_for_ansys import analyze_source
 
 
 class IntegratedConverterTests(unittest.TestCase):

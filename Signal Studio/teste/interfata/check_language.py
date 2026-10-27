@@ -4,15 +4,15 @@ from tempfile import TemporaryDirectory
 import json
 import numpy as np
 from PySide6 import QtCore,QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from app_settings import AppSettingsDialog
-from export_dialog import ExportDialog
-from export_settings import ExportSettings,export_figure
-from help_center import HelpCenter,search_articles
-from localization import tr
-from studio_theme import PATHS,icon
-from analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.app_settings import AppSettingsDialog
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.help_center import HelpCenter, search_articles
+from signalstudio.localization import tr
+from signalstudio.studio_theme import PATHS, icon
+from signalstudio.analysis_core import load_signal
 
 
 def check():
@@ -51,7 +51,7 @@ def check():
             prefs.grab().save(str(out/'application_settings_english.png'));prefs.close()
             help=HelpCenter(w);help.open_topic('jitter');app.processEvents()
             assert help.results.count() and all('jitter' in (a.title+' '+a.body).lower() for _,a in search_articles(help.articles,'jitter'))
-            assert 'HELP' in __import__('help_center').guide_text()
+            assert 'HELP' in __import__('signalstudio.help_center', fromlist=['*']).guide_text()
             help.grab().save(str(out/'help_english.png'));help.close()
             export=ExportDialog(ExportSettings(),w);export.report_preset.click();export.show();app.processEvents();manager.apply_all()
             assert export.report_preset.text().startswith('Clean report')

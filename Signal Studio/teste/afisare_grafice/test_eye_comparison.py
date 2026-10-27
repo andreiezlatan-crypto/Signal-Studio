@@ -1,8 +1,8 @@
 import unittest
 import numpy as np
 from matplotlib.figure import Figure
-from eye_comparison import draw_channel_eye,native_grid
-from analysis_core import SignalData
+from signalstudio.eye_comparison import draw_channel_eye, native_grid
+from signalstudio.analysis_core import SignalData
 
 
 class EyeComparisonTests(unittest.TestCase):

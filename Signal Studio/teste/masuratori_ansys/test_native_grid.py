@@ -1,7 +1,7 @@
 """Imported bin centres must not be reused as outer histogram boundaries."""
 import unittest
 import numpy as np
-from analysis_core import eye_histogram,eye_metrics
+from signalstudio.analysis_core import eye_histogram, eye_metrics
 
 
 class NativeGridTests(unittest.TestCase):

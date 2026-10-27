@@ -2,9 +2,9 @@
 from pathlib import Path
 import csv,json
 import numpy as np
-from analysis_core import load_signal,eye_histogram,eye_metrics,weighted_stats,crossings
-from signal_characteristics import eye_characteristics,eye_transition_times,distribution
-from population_metadata import csv_digest
+from signalstudio.analysis_core import load_signal, eye_histogram, eye_metrics, weighted_stats, crossings
+from signalstudio.signal_characteristics import eye_characteristics, eye_transition_times, distribution
+from signalstudio.population_metadata import csv_digest
 
 URL='https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm'
 ANSYS={'EyeLevelZero':.3386,'EyeLevelOne':1.4575,'EyeAmplitude':1.1188,

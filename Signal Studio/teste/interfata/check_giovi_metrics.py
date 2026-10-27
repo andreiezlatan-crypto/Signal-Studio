@@ -1,16 +1,17 @@
 """Verify real UI settings reproduce the corrected native-grid measurements."""
+from teste.data_sources import population
 from pathlib import Path
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
 
 
 def check():
     app=Q.QApplication.instance() or Q.QApplication([]);w=StudioWorkspaceWindow(Studio)
     try:
-        path=Path.home()/'Desktop/eroare parametrii masuratori/giovi/READ1_eye_population.csv'
+        path=population('READ')
         w.show();s=w.panel(1).studio;s.add_signal(load_signal(path));s.eye_zero_time.setChecked(True);s.eye_zero_voltage.setChecked(True)
         s.render_timer.stop();s.render();app.processEvents()
         m=s.metrics

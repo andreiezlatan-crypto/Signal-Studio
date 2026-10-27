@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 import numpy as np
-from eye_population import create_population, parse_ui_duration
-from analysis_core import load_signal
-from population_metadata import read_metadata, save_metadata
+from signalstudio.eye_population import create_population, parse_ui_duration
+from signalstudio.analysis_core import load_signal
+from signalstudio.population_metadata import read_metadata, save_metadata
 
 
 class PopulationCreationTests(unittest.TestCase):

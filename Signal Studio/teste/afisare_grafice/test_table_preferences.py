@@ -1,7 +1,7 @@
 """Table visibility is presentation-only; zeros and false flags remain valid."""
 from dataclasses import asdict
 import unittest
-from table_view import TablePreferences,unavailable
+from signalstudio.table_view import TablePreferences, unavailable
 
 
 class TablePreferencesTests(unittest.TestCase):

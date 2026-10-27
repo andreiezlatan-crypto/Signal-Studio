@@ -4,9 +4,9 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
-from aedt_lossless.prepare_import import prepare_bundle,digest,verify_table
-from aedt_lossless.lossless_grid import import_into_database
-from aedt_lossless.aedt_native import run,validate_bundle
+from signalstudio.aedt_lossless.prepare_import import prepare_bundle, digest, verify_table
+from signalstudio.aedt_lossless.lossless_grid import import_into_database
+from signalstudio.aedt_lossless.aedt_native import run, validate_bundle
 
 
 class LosslessTests(unittest.TestCase):

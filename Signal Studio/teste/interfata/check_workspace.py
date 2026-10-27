@@ -4,10 +4,10 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
-from convert_eye_csv_for_ansys import analyze_source
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.convert_eye_csv_for_ansys import analyze_source
 
 
 def wait_for(app,predicate,timeout=30):

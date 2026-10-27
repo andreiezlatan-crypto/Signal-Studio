@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import numpy as np
 from scipy.optimize import brentq
-from analysis_core import load_signal,crossings
+from signalstudio.analysis_core import load_signal, crossings
 
 
 def run():

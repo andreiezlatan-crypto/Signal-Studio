@@ -1,10 +1,10 @@
 """Compare every canonical measurement on both supplied captures; no target fitting."""
 from pathlib import Path
 import csv,json
-from analysis_core import load_signal,eye_histogram,eye_metrics,weighted_stats
-from signal_characteristics import eye_characteristics
-from population_source import link_population_source
-from eye_measurements import EYE_FIELDS
+from signalstudio.analysis_core import load_signal, eye_histogram, eye_metrics, weighted_stats
+from signalstudio.signal_characteristics import eye_characteristics
+from signalstudio.population_source import link_population_source
+from signalstudio.eye_measurements import EYE_FIELDS
 
 REFERENCES={
  'WRITE':dict(EyeLevelZero=.3386,EyeLevelOne=1.4575,EyeAmplitude=1.1188,EyeHeight=.6760,EyeSignalToNoise=7.5799,

@@ -5,13 +5,13 @@ from tempfile import TemporaryDirectory
 import time
 import numpy as np
 from PySide6 import QtWidgets as Q
-from analysis_core import load_signal
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from table_preferences_dialog import TablePreferencesDialog
-from table_view import TablePreferences
-from export_dialog import ExportDialog
-from export_settings import ExportSettings,export_figure
+from signalstudio.analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.table_preferences_dialog import TablePreferencesDialog
+from signalstudio.table_view import TablePreferences
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings, export_figure
 
 
 def check():

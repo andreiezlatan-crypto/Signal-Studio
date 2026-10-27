@@ -5,8 +5,8 @@ import json
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from analysis_core import load_signal
-from eye_window import suggest_window,crop_eye
+from signalstudio.analysis_core import load_signal
+from signalstudio.eye_window import suggest_window, crop_eye
 
 
 def main():

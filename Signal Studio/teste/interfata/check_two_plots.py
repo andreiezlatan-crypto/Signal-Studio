@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio, ImportDialog, safe_json
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
+from signalstudio.signal_studio import Studio, ImportDialog, safe_json
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
 from .check_workspace import wait_for
 
 

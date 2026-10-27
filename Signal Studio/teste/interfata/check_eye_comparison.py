@@ -3,8 +3,8 @@ from pathlib import Path
 import sys
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio,safe_json
-from analysis_core import SignalData,load_signal
+from signalstudio.signal_studio import Studio, safe_json
+from signalstudio.analysis_core import SignalData, load_signal
 
 
 def generated(name,shift=0):

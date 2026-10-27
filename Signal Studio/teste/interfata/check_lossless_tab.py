@@ -4,9 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import csv
 from PySide6 import QtCore,QtWidgets as Q
-from analysis_core import load_signal
-from signal_studio import Studio,safe_json
-from studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.signal_studio import Studio, safe_json
+from signalstudio.studio_workspace import StudioWorkspaceWindow
 from .check_workspace import wait_for
 
 

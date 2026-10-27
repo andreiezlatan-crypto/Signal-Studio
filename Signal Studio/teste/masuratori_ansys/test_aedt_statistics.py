@@ -1,7 +1,7 @@
 """Analytical fixtures for the published NRZ formulas, independent of screenshots."""
 import unittest
 import numpy as np
-from signal_characteristics import eye_characteristics,eye_transition_times
+from signalstudio.signal_characteristics import eye_characteristics, eye_transition_times
 
 class AEDTStatisticsTests(unittest.TestCase):
     def test_window_uses_neighbours_and_partial_bins_not_only_center(self):

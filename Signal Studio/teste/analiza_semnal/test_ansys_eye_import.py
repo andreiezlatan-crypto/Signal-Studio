@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import numpy as np
-from analysis_core import load_signal, fold_points
+from signalstudio.analysis_core import load_signal, fold_points
 
 HEADER='"Time [us]","AEYEPROBE(DQ0_5_J1_rx_eye) [V]"\n'
 
@@ -13,7 +13,7 @@ class AnsysEyeImportTests(unittest.TestCase):
     def test_chronological_export_keeps_absolute_voltage_and_us_scale(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'WRITE.csv';path.write_text(HEADER+'0,1.539\n0.000078125,0.264\n0.00015625,1.55\n')
-            with patch('analysis_core.prepare_source',side_effect=AssertionError('Generic row materialization should be avoided')):
+            with patch('signalstudio.analysis_core.prepare_source',side_effect=AssertionError('Generic row materialization should be avoided')):
                 data=load_signal(path)
             self.assertEqual(data.kind,'waveform')
             np.testing.assert_allclose(data.t,[0,78.125e-12,156.25e-12])

@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
-from analysis_core import load_signal
+from signalstudio.analysis_core import load_signal
 
 
 def moments(t,v,ui,origin,center,vref):

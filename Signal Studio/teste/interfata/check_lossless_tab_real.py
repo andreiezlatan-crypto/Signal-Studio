@@ -4,8 +4,8 @@ from tempfile import TemporaryDirectory
 import json
 import time
 from PySide6 import QtCore,QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
 from .check_workspace import wait_for
 
 

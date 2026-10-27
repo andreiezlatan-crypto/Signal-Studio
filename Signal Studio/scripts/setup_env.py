@@ -26,10 +26,10 @@ def run(command):
 
 
 def diagnostics():
-    from version import __version__
+    from signalstudio.version import __version__
     print(f'Signal Studio {__version__} | {platform.platform()} | Python {platform.python_version()}')
     failed=[]
-    for line in (ROOT/'requirements.txt').read_text().splitlines():
+    for line in (ROOT/('requirements-lock.txt' if (ROOT/'requirements-lock.txt').is_file() else 'requirements.txt')).read_text().splitlines():
         if not line.strip() or line.startswith('#'):continue
         name,expected=line.split('==')
         try:
@@ -47,6 +47,7 @@ def diagnostics():
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check',action='store_true',help='Check the current interpreter without installing')
+    parser.add_argument('--repair',action='store_true',help='Force dependency reinstall')
     parser.add_argument('--launch',action='store_true',help='Start Signal Studio after installation')
     args=parser.parse_args(argv);check_python()
     # Make root modules importable even when called as scripts/setup_env.py.
@@ -59,10 +60,10 @@ def main(argv=None):
     run([python,'-c','import sys; assert (3,12)<=sys.version_info[:2]<(3,15), "Rename the old .venv and reinstall using Python 3.13"'])
     print('Installing dependencies into .venv; no administrator privileges required.',flush=True)
     run([python,'-m','pip','install','--upgrade','pip'])
-    run([python,'-m','pip','install','--only-binary=:all:','-r',ROOT/'requirements.txt'])
+    run([python,'-m','pip','install','--only-binary=:all:',*(['--force-reinstall'] if args.repair else []),'-r',ROOT/('requirements-lock.txt' if (ROOT/'requirements-lock.txt').is_file() else 'requirements.txt')])
     run([python,Path(__file__),'--check'])
-    print('INSTALL OK. Use Start Signal Studio.bat (Windows) or Porneste analizorul.command (macOS).')
-    if args.launch:run([python,ROOT/'signal_studio.py'])
+    print('INSTALL OK. Use Start Signal Studio.bat (Windows) or Start Signal Studio.command (macOS).')
+    if args.launch:run([python,'-m','signalstudio'])
     return 0
 
 

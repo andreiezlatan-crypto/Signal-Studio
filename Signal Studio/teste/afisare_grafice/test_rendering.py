@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from plot_rendering import draw_eye, draw_waveform, STYLES
-from analysis_core import eye_metrics
+from signalstudio.plot_rendering import draw_eye, draw_waveform, STYLES
+from signalstudio.analysis_core import eye_metrics
 
 class RenderingTests(unittest.TestCase):
     def test_all_styles_preserve_input_and_metrics(self):

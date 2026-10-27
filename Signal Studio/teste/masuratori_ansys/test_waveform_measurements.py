@@ -3,11 +3,11 @@ from pathlib import Path
 import tempfile
 import unittest
 import numpy as np
-from analysis_core import load_signal
-from eye_population import create_population
-from eye_waveform import measure_waveform_eye,WaveformEyeSource
-from population_source import link_population_source,_verified
-from eye_measurements import EYE_FIELDS,EYE_KEYS,ordered_metric_keys,format_eye_value
+from signalstudio.analysis_core import load_signal
+from signalstudio.eye_population import create_population
+from signalstudio.eye_waveform import measure_waveform_eye, WaveformEyeSource
+from signalstudio.population_source import link_population_source, _verified
+from signalstudio.eye_measurements import EYE_FIELDS, EYE_KEYS, ordered_metric_keys, format_eye_value
 
 
 def trace(jitter=False):

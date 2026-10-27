@@ -5,9 +5,7 @@ import unittest
 from pathlib import Path
 import numpy as np
 
-from analysis_core import (SignalData, load_signal, crossings, weighted_stats,
-    waveform_metrics, align_first_edge, fold_points, eye_histogram,
-    eye_metrics, polygon_vertices, polygon_contains, mask_metrics, display_envelope)
+from signalstudio.analysis_core import SignalData, load_signal, crossings, weighted_stats, waveform_metrics, align_first_edge, fold_points, eye_histogram, eye_metrics, polygon_vertices, polygon_contains, mask_metrics, display_envelope
 
 
 def wave(t,v):

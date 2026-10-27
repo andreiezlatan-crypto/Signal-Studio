@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from matplotlib.figure import Figure
-from axis_scales import configure_ticks, validate_scales, SafeStepLocator
+from signalstudio.axis_scales import configure_ticks, validate_scales, SafeStepLocator
 
 
 class AxisScaleTests(unittest.TestCase):

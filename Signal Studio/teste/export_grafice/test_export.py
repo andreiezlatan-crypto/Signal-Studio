@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from export_settings import ExportSettings,export_figure,tag_artist
+from signalstudio.export_settings import ExportSettings, export_figure, tag_artist
 
 
 class ExportTests(unittest.TestCase):

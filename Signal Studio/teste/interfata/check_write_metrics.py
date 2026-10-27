@@ -1,18 +1,19 @@
 """Real WRITE import, manual limits and export/report metric registration."""
+from teste.data_sources import population
 from pathlib import Path
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
-from studio_workspace import LABELS,DEFINITIONS
-from export_report import measurement_rows
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.studio_workspace import LABELS, DEFINITIONS
+from signalstudio.export_report import measurement_rows
 
 def check():
     app=Q.QApplication.instance() or Q.QApplication([]);w=StudioWorkspaceWindow(Studio)
     try:
         w.show();s=w.panel(1).studio
-        p=Path.home()/'Desktop/eroare parametrii masuratori/giovi/werite/write pop/WRITE_eye_population.csv'
+        p=population('WRITE')
         s.add_signal(load_signal(p));s.render_timer.stop();s.render();app.processEvents()
         m=s.metrics
         np.testing.assert_allclose(m['eye_height_3sigma_v'],.6672600986476324,rtol=1e-10)

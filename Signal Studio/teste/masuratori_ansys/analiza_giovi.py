@@ -10,9 +10,9 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 from scipy.optimize import brentq
-from analysis_core import load_signal,eye_histogram,eye_metrics,crossings,weighted_stats
-from signal_characteristics import eye_characteristics
-from population_metadata import csv_digest
+from signalstudio.analysis_core import load_signal, eye_histogram, eye_metrics, crossings, weighted_stats
+from signalstudio.signal_characteristics import eye_characteristics
+from signalstudio.population_metadata import csv_digest
 
 SOURCE_URL='https://ansyshelp.ansys.com/public/Views/Secured/Electronics/v261/en/Subsystems/Circuit/Content/Circuit/EyeMeasurements2DandCircuit.htm'
 

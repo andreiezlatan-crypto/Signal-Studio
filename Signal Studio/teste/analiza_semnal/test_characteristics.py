@@ -1,8 +1,8 @@
 """Known edge times and weighted distributions validate displayed measurements."""
 import unittest
 import numpy as np
-from analysis_core import SignalData
-from signal_characteristics import waveform_characteristics, eye_characteristics, phase_spread, MODELS
+from signalstudio.analysis_core import SignalData
+from signalstudio.signal_characteristics import waveform_characteristics, eye_characteristics, phase_spread, MODELS
 
 
 def edges_wave(edges):

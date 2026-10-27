@@ -1,14 +1,15 @@
 """Use the actual import worker, verified WRITE source and canonical table/export."""
+from teste.data_sources import population
 from pathlib import Path
 import time
 import numpy as np
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from eye_measurements import EYE_FIELDS,EYE_KEYS
-from export_report import measurement_rows
-from export_settings import ExportSettings,export_figure
-from table_preferences_dialog import TablePreferencesDialog
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.eye_measurements import EYE_FIELDS, EYE_KEYS
+from signalstudio.export_report import measurement_rows
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.table_preferences_dialog import TablePreferencesDialog
 
 
 def wait_loaded(app,s):
@@ -24,7 +25,7 @@ def check():
     errors=[];s.error=lambda exc:errors.append(str(exc))
     out=Path(__file__).resolve().parents[2]/'teste/rezultate/masuratori_ansys/final';out.mkdir(parents=True,exist_ok=True)
     try:
-        w.show();p=Path.home()/'Desktop/eroare parametrii masuratori/giovi/werite/write pop/WRITE_eye_population.csv'
+        w.show();p=population('WRITE')
         print('Actual async import and full-source verification...',flush=True)
         s.load_path(p);wait_loaded(app,s);assert not errors,errors
         d=s.selected();assert d.eye_source is not None,d.eye_source_status

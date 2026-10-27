@@ -3,9 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from PySide6 import QtWidgets as Q, QtCore
-from signal_studio import Studio, ImportDialog
-from export_dialog import ExportDialog
-from export_settings import ExportSettings
+from signalstudio.signal_studio import Studio, ImportDialog
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings
 
 
 def check():

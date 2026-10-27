@@ -1,4 +1,16 @@
-# Signal Studio 1.3.3 — User guide
+# Signal Studio 1.4.0 — User guide
+
+## One-click startup and project layout
+
+Double-click Start Signal Studio.command on macOS or Start Signal Studio.bat on Windows. First startup prepares an isolated .venv and installs requirements-lock.txt. A compatible existing 64-bit Python 3.12–3.14 may be reused; otherwise the launcher downloads a private Python 3.13 using uv. Initial downloads require internet. Later complete-environment starts check installed versions without reinstalling packages or contacting the package index. --check runs diagnostics, --setup-only prepares the environment, and --repair reinstalls dependencies. Logs are in runtime/logs/startup.log.
+
+Production code is in signalstudio/, documentation in docs/, utilities in scripts/, examples/masks in examples/ and grouped checks in teste/. runtime/ and .venv/ are machine-specific generated folders. Exclude them when moving to another OS; an incompatible environment is backed up before recreation. See [INSTALL.md](INSTALL.md). Legacy startup shortcuts are under scripts/legacy/.
+
+## Memory and deferred rendering
+
+All original points remain float64. Unit weights use a broadcast view backed by one scalar; large statistics use bounded temporary chunks, while imported time/voltage may share one numeric buffer. Source verification caches use weak ownership: deleting the last channel releases the original waveform. Hidden panels/tabs defer rendering and release folded-point caches. Explicit saves/exports flush required plots for coherent snapshots. Manual axes remain intact. Font/zoom redraws reuse waveform analysis; measurement settings or replacement data invalidate it. Chronological viewport selection uses slices and boundary neighbours for line continuity.
+
+On the supplied 8,388,576-point WRITE export, isolated import + statistics peak RSS fell from about 704 MiB to 251 MiB with numerically equivalent statistics. This is a component measurement, not total GUI RAM; see teste/rezultate/performanta/. Initial setup with a private Python and all dependencies, actual GUI startup and a subsequent package-index-disabled startup were verified on macOS. Native Windows execution is separately unverified in this environment.
 
 ## Select table rows, hide N/A and set independent fonts
 
@@ -62,7 +74,7 @@ Large text sets a 2560 x 1440 report; 4K publication sets 3840 x 2160 with large
 
 ## First launch and application settings
 
-Install Python 3.13 (64-bit), run Install Signal Studio.bat on Windows or Install Signal Studio.command on macOS, then use the corresponding start shortcut. See INSTALL.md for the full procedure. Open the gear icon (Application settings) to choose Romanian or English. Language changes immediately and is remembered independently of analysis sessions. Source filenames, numerical values, CSV headers and session identifiers are preserved. The settings dialog also links to installation instructions and CHANGELOG.md.
+Open Start Signal Studio.bat on Windows or Start Signal Studio.command on macOS; Python and dependencies are prepared automatically when necessary. See INSTALL.md for the full procedure. Open the gear icon (Application settings) to choose Romanian or English. Language changes immediately and is remembered independently of analysis sessions. Source filenames, numerical values, CSV headers and session identifiers are preserved. The settings dialog also links to installation instructions and CHANGELOG.md.
 
 ## Import CSV and select units
 
@@ -134,4 +146,4 @@ LINK preserves data and can defer reading; Ansys post-processing performance sti
 
 Wrong eye shape: verify waveform versus grid interpretation, source time/voltage units, exact UI, phase and full-window settings. Only bands: confirm you have population data or use Create Population on chronological time/voltage. Coarse appearance: inspect original bin/sample resolution and compare Fine traces with Exact cells. N/A: review the timing model and whether the source contains chronological edges. Missing trace detail: keep both Population sidecars beside the CSV.
 
-For startup problems, run the installer again or use .venv/bin/python scripts/setup_env.py --check on macOS/Linux and .venv\Scripts\python.exe scripts\setup_env.py --check on Windows. Never copy a virtual environment between operating systems. See INSTALL.md for step-by-step setup and CHANGELOG.md for version history.
+For startup problems, run the appropriate Start launcher with --check or --repair. Never copy a virtual environment between operating systems. See INSTALL.md for step-by-step setup and CHANGELOG.md for version history.

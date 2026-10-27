@@ -7,8 +7,8 @@ import numpy as np
 from PIL import Image
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from export_settings import ExportSettings,export_figure
-from export_report import marker_rows,measurement_rows
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.export_report import marker_rows, measurement_rows
 
 
 class ReportExportTests(unittest.TestCase):

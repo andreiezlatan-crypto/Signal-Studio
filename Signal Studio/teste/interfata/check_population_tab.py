@@ -3,9 +3,9 @@ from pathlib import Path
 import copy
 from tempfile import TemporaryDirectory
 from PySide6 import QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
 from .check_workspace import wait_for
 
 
@@ -77,7 +77,7 @@ def check():
         assert abs(restored.active.studio.ax.get_xlim()[1]-3.75)<1e-8
         restored.close()
         tab.ui.setValue(3000);tab.restore_settings(state);assert tab.ui.value()==2500
-        w.tabs.setCurrentIndex(2);app.processEvents();w.grab().save(str(out/'population_tab.png'))
+        w.tabs.setCurrentIndex(2);app.processEvents();w.grab().save(str(out/'signalstudio.population_tab.png'))
     w.close();app.processEvents();assert not errors,errors
     print('POPULATION TAB OK: independent tab, explicit UI, real counts, preserved source, background job, settings and eye import.')
 

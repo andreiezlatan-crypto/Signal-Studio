@@ -5,14 +5,14 @@ from dataclasses import replace,asdict
 from unittest.mock import patch
 import numpy as np
 from PySide6 import QtCore,QtGui,QtWidgets as Q
-from signal_studio import Studio
-from studio_workspace import StudioWorkspaceWindow
-from analysis_core import load_signal
-from app_settings import AppSettingsDialog
-from axis_scales import AxisScalesDialog
-from export_dialog import ExportDialog
-from export_settings import ExportSettings,export_figure
-from appearance import AppearanceSettings,THEMES
+from signalstudio.signal_studio import Studio
+from signalstudio.studio_workspace import StudioWorkspaceWindow
+from signalstudio.analysis_core import load_signal
+from signalstudio.app_settings import AppSettingsDialog
+from signalstudio.axis_scales import AxisScalesDialog
+from signalstudio.export_dialog import ExportDialog
+from signalstudio.export_settings import ExportSettings, export_figure
+from signalstudio.appearance import AppearanceSettings, THEMES
 
 
 def check():

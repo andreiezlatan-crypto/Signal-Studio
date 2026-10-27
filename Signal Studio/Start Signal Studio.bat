@@ -1,13 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
-  call "Install Signal Studio.bat"
-  if errorlevel 1 exit /b 1
-)
-".venv\Scripts\python.exe" signal_studio.py
-if errorlevel 1 (
-  echo Signal Studio stopped with an error. Run the installer or see INSTALL.md.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start_windows.ps1" %*
+set "studio_result=%errorlevel%"
+if not "%studio_result%"=="0" (
+  echo Startup failed. See runtime\logs\startup.log and docs\INSTALL.md.
   pause
-  exit /b 1
 )
+exit /b %studio_result%

@@ -3,9 +3,9 @@ import unittest
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import brentq
-from analysis_core import crossings
-from waveform_interpolation import WaveformInterpolator
-from eye_waveform import measure_waveform_eye,WaveformEyeSource,phase_stats
+from signalstudio.analysis_core import crossings
+from signalstudio.waveform_interpolation import WaveformInterpolator
+from signalstudio.eye_waveform import measure_waveform_eye, WaveformEyeSource, phase_stats
 from .test_waveform_measurements import trace
 
 
