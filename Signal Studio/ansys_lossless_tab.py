@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import queue
 from PySide6 import QtCore,QtGui,QtWidgets as Q
+from localization import LocalizedComboBox, tr
 from aedt_lossless import prepare_bundle
 from studio_theme import icon
 
@@ -23,7 +24,7 @@ class AnsysLosslessTab(Q.QWidget):
         host=Q.QWidget();layout=Q.QVBoxLayout(host);scroll.setWidget(host)
         self.inputs=Q.QGroupBox('1. Semnalul si folderul rezultat');form=Q.QFormLayout(self.inputs)
         form.setRowWrapPolicy(Q.QFormLayout.WrapLongRows);layout.addWidget(self.inputs)
-        self.loaded=Q.QComboBox();self.loaded.setMinimumContentsLength(20);form.addRow('Canal incarcat',self.loaded)
+        self.loaded=LocalizedComboBox();self.loaded.setMinimumContentsLength(20);form.addRow('Canal incarcat',self.loaded)
         self.active_button=Q.QPushButton('Foloseste canalul activ din grafic')
         self.active_button.setIcon(icon('signal'));self.active_button.clicked.connect(self.request_active_source.emit);form.addRow(self.active_button)
         self.source=Q.QLineEdit();self.source.setReadOnly(True);self.source.setPlaceholderText('Alege un canal eye sau fisierul original')
@@ -46,7 +47,7 @@ class AnsysLosslessTab(Q.QWidget):
         self.create_button=Q.QPushButton('2. Pregateste pachetul integral');self.create_button.setProperty('primary',True)
         self.create_button.setIcon(icon('export'));self.create_button.clicked.connect(self.start);buttons.addWidget(self.create_button)
         self.open_button=Q.QPushButton('Deschide pachetul');self.open_button.setEnabled(False);self.open_button.clicked.connect(self.open_output);buttons.addWidget(self.open_button)
-        self.copy_button=Q.QPushButton('Copiaza pasii Ansys');self.copy_button.clicked.connect(lambda:Q.QApplication.clipboard().setText(self.import_steps()));buttons.addWidget(self.copy_button)
+        self.copy_button=Q.QPushButton('Copiaza pasii Ansys');self.copy_button.clicked.connect(lambda:Q.QApplication.clipboard().setText(tr(self.import_steps())));buttons.addWidget(self.copy_button)
         help_button=Q.QPushButton('Ajutor');help_button.setIcon(icon('help'));help_button.clicked.connect(self.request_help.emit);buttons.addWidget(help_button)
         self.loaded.currentIndexChanged.connect(self.choose_loaded)
         self.poll_timer=QtCore.QTimer(self);self.poll_timer.timeout.connect(self.poll);self.poll_timer.start(80)

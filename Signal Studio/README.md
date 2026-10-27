@@ -1,9 +1,42 @@
 # Signal Studio
 
-Dublu click pe **Porneste analizorul.command**.
+**1.0.0** · Analiza waveform/eye, comparatie canale si pregatire CSV pentru Ansys.
 
-Aplicatia are trei taburi: **Grafice & analiza**, **Convertor Ansys** si
-**Creare Population**.
+[Instalare pas cu pas / Installation](INSTALL.md) · [Istoric versiuni](CHANGELOG.md) ·
+[English user guide](docs/USER_GUIDE.en.md) · [Development](CONTRIBUTING.md)
+
+Prima instalare: Python **3.13, 64-bit**, apoi dublu click pe
+**Install Signal Studio.bat** (Windows) sau **Install Signal Studio.command** (macOS).
+Instalatorul creeaza mediul local si instaleaza/verifica toate dependentele.
+Pornire: **Start Signal Studio.bat** (Windows) / **Porneste analizorul.command** (macOS).
+
+Rotita dintata **Setari aplicatie** schimba limba Romana / English imediat si
+o pastreaza intre porniri. Include versiunea si accesul la instalare/istoric.
+Pictogramele pentru axe, aranjament, tabele si preferinte sunt distincte.
+
+Documentatia de instalare explica si crearea unui shortcut/alias pe Desktop.
+`scripts/setup_env.py --check`, rulat cu Python din `.venv`, verifica instalarea.
+Dependentele directe sunt in `requirements.txt`; `requirements-lock.txt`
+consemneaza toate versiunile din mediul verificat. Datele si sesiunile tale
+se pastreaza separat de mediul virtual.
+
+```text
+Signal Studio/
+  signal_studio.py          # punct de pornire
+  studio_workspace.py       # grafice si taburi
+  version.py                # versiune oficiala
+  requirements*.txt         # dependente
+  scripts/setup_env.py       # instalare si diagnostic
+  assets/languages/en.json   # traduceri
+  docs/                     # ghid in engleza
+  aedt_lossless/             # motor export integral
+  examples/                 # date demonstrative
+  teste/<categorie>/        # verificari
+  teste/rezultate/           # capturi si rapoarte de test
+```
+
+Aplicatia are patru taburi: **Grafice & analiza**, **Convertor Ansys**,
+**Creare Population** si **Export Ansys integral**.
 Convertorul integrat este nativ Qt si foloseste motorul local de conversie;
 nu necesita pornirea programului separat din folderul vecin.
 

@@ -6,6 +6,7 @@ from matplotlib.patches import FancyBboxPatch
 from matplotlib.ticker import EngFormatter
 from matplotlib.text import Text
 from matplotlib.transforms import ScaledTranslation
+from localization import tr
 
 
 EYE=[('configured_ui_s','UI configurat'),('eye_height_observed_v','Eye height observat'),
@@ -36,7 +37,7 @@ def formatted(key,value):
 def measurement_rows(report,detail):
     metrics=report.get('metrics',{});eye=report.get('mode')=='Eye diagram'
     fields=EYE+(EYE_EXTRA if detail=='detailed' else []) if eye else WAVE
-    result=[(label,formatted(key,metrics.get(key))) for key,label in fields]
+    result=[(tr(label),formatted(key,metrics.get(key))) for key,label in fields]
     return result
 
 
@@ -88,7 +89,7 @@ def report_layout(figure,settings,report=None):
             transform=ax.transAxes,facecolor=panel_bg,edgecolor=border,lw=.7,clip_on=False))
         return ax
     def text(ax,x,y,value,*,size=1.,weight='normal',ha='left',va='top',color=foreground):
-        return ax.text(x,y,value,transform=ax.transAxes,fontsize=font_pt*size,fontweight=weight,
+        return ax.text(x,y,tr(value),transform=ax.transAxes,fontsize=font_pt*size,fontweight=weight,
                        color=color,ha=ha,va=va,linespacing=1.3)
     try:
         figure.set_layout_engine('none')

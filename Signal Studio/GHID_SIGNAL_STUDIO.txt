@@ -1196,3 +1196,16 @@ In teste/rezultate/workspace sunt scenariile integrate cu mai multe grafice.
 Aceste rezultate sunt separate de fisierele principale si pot fi regenerate.
 
 Fisierele sursa nu sunt modificate de analizor.
+
+
+INSTALARE, LIMBA SI ISTORIC (1.0.0)
+Ghidul pas cu pas este INSTALL.md; istoricul este CHANGELOG.md.
+Prima instalare: Python 3.13 64-bit, apoi Install Signal Studio.bat
+(Windows) sau Install Signal Studio.command (macOS). Instalatorul creeaza
+.venv si instaleaza/verifica toate dependentele. Pornire cu Start Signal
+Studio.bat sau Porneste analizorul.command. Nu muta .venv intre sisteme.
+Rotita dintata Setari aplicatie permite Romana / English imediat, cu
+pastrarea preferintei intre porniri. Nu modifica datele sau setarile
+analizei. Ghidul in engleza este docs/USER_GUIDE.en.md si apare si in F1.
+Pictograme distincte: rotita = preferinte, cursoare = setari grafic,
+axe = scari, panouri = aranjament, grila = tabele, patrate = suprapunere.

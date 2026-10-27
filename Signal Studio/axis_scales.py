@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from PySide6 import QtWidgets as Q
+from localization import LocalizedComboBox
 from matplotlib.ticker import MultipleLocator, MaxNLocator, AutoLocator, AutoMinorLocator
 
 TIME={"s":1.,"ms":1e-3,"us":1e-6,"ns":1e-9,"ps":1e-12}
@@ -117,7 +118,7 @@ class AxisScalesDialog(Q.QDialog):
         self.pending_units=None;self.pending_ui=None;self.pending_analysis=None;self.pending_references={}
         self.dirty_axes=set()
         group=Q.QGroupBox("Copiaza dintr-un alt grafic afisat");form=Q.QFormLayout(group);layout.addWidget(group)
-        self.source=Q.QComboBox()
+        self.source=LocalizedComboBox()
         for label,source in self.sources:self.source.addItem(label,source)
         form.addRow("Grafic sursa",self.source)
         self.copy_x=Q.QCheckBox("Timp X");self.copy_x.setChecked(True)

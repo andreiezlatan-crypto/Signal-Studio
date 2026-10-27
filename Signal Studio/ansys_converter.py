@@ -5,6 +5,7 @@ import csv
 import queue
 import re
 from PySide6 import QtCore, QtWidgets as Q
+from localization import LocalizedComboBox
 from convert_eye_csv_for_ansys import convert, analyze_source, detect_delimiter, open_text, _kind, TIME_UNITS, VOLT_UNITS
 from studio_theme import icon
 
@@ -64,9 +65,9 @@ class AnsysConverter(Q.QWidget):
             b=Q.QPushButton("Alege");b.setIcon(icon("open"));b.clicked.connect(callback);r.addWidget(b);files.addRow(label,row)
         active=Q.QPushButton("Foloseste sursa graficului activ");active.setIcon(icon("signal"))
         active.clicked.connect(self.request_active_source.emit);form.addWidget(active)
-        self.channel=Q.QComboBox();self.channel.setEditable(True);self.channel.addItem("Automat","")
+        self.channel=LocalizedComboBox();self.channel.setEditable(True);self.channel.addItem("Automat","")
         files.addRow("Canal / coloana tensiune",self.channel)
-        self.limit=Q.QComboBox();self.limit.addItems(LIMITS);files.addRow("Marime export",self.limit)
+        self.limit=LocalizedComboBox();self.limit.addItems(LIMITS);files.addRow("Marime export",self.limit)
         self.custom_limit=Q.QSpinBox();self.custom_limit.setRange(1,2_000_000_000);self.custom_limit.setValue(100000)
         self.custom_limit.setEnabled(False);files.addRow("Limita personalizata",self.custom_limit)
         self.skip_zero=Q.QCheckBox("Omite celulele cu populatie zero");self.skip_zero.setChecked(True);form.addWidget(self.skip_zero)
@@ -75,7 +76,7 @@ class AnsysConverter(Q.QWidget):
         advanced=Q.QPushButton("Setari manuale");advanced.setCheckable(True);advanced.setIcon(icon("settings"));form.addWidget(advanced)
         self.advanced=Q.QGroupBox("Format, coloane si unitati sursa");af=Q.QFormLayout(self.advanced);form.addWidget(self.advanced)
         def combo(label,items):
-            box=Q.QComboBox();box.addItems(list(items));af.addRow(label,box);return box
+            box=LocalizedComboBox();box.addItems(list(items));af.addRow(label,box);return box
         self.format=combo("Structura",FORMATS);self.separator=combo("Separator",SEPARATORS)
         self.decimal=combo("Separator zecimal",["auto",".",","])
         self.time_unit=combo("Unitate timp sursa",["auto",*TIME_UNITS]);self.volt_unit=combo("Unitate tensiune sursa",["auto",*VOLT_UNITS])

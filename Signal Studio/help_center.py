@@ -7,6 +7,7 @@ import unicodedata
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from characteristics_panel import GROUPS
 from studio_theme import icon
+from localization import language, tr, install_localization
 
 ROOT=Path(__file__).resolve().parent
 CONTROL_HELP={
@@ -86,7 +87,19 @@ def normalize(text):
 
 
 def build_articles():
-    articles=[Article("Export Ansys integral direct din Signal Studio", "Pregatirea fara pierderi este integrata in tabul Export Ansys integral. Nu este necesar sa pornesti utilitarul separat. "
+    if language()=='en':
+        from english_help import articles
+        return articles(Article,CONTROL_HELP)
+    articles=[Article('Instalare, limba si istoric versiuni',
+        'Prima instalare: instaleaza Python 3.13 64-bit, apoi ruleaza Install Signal Studio.bat pe Windows sau Install Signal Studio.command pe macOS. '
+        'Instalatorul creeaza .venv, instaleaza requirements.txt si verifica importurile si pip check. Porneste cu Start Signal Studio.bat sau Porneste analizorul.command. '
+        'INSTALL.md contine pasii completi, diagnosticarea si mutarea pe alt calculator; nu copia .venv intre sisteme.\n\n'
+        'Rotita dintata Setari aplicatie deschide limba Romana / English, versiunea si documentatia. Schimbarea limbii este imediata si persistenta, '
+        'independent de sesiune; nu modifica datele sau valorile interne ale optiunilor. In engleza, F1 include ghidul si definitiile in engleza.\n\n'
+        'CHANGELOG.md documenteaza versiunea 1.0.0 si evolutia anterioara fara date sau versiuni inventate. CONTRIBUTING.md descrie organizarea si verificarile. '
+        'Pictograme: rotita = preferinte aplicatie, cursoare = setari grafic, axe = scari, panouri = aranjament, grila = tabele, patrate suprapuse = overlay, colturi = maximizare.',
+        'Introducere'),
+        Article("Export Ansys integral direct din Signal Studio", "Pregatirea fara pierderi este integrata in tabul Export Ansys integral. Nu este necesar sa pornesti utilitarul separat. "
         "1. Importa eye-ul masurat, selecteaza canalul in grafic si apasa Ansys in bara principala. Alternativ deschide tabul si alege Canal incarcat sau Foloseste canalul activ din grafic. "
         "Poti alege direct si fisierul original. Sunt acceptate eye-grid LeCroy si Time_s,Voltage_V,Population; waveform-urile nu sunt pliate automat.\n\n"
         "2. Alege un folder rezultat nou si apasa Pregateste pachetul integral. Operatia ruleaza in fundal. "
@@ -297,7 +310,7 @@ def search_articles(articles,query):
 
 
 def guide_text():
-    return "SIGNAL STUDIO — AJUTOR SI REFERINTA COMPLETA\n"+"="*48+"\n\n"+"\n\n".join(
+    return ("SIGNAL STUDIO — HELP AND REFERENCE\n" if language()=='en' else "SIGNAL STUDIO — AJUTOR SI REFERINTA COMPLETA\n")+"="*48+"\n\n"+"\n\n".join(
         f"{a.category} / {a.title}\n{'-'*len(a.title)}\n{a.body}" for a in build_articles())
 
 
@@ -343,6 +356,10 @@ class HelpCenter(Q.QDialog):
         self.find_shortcut=QtGui.QShortcut(QtGui.QKeySequence.Find,self)
         self.find_shortcut.activated.connect(self.focus_search)
         self.update_results()
+        install_localization().changed.connect(self.reload_language)
+
+    def reload_language(self,*_):
+        self.articles=build_articles();self.search.clear();self.update_results()
 
     def focus_search(self):
         self.search.setFocus();self.search.selectAll()
@@ -360,7 +377,7 @@ class HelpCenter(Q.QDialog):
         self.results.blockSignals(False)
         self.count.setText(f"{len(matches)} articole" if not self.search.text().strip() else f"{len(matches)} rezultate")
         if matches:self.results.setCurrentRow(current)
-        else:self.browser.setHtml("<h1>Niciun rezultat</h1><p>Incearca mai putine cuvinte sau termeni precum UI, jitter, export, clock ori masca.</p>")
+        else:self.browser.setHtml('<h1>No results</h1><p>Try UI, jitter, export, clock or mask.</p>' if language()=='en' else "<h1>Niciun rezultat</h1><p>Incearca mai putine cuvinte sau termeni precum UI, jitter, export, clock ori masca.</p>")
 
     def show_article(self,item,*_):
         if item is None:return
@@ -374,7 +391,8 @@ class HelpCenter(Q.QDialog):
         self.browser.verticalScrollBar().setValue(0)
 
     def open_topic(self,topic=""):
-        self.search.setText(topic)
+        self.search.setText(tr(topic))
+        if language()=='en' and not self.results.count():self.search.clear()
         if self.results.count():self.results.setCurrentRow(0)
         self.show();self.raise_();self.activateWindow();self.focus_search()
 

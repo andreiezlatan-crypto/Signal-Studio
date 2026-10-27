@@ -1,6 +1,7 @@
 """Export controls for image/vector output."""
 from dataclasses import asdict
 from PySide6 import QtWidgets as Q, QtGui
+from localization import LocalizedComboBox
 from export_settings import ExportSettings
 
 BACKGROUNDS={"Alb":"white","Negru":"black","Ca pe ecran":"screen",
@@ -18,7 +19,7 @@ class ExportDialog(Q.QDialog):
         content=Q.QWidget();body=Q.QVBoxLayout(content);scroll.setWidget(content)
         form=Q.QFormLayout();form.setRowWrapPolicy(Q.QFormLayout.WrapLongRows);body.addLayout(form)
         def combo(label,items,current):
-            box=Q.QComboBox();box.addItems(list(items))
+            box=LocalizedComboBox();box.addItems(list(items))
             for name,value in items.items():
                 if value==current:box.setCurrentText(name)
             form.addRow(label,box);return box
@@ -27,7 +28,7 @@ class ExportDialog(Q.QDialog):
         self.sizes={"HD — 1280 x 720":(1280,720),"Full HD — 1920 x 1080":(1920,1080),
                     "4K — 3840 x 2160":(3840,2160),"Dimensiunea graficului pe ecran":screen_size,
                     "Personalizat":None}
-        self.preset=Q.QComboBox();self.preset.addItems(self.sizes)
+        self.preset=LocalizedComboBox();self.preset.addItems(self.sizes)
         self.preset.setCurrentText(next((name for name,size in self.sizes.items()
                                         if size==(settings.width,settings.height)),"Personalizat"))
         form.addRow("Dimensiuni",self.preset)
@@ -51,7 +52,7 @@ class ExportDialog(Q.QDialog):
                           ('measurements_table','Tabel caracteristici in dreapta (canalul selectat)'),
                           ('markers_table','Tabel markeri X / Y dedesubt')):
             check=Q.QCheckBox(label);check.setChecked(getattr(settings,key));pf.addRow(check);self.panels[key]=check
-        self.measurement_detail=Q.QComboBox();self.measurement_detail.addItem('Valori esentiale','essential')
+        self.measurement_detail=LocalizedComboBox();self.measurement_detail.addItem('Valori esentiale','essential')
         self.measurement_detail.addItem('Valori detaliate','detailed')
         self.measurement_detail.setCurrentIndex(self.measurement_detail.findData(settings.measurement_detail));pf.addRow('Caracteristici',self.measurement_detail)
         self.report_preset=Q.QPushButton('Raport curat: grafic + legenda externa + tabele')

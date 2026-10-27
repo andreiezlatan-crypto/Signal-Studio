@@ -1,5 +1,6 @@
 """Readable measurement legend with definitions and explicit unavailable values."""
 from PySide6 import QtWidgets as Q, QtCore
+from localization import LocalizedComboBox, tr
 from matplotlib.ticker import EngFormatter
 from signal_characteristics import MODELS
 
@@ -114,7 +115,7 @@ class CharacteristicsPanel(Q.QWidget):
         self.heading=Q.QLabel("Selecteaza un semnal.");self.heading.setWordWrap(True);layout.addWidget(self.heading)
         row=Q.QHBoxLayout();layout.addLayout(row)
         row.addWidget(Q.QLabel("Model timing:"))
-        self.model=Q.QComboBox();self.model.addItems(MODELS);row.addWidget(self.model,1)
+        self.model=LocalizedComboBox();self.model.addItems(MODELS);row.addWidget(self.model,1)
         copy=Q.QPushButton("Copiaza valorile");copy.clicked.connect(self.copy_values);row.addWidget(copy)
         self.search=Q.QLineEdit();self.search.setPlaceholderText("Cauta: jitter, RMS, eye height, amplitudine...")
         self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
@@ -130,8 +131,8 @@ class CharacteristicsPanel(Q.QWidget):
         scroll=self.tree.verticalScrollBar().value()
         collapsed={self.tree.topLevelItem(i).text(0) for i in range(self.tree.topLevelItemCount())
                    if not self.tree.topLevelItem(i).isExpanded()}
-        self.heading.setText(f"CH{data.channel} — {data.name} | {data.role} | "+
-                             ("Eye diagram" if eye_mode else "Semnal in timp"))
+        self.heading.setText(f"CH{data.channel} — {data.name} | {tr(data.role)} | "+
+                             tr("Eye diagram" if eye_mode else "Semnal in timp"))
         self.tree.clear()
         for group,rows in GROUPS.items():
             if group.startswith("Eye /") and not eye_mode:continue
@@ -160,18 +161,18 @@ class CharacteristicsPanel(Q.QWidget):
             parent=self.tree.topLevelItem(i);visible=False
             for j in range(parent.childCount()):
                 item=parent.child(j)
-                match=not query or query in " ".join(item.text(c) for c in range(3)).casefold()
+                match=not query or query in " ".join(item.text(c)+' '+tr(item.text(c)) for c in range(3)).casefold()
                 item.setHidden(not match);visible|=match
             parent.setHidden(not visible)
             if query and visible:parent.setExpanded(True)
 
     def copy_values(self):
-        lines=[self.heading.text(),"Model timing: "+self.model.currentText()]
+        lines=[self.heading.text(),tr("Model timing:")+" "+tr(self.model.currentText())]
         for i in range(self.tree.topLevelItemCount()):
             parent=self.tree.topLevelItem(i)
             if parent.isHidden():continue
-            lines.append("\n"+parent.text(0))
+            lines.append("\n"+tr(parent.text(0)))
             for j in range(parent.childCount()):
                 item=parent.child(j)
-                if not item.isHidden():lines.append(item.text(0)+": "+item.text(1)+" — "+item.text(2))
+                if not item.isHidden():lines.append(tr(item.text(0))+": "+item.text(1)+" — "+tr(item.text(2)))
         Q.QApplication.clipboard().setText("\n".join(lines))

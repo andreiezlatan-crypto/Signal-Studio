@@ -5,6 +5,7 @@ import copy
 import json
 import math
 from PySide6 import QtCore, QtGui, QtWidgets as Q
+from localization import LocalizedComboBox
 from ansys_converter import AnsysConverter
 from population_tab import PopulationTab
 from ansys_lossless_tab import AnsysLosslessTab
@@ -55,20 +56,20 @@ class GraphPanel(Q.QWidget):
         self.header.addWidget(DragHandle(self))
         self.badge=Q.QPushButton(f"G{number}");self.badge.setMaximumWidth(45)
         self.badge.clicked.connect(lambda:workspace.activate(self));self.header.addWidget(self.badge)
-        self.channel=Q.QComboBox();self.channel.setMinimumWidth(65)
+        self.channel=LocalizedComboBox();self.channel.setMinimumWidth(65)
         self.channel.setToolTip("Canalul principal al acestui grafic; selectia si masuratorile sunt independente")
         self.channel.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Fixed);self.header.addWidget(self.channel,1)
-        self.mode=Q.QComboBox();self.mode.addItems(["Timp","Eye"]);self.mode.setFixedWidth(94)
+        self.mode=LocalizedComboBox();self.mode.addItems(["Timp","Eye"]);self.mode.setFixedWidth(94)
         self.mode.setToolTip("Afisare in timp sau eye diagram pentru acest grafic");self.header.addWidget(self.mode)
         def tool(glyph,tip,callback,checkable=False):
             button=Q.QToolButton();button.setIcon(icon(glyph,size=16));button.setIconSize(QtCore.QSize(16,16))
             button.setToolTip(tip);button.setCheckable(checkable);button.clicked.connect(callback);self.header.addWidget(button);return button
-        self.overlay=tool("signal","Suprapune canalele bifate in acest grafic",self.change_overlay,True)
+        self.overlay=tool("overlay","Suprapune canalele bifate in acest grafic",self.change_overlay,True)
         self.overlay.setChecked(False)
         self.details_button=tool("report","Caracteristici complete, markere si jurnal pentru acest grafic",self.show_details)
-        self.scales_button=tool("settings","Scari comune: copiaza timpul/tensiunea din alt grafic sau seteaza Min, Max, Pas",lambda:self.studio.show_axis_scales())
+        self.scales_button=tool("axes","Scari comune: copiaza timpul/tensiunea din alt grafic sau seteaza Min, Max, Pas",lambda:self.studio.show_axis_scales())
         tool("export","Exporta acest grafic",self.export_plot)
-        tool("zoom","Maximizeaza acest grafic / revino la grila",lambda:workspace.maximize_panel(self))
+        tool("maximize","Maximizeaza acest grafic / revino la grila",lambda:workspace.maximize_panel(self))
         self.close_button=tool("close","Inchide acest panou; canalul si configuratia raman disponibile",lambda:workspace.close_panel(self))
         self.split=Q.QSplitter(QtCore.Qt.Vertical);self.split.setChildrenCollapsible(False);layout.addWidget(self.split,1)
         self.studio=studio_factory(embedded=True);self.studio.setWindowFlags(QtCore.Qt.Widget)
@@ -180,28 +181,30 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.graph_actions=[]
         for glyph,label,callback in (("import","Importa",self.import_source),
                 ("demo","Exemple",lambda:self.active.studio.open_demo()),("export","Export",lambda:self.active.export_plot()),
-                ("export","Ansys",self.use_lossless_source),
+                ("ansys","Ansys",self.use_lossless_source),
                 ("report","Raport",self.export_report),("save","Salveaza",self.save_session),("open","Deschide",self.load_session)):
             action=self.toolbar.addAction(icon(glyph,size=16),label,callback)
             if label in ("Exemple","Export","Raport","Ansys"):self.graph_actions.append(action)
             self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.toolbar.addSeparator();self.layout_choice=Q.QComboBox();self.layout_choice.addItems(LAYOUTS)
+        self.toolbar.addSeparator();self.layout_choice=LocalizedComboBox();self.layout_choice.addItems(LAYOUTS)
         self.layout_choice.setToolTip("Unul, doua sau trei grafice independente, cu separatoare redimensionabile")
         self.toolbar.addWidget(self.layout_choice)
-        self.panels_menu=Q.QToolButton();self.panels_menu.setText("Panouri");self.panels_menu.setIcon(icon("region",size=16))
+        self.panels_menu=Q.QToolButton();self.panels_menu.setText("Panouri");self.panels_menu.setIcon(icon("layout",size=16))
         self.panels_menu.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon);self.panels_menu.setPopupMode(Q.QToolButton.InstantPopup)
         menu=Q.QMenu(self.panels_menu)
         for number in (1,2,3):menu.addAction(f"Arata / redeschide G{number}",lambda checked=False,n=number:self.show_panel(n))
         self.panels_menu.setMenu(menu);self.toolbar.addWidget(self.panels_menu)
         self.settings_action=self.toolbar.addAction(icon("settings",size=16),"Setari")
         self.settings_action.setCheckable(True);self.settings_action.setChecked(True)
-        self.tables_action=self.toolbar.addAction(icon("report",size=16),"Tabele")
+        self.tables_action=self.toolbar.addAction(icon("table",size=16),"Tabele")
         self.tables_action.setCheckable(True);self.tables_action.setChecked(True)
-        self.focus_action=self.toolbar.addAction(icon("zoom",size=16),"Doar grafice")
+        self.focus_action=self.toolbar.addAction(icon("maximize",size=16),"Doar grafice")
         self.focus_action.setCheckable(True);self.focus_action.setShortcut("F11")
         for action in (self.settings_action,self.tables_action,self.focus_action):
             self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.toolbar.addAction(icon("help",size=16),"Ajutor",self.context_help)
+        self.preferences_action=self.toolbar.addAction(icon("preferences",size=16),'Setari aplicatie',self.show_preferences)
+        self.preferences_action.setToolTip('Limba interfetei, versiune, instalare si istoric')
         self.tabs=Q.QTabWidget();self.setCentralWidget(self.tabs)
         self.analysis=Q.QWidget();self.grid_layout=Q.QVBoxLayout(self.analysis);self.grid_layout.setContentsMargins(4,4,4,4)
         self.tabs.addTab(self.analysis,"Grafice & analiza")
@@ -239,6 +242,10 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.rebuild_grid();self.activate(self.panels[0]);self.resizeDocks([self.settings_dock],[330],QtCore.Qt.Horizontal)
         self.restore_timer=QtCore.QTimer(self);self.restore_timer.timeout.connect(self.finish_restore)
         self.status_timer=QtCore.QTimer(self);self.status_timer.timeout.connect(self.update_status);self.status_timer.start(300)
+
+    def show_preferences(self):
+        from app_settings import AppSettingsDialog
+        dialog=AppSettingsDialog(self);dialog.exec()
 
     def panel(self,number):return next(p for p in self.panels if p.number==number)
 

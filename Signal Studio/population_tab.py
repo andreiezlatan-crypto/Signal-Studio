@@ -3,6 +3,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import queue
 from PySide6 import QtCore, QtWidgets as Q
+from localization import LocalizedComboBox
 from ansys_converter import AnsysConverter
 from eye_population import create_population, parse_ui_duration
 from studio_theme import icon
@@ -61,7 +62,7 @@ class PopulationTab(Q.QWidget):
         calc_row=Q.QHBoxLayout();calc.addLayout(calc_row)
         self.ui_input=Q.QLineEdit();self.ui_input.setPlaceholderText("2.5e-9 s, 2.5 ns sau 2500 ps")
         self.ui_input.setClearButtonEnabled(True);calc_row.addWidget(self.ui_input,1)
-        self.ui_unit=Q.QComboBox();self.ui_unit.addItems(["s","ns","ps","us","ms","fs"]);calc_row.addWidget(self.ui_unit)
+        self.ui_unit=LocalizedComboBox();self.ui_unit.addItems(["s","ns","ps","us","ms","fs"]);calc_row.addWidget(self.ui_unit)
         self.ui_unit.setMinimumWidth(90)
         apply_ui=Q.QPushButton("Converteste si aplica UI");apply_ui.clicked.connect(self.apply_calculator);calc.addWidget(apply_ui)
         self.calculator_result=Q.QLabel("Poti lipi direct 2.5e-9 si lasa unitatea s. UI ramane durata unui bit.")
@@ -75,9 +76,9 @@ class PopulationTab(Q.QWidget):
         self.ui.setDecimals(9)
         self.ui.setToolTip("Valoare obligatorie. Nu se deduce automat din numele AEYEPROBE.")
         self.origin=number("Origine faza / offset (ps)",0,-1e15,1e15)
-        self.window=Q.QComboBox();self.window.addItem("2 UI — fereastra completa",2);self.window.addItem("1 UI — un interval",1)
+        self.window=LocalizedComboBox();self.window.addItem("2 UI — fereastra completa",2);self.window.addItem("1 UI — un interval",1)
         form.addRow("Fereastra eye",self.window)
-        self.alignment=Q.QComboBox();self.alignment.addItem("Automat — un ochi central", "central")
+        self.alignment=LocalizedComboBox();self.alignment.addItem("Automat — un ochi central", "central")
         self.alignment.addItem("De la zero (aranjament anterior)","from_zero")
         form.addRow("Aranjament temporal",self.alignment)
         self.auto_center=Q.QCheckBox("Centreaza automat eye-ul dupa fronturi");self.auto_center.setChecked(True);form.addRow(self.auto_center)

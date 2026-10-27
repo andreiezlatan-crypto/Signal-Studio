@@ -1,8 +1,17 @@
 """Native Qt theme and small, consistently drawn vector icons."""
 from PySide6 import QtCore, QtGui, QtWidgets as Q, QtSvg
 from pathlib import Path
+from localization import install_localization
 
 PATHS={
+"preferences":'<path d="m10 2-1 3-3 1-3-1-2 4 2 2v3l-2 2 2 4 3-1 3 1 1 3h4l1-3 3-1 3 1 2-4-2-2v-3l2-2-2-4-3 1-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/>',
+"axes":'<path d="M4 3v17h17M4 7h3M4 12h3M4 17h3M9 20v-3m5 3v-3m5 3v-3m-9-9 3-4 4 6 4-3"/>',
+"layout":'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18m0-9h9"/>',
+"table":'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16m6-11v11"/>',
+"maximize":'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
+"overlay":'<rect x="3" y="3" width="12" height="12" rx="2"/><rect x="9" y="9" width="12" height="12" rx="2"/>',
+"language":'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6h14M5 18h14"/>',
+"ansys":'<path d="m4 19 8-16 8 16M7 14h10M3 22h18"/>',
 "signal":'<path d="M2 12h4l3-8 5 16 3-8h5"/>',
 "home":'<path d="m3 10 9-7 9 7M6 9v12h5v-7h4v7h4V9"/>',
 "back":'<path d="m14 5-7 7 7 7M7 12h14"/>',
@@ -42,6 +51,7 @@ def icon(name,color="#b7c9df",size=22):
 
 def setup_native_theme():
     app=Q.QApplication.instance()
+    install_localization()
     if getattr(app,"studio_theme_ready",False):return
     app.studio_theme_ready=True
     app.setStyle("Fusion")

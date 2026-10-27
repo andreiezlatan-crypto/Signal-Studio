@@ -13,6 +13,7 @@ from dataclasses import asdict
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
+from localization import LocalizedComboBox, install_localization, tr
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from matplotlib.patches import Polygon, Rectangle
@@ -57,8 +58,8 @@ class StudioToolbar(NavigationToolbar2QT):
                 "forward":("forward","Inainte","Trece la vederea urmatoare"),
                 "pan":("pan","Deplasare","Activeaza pan si trage graficul"),
                 "zoom":("zoom","Zoom","Activeaza zoom si selecteaza un dreptunghi"),
-                "configure_subplots":("settings","Organizare","Configureaza marginile si subplot-urile"),
-                "edit_parameters":("settings","Axe si trase","Editeaza axele si trasele cu dialogul Matplotlib"),
+                "configure_subplots":("layout","Organizare","Configureaza marginile si subplot-urile"),
+                "edit_parameters":("axes","Axe si trase","Editeaza axele si trasele cu dialogul Matplotlib"),
                 "save_figure":("save","Salvare rapida","Salvare Matplotlib. Pentru setari complete foloseste Export de sus.")}
         for name,(glyph,label,tip) in labels.items():
             if name in self._actions:
@@ -90,7 +91,7 @@ class ImportDialog(Q.QDialog):
         self.preview.setMaximumHeight(170); outer.addWidget(self.preview)
         form=Q.QFormLayout(); outer.addLayout(form)
         def combo(label,values):
-            box=Q.QComboBox(); box.addItems(values); form.addRow(label,box); return box
+            box=LocalizedComboBox(); box.addItems(values); form.addRow(label,box); return box
         self.kind=combo("Interpretare",["auto","waveform","eye","Ansys Eye (din waveform)"])
         self.eye_ui=Q.QDoubleSpinBox();self.eye_ui.setRange(.001,1e12);self.eye_ui.setDecimals(3)
         self.eye_ui.setValue(parent.ui.value() if parent is not None else 400.);self.eye_ui.setSuffix(" ps")
@@ -106,7 +107,7 @@ class ImportDialog(Q.QDialog):
         self.tunit=combo("Unitate timp sursa",["auto",*TIME_UNITS])
         self.vunit=combo("Unitate tensiune sursa",["auto",*VOLT_UNITS])
         self.tcol=Q.QLineEdit(); form.addRow("Coloana timp (gol=auto)",self.tcol)
-        self.vcol=Q.QComboBox(); self.vcol.setEditable(True); self.vcol.addItem("Automat","")
+        self.vcol=LocalizedComboBox(); self.vcol.setEditable(True); self.vcol.addItem("Automat","")
         form.addRow("Canal tensiune",self.vcol)
         self.pcol=Q.QLineEdit(); form.addRow("Coloana populatie (gol=auto / none)",self.pcol)
         self.name=Q.QLineEdit(self.path.stem); form.addRow("Nume semnal",self.name)
@@ -183,6 +184,7 @@ class Studio(Q.QMainWindow):
         attach_control_help(self)
         self.help_shortcut=QtGui.QShortcut(QtGui.QKeySequence("F1"),self)
         self.help_shortcut.activated.connect(lambda:self.show_help(context=True))
+        install_localization().changed.connect(self.schedule)
 
     def show_help(self,context=False,topic=""):
         if context:
@@ -243,7 +245,7 @@ class Studio(Q.QMainWindow):
             b.clicked.connect(fun); row.addWidget(b)
         channel_group=Q.QGroupBox("Canal selectat")
         cf=Q.QFormLayout(channel_group);cf.setRowWrapPolicy(Q.QFormLayout.WrapLongRows)
-        self.channel_role=Q.QComboBox()
+        self.channel_role=LocalizedComboBox()
         self.channel_role.addItems(["Nespecificat","Masurat","Simulat","Referinta / clock"])
         cf.addRow("Tip semnal",self.channel_role)
         opacity_row=Q.QWidget();ol=Q.QHBoxLayout(opacity_row);ol.setContentsMargins(0,0,0,0)
@@ -251,7 +253,7 @@ class Studio(Q.QMainWindow):
         self.opacity_value=Q.QSpinBox();self.opacity_value.setRange(0,100);self.opacity_value.setValue(100);self.opacity_value.setSuffix(" %")
         ol.addWidget(self.channel_opacity,1);ol.addWidget(self.opacity_value)
         cf.addRow("Opacitate",opacity_row)
-        self.channel_line=Q.QComboBox();self.channel_line.addItems(LINE_STYLES);cf.addRow("Linie",self.channel_line)
+        self.channel_line=LocalizedComboBox();self.channel_line.addItems(LINE_STYLES);cf.addRow("Linie",self.channel_line)
         self.channel_fine_eye=Q.QCheckBox("Densitate continua / netezire vizuala")
         self.channel_fine_eye.setToolTip("Netezire subpixel a distributiei complete, cu jitter si dispersie vizibile. Nu extrage linii, nu modifica esantioane sau masuratori.")
         cf.addRow(self.channel_fine_eye)
@@ -287,6 +289,7 @@ class Studio(Q.QMainWindow):
         self.ycenter=self.spin(view,"Centru Y (V)",0,-1e9,1e9,12,compact=True)
         self.vdiv=self.spin(view,"Tensiune/div (V), 10 diviz.",.1,1e-9,1e9,12,compact=True)
         self.scales_button=Q.QPushButton("Scari comune / Min, Max, Pas")
+        self.scales_button.setIcon(icon('axes'))
         self.scales_button.setProperty("help_query","Scari comune")
         self.scales_button.clicked.connect(self.show_axis_scales);view.addRow(self.scales_button)
         reset=Q.QPushButton("Reset zoom / Incadreaza tot")
@@ -318,7 +321,7 @@ class Studio(Q.QMainWindow):
         info.setWordWrap(True); view.addRow(info)
 
         timing=tab("Sincronizare")
-        self.clock=Q.QComboBox(); self.clock.addItem("Fara clock extern",-1); timing.addRow("Clock / referinta",self.clock)
+        self.clock=LocalizedComboBox(); self.clock.addItem("Fara clock extern",-1); timing.addRow("Clock / referinta",self.clock)
         self.ui=self.spin(timing,"Unit interval UI (ps)",400,0.001,1e15,6)
         self.divisions=self.integer(timing,"UI pe perioada clock",1,1,128)
         self.clock_threshold=self.spin(timing,"Prag clock (V)",0,-1e9,1e9,6)
@@ -332,7 +335,7 @@ class Studio(Q.QMainWindow):
         self.occupancy=self.spin(timing,"Populatie minima ocupata",1,1e-12,1e15,6)
 
         masks=tab("Masca")
-        self.preset=Q.QComboBox(); self.preset.addItems([p["name"] for p in PRESETS]); masks.addRow("Referinta",self.preset)
+        self.preset=LocalizedComboBox(); self.preset.addItems([p["name"] for p in PRESETS]); masks.addRow("Referinta",self.preset)
         self.mask_enabled=Q.QCheckBox("Afiseaza si verifica masca"); masks.addRow(self.mask_enabled)
         self.shape=self.combo(masks,"Forma",["diamond","rectangle"])
         self.mask_width=self.spin(masks,"Latime masca (ps)",160,0.001,1e18,6)
@@ -544,7 +547,7 @@ class Studio(Q.QMainWindow):
 
     @staticmethod
     def combo(form,label,values,default=None):
-        box=Q.QComboBox(); box.addItems(values)
+        box=LocalizedComboBox(); box.addItems(values)
         if default: box.setCurrentText(default)
         form.addRow(label,box); return box
 
@@ -692,7 +695,7 @@ class Studio(Q.QMainWindow):
         self.cached_eye=None;self.schedule();self.source_removed.emit(removed.channel)
 
     def channel_label(self,data):
-        role="" if data.role=="Nespecificat" else " · "+data.role
+        role="" if data.role=="Nespecificat" else " · "+tr(data.role)
         return f"CH{data.channel} — {data.name}"+role
 
     def refresh_channel_item(self,index):
@@ -802,7 +805,7 @@ class Studio(Q.QMainWindow):
         self.characteristics.tree.clear();self.characteristics.heading.setText("Selecteaza un semnal.")
         self.metrics_changed.emit({})
         ax=self._axes()
-        ax.text(.5,.5,"SIGNAL STUDIO\nImporta un CSV sau deschide exemplele",ha="center",va="center",
+        ax.text(.5,.5,"SIGNAL STUDIO\n"+tr("Importa un CSV sau deschide exemplele"),ha="center",va="center",
                 color="#57d7ec",fontsize=18,transform=ax.transAxes)
         self.canvas.draw_idle()
 
@@ -886,7 +889,7 @@ class Studio(Q.QMainWindow):
                         opacity=data.opacity,trace_display=data.eye_display,time_offset=data.offset)
                     cb=self.figure.colorbar(image,ax=ax,pad=.02,shrink=.94,aspect=28,
                                          extend="max" if presentation["clipped"] else "neither")
-                    cb.set_label(presentation["colorbar_label"],color="#cfdfef",labelpad=10)
+                    cb.set_label(tr(presentation["colorbar_label"]),color="#cfdfef",labelpad=10)
                     cb.outline.set_edgecolor("#34485f");cb.ax.tick_params(colors="#cfdfef")
                 self.metrics.update(eye_metrics(hist,xe,ye,self.eye_center.value()*1e-12,
                                                self.vref.value(),self.occupancy.value(),
@@ -900,7 +903,7 @@ class Studio(Q.QMainWindow):
                     self.metrics["eye_opening_percent"]=100*height/amplitude
                 def layer_label(signal):
                     form="persistenta" if signal.eye_heatmap else "densitate continua" if comparison and signal.fine_eye else "densitate"
-                    return self.channel_label(signal)+f" ({form}; {round(signal.opacity*100)}%)"
+                    return self.channel_label(signal)+f" ({tr(form)}; {round(signal.opacity*100)}%)"
                 main_color=data.color if comparison else colormaps[self.cmap.currentText()](.7)
                 eye_handles=[Line2D([],[],color=main_color,lw=2,linestyle=data.line_style,label=layer_label(data))]
                 eye_bounds=[xe[0]/xs,xe[-1]/xs,ye[0]/ys,ye[-1]/ys]
@@ -947,7 +950,7 @@ class Studio(Q.QMainWindow):
                                                       label=layer_label(s)))
                         except ValueError as exc: self.log.appendPlainText(s.name+": "+str(exc))
                 ax.set_xlim(eye_bounds[:2]);ax.set_ylim(eye_bounds[2:])
-                if cb is not None:cb.set_label(presentation["colorbar_label"]+f" — CH{data.channel}",color="#cfdfef",labelpad=10)
+                if cb is not None:cb.set_label(tr(presentation["colorbar_label"])+f" — CH{data.channel}",color="#cfdfef",labelpad=10)
                 ax.legend(handles=eye_handles,facecolor="#192435",edgecolor="#34485f",
                           labelcolor="white",loc="upper right",fontsize=9)
                 if self.mask_enabled.isChecked():
@@ -981,8 +984,8 @@ class Studio(Q.QMainWindow):
             ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=10 if self.embedded else 14,pad=8 if self.embedded else 12)
             dx,dy=self.eye_display_shift(data)
             referenced=self.mode.currentText()=="Eye diagram" and self.render_style.currentText()!="Celule exacte"
-            ax.set_xlabel(("Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
-            ax.set_ylabel(("Tensiune fata de mijlocul nivelurilor" if referenced and self.eye_zero_voltage.isChecked() else self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
+            ax.set_xlabel(tr("Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
+            ax.set_ylabel(tr("Tensiune fata de mijlocul nivelurilor" if referenced and self.eye_zero_voltage.isChecked() else self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
             ax.tick_params(axis="x",labelsize=self.xfont.value()); ax.tick_params(axis="y",labelsize=self.yfont.value())
             if not self.auto_view.isChecked():
                 ax.set_xlim((self.center.value()-5*self.tdiv.value())*1e-9/xs,
@@ -1007,7 +1010,7 @@ class Studio(Q.QMainWindow):
                 color="#ff7e8e" if status=="INTERSECTII" else "#a6e1b8" if status.startswith("FARA") else "#ffcf81"
                 self.validation_banner.setText(status+" | "+self.preset.currentText()+" | fara certificare de standard")
                 self.validation_banner.setStyleSheet("color:"+color+";padding:6px;border:1px solid "+color+";")
-                tag_artist(ax.text(.01,.99,"Verificare pe date nefiltrate; fara extrapolare BER",transform=ax.transAxes,
+                tag_artist(ax.text(.01,.99,tr("Verificare pe date nefiltrate; fara extrapolare BER"),transform=ax.transAxes,
                         color="#e7f3ff",fontsize=9,va="top",
                         bbox=dict(facecolor="#101722",alpha=.8,edgecolor="none")),"mask")
             else:
@@ -1361,6 +1364,9 @@ class Studio(Q.QMainWindow):
 
 def main():
     app=Q.QApplication(sys.argv)
+    from version import __version__
+    app.setApplicationName('Signal Studio');app.setApplicationVersion(__version__)
+    app.setOrganizationName('SignalStudio');app.setWindowIcon(icon('signal','#64dce4',64))
     from studio_workspace import StudioWorkspaceWindow
     studio=StudioWorkspaceWindow(Studio);studio.show()
     return app.exec()
