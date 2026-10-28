@@ -3,6 +3,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from matplotlib.colors import to_rgb
 from matplotlib import colormaps
+from .plot_rendering import density_stroke
 
 
 def _edges(centres):
@@ -24,17 +25,18 @@ def native_grid(data):
     return data.eye_visual_grid
 
 
-def draw_channel_eye(ax,grid,*,color,opacity=1.,fine=False,width=.85,line_style='-',
+def draw_channel_eye(ax,grid,*,color,opacity=1.,fine=False,width=1.25,line_style='-',
                      xscale=1.,yscale=1.,time_offset=0.,voltage_offset=0.,
                      log=True,contrast=99.5,heatmap=False,cmap='turbo'):
     # Render the entire distribution; never extract or join density maxima.
-    raw=grid['hist'];sigma=.85 if fine else .38
+    raw=grid['hist'];sigma=0 if grid.get("visual_clarity") else .85 if fine else .38
     shown=gaussian_filter(np.asarray(raw,dtype=float),sigma=sigma,mode='constant')
     positive=shown[shown>0]
     if not positive.size:raise ValueError("Canal fara populatie vizibila.")
     top=max(float(np.percentile(positive,contrast)),np.finfo(float).tiny)
     intensity=np.clip(shown/top,0,1)
     if log:intensity=np.log1p(99*intensity)/np.log(100.)
+    intensity=density_stroke(intensity,width)
     if heatmap:rgba=np.asarray(colormaps[cmap](intensity),dtype=np.float32)
     else:
         rgba=np.empty((*shown.shape,4),dtype=np.float32);rgba[...,:3]=to_rgb(color)

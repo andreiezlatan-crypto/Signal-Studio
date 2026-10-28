@@ -1,3 +1,9 @@
+CORECTIE AFISARE BATHTUB 1.7.1: curba observata se poate opri la populatia disponibila. Modelul punctat este distinct, uneori orientativ/nevalidat; nu schimba diagnosticul sau confirma tinta BER. Zonele fara observatii si valorile sub limita axei sunt marcate. Optiunea Numai date observate ascunde modelul.
+
+ACTUALIZARE BER 1.7.0: CSV -> masuratori native -> diagnostic -> grafic/raport, toate in aplicatie. Tabul Masuratori / calitate explica rezolutiile, populatiile si stabilitatea ajustarilor. Extrapolarea este distincta de date si este oprita cand nu este sustinuta de diagnostic. Cand modelul este acceptat, calculeaza moment optim de citire si deschidere la tinta. Ghid: docs/BER_ANALYSIS.md.
+
+ACTUALIZARE BER 1.6.0: configurare automata implicita, fara completarea RJ/DJ; ambele margini in acelasi grafic. Ajutor BER / abrevieri + F1 ofera definitii cu cautare. UI estimat geometric si modelul efectiv din Population sunt marcate explicit. Ghid actual: docs/BER_ANALYSIS.md.
+
 SIGNAL STUDIO + EXPORT ANSYS — GHID DE UTILIZARE
 ===============================================
 
@@ -1288,3 +1294,25 @@ Deschide Start Signal Studio.command pe macOS sau Start Signal Studio.bat pe Win
 Codul este in signalstudio/, documentatia in docs/, utilitarele in scripts/, mastile in examples/masks/, verificarile in teste/ si rezultatele in teste/rezultate/. runtime/ si .venv/ se genereaza local. Pentru alta platforma copiaza proiectul fara aceste directoare. Log: runtime/logs/startup.log; optiuni Start --check, --setup-only, --repair.
 Punctele originale raman float64. Ponderile constante nu mai ocupa un vector mare; statisticile se fac pe blocuri; cache-ul nu retine surse sterse. Graficele ascunse amana redesenarea; salvarile/exporturile produc cadre complete si pastreaza scara manuala. Zoom-ul/fonturile refolosesc statistici; parametrii/datele schimbate invalideaza cache-ul.
 Pe WRITE de 8.388.576 puncte: peak RSS pentru import + statistici aproximativ 704 MiB -> 251 MiB, fara pierdere de puncte. Nu este o masurare a memoriei totale GUI. Rapoarte: teste/rezultate/performanta/ si teste/rezultate/pornire/.
+
+GROSIME INDIVIDUALA PENTRU CANALE SUPRAPUSE (1.4.1)
+Selecteaza CH1 in lista de canale, apoi Canal selectat > Grosime semnal. Selecteaza CH2 si alege alta grosime. Fiecare canal pastreaza valoarea proprie la selectare, export si salvarea sesiunii. La eye diagram este numai grosime vizuala, nu parametrul numeric EyeWidth. Celule exacte pastreaza celulele originale. Datele si masuratorile nu se modifica.
+
+ANALIZA BER / BATHTUB / 3D (1.5.0)
+In modul Eye diagram selecteaza canalul si Vizualizare > Analiza BER / Bathtub / 3D. Grafice: bathtub gaussian estimat, contur timp/prag, suprafata 3D si BER vs prag. Configureaza momentul, separatorul nivelurilor, pragul RX, fereastra si probabilitatea bitului 1. Export PNG/JSON; setari per canal in sesiune. Este estimare NRZ, nu numarare de erori, nu RJ/DJ. Population nu inseamna biti independenti. Ghid complet: docs/BER_ANALYSIS.md.
+
+BER + RJ / DJ (DUAL-DIRAC, 1.5.1)
+Alege a cincea optiune din Grafic BER. Mov = BER total temporal; cyan intrerupt = referinta doar RJ; panoul inferior arata PDF-ul si bugetul DJ portocaliu / RJ albastru la tinta BER. Benzile nu sunt arii exclusive ale evenimentelor: RJ are cozi nelimitate. Introdu parametri manuali sau estimeaza in fundal din minimum 1000 crossing-uri ale waveform-ului original verificat, cu UI corect si fara clock extern. Population singur nu permite separarea. RJ RMS = sigma; DJ delta-delta = separare efectiva a impulsurilor, nu DJ fizic exact. Ghid: docs/BER_ANALYSIS.md.
+
+CORECTIE BATHTUB OSCILOSCOP (1.5.2)
+Metoda implicita Populatie observata la prag pastreaza forma nativa si asimetria, fara cozi inventate. Este proxy ponderat de slew-rate, nu TIE/BER numarat. Detalii margini mareste ambele parti cu aceeasi scara. In RJ/DJ, suprapunerea aurie arata CDF din crossing-uri daca exista waveform original, altfel populatie la prag etichetata ca proxy. Valorile RJ/DJ manuale nu sunt schimbate artificial. Vezi docs/BER_ANALYSIS.md.
+
+
+CLARITATE EYE / PCIe RX SI TX (1.7.2)
+Selecteaza canalul RX sau TX -> Canal selectat -> Claritate eye / reducere zgomot vizual.
+Porneste cu Reducere vizuala 50-60% si Finete imagine 2x; foloseste 3x pentru export, in limita bugetului de 2,1 milioane pixeli/canal.
+Ajusteaza separat fiecare canal. Debifeaza pentru comparatie cu originalul. Celule exacte ocoleste filtrul.
+Filtrul netezeste local si atenueaza densitatile slabe; poate ascunde si evenimente reale rare. Nu modifica masuratorile, BER, masca sau fisierele CSV. Interpolarea nu creste rezolutia fizica a masuratorii.
+PNG/JPG pastreaza filtrul, setarile sunt salvate in sesiune.
+Daca limitele sunt manuale, Incadreaza tot revine la domeniul automat cu spatiu vertical.
+RX furnizat are populatie pe prima linie, la aproximativ -0,241 V; aceasta limita este deja in CSV. Pentru a recupera zona lipsa trebuie extins domeniul vertical la osciloscop si reexportat. Nu se reconstruieste prin oglindire sau extrapolare.

@@ -1,5 +1,67 @@
 # Version history / Istoric versiuni
 
+## 1.7.2 — 2026-10-28
+
+- Claritate eye pe fiecare canal: filtru vizual reglabil 0–100%, netezire locala si atenuarea densitatilor slabe; revenire imediata la original prin debifare.
+- Interpolare vizuala 1x/2x/3x cu limita de 2,1 milioane pixeli/canal si cache de o singura imagine; coordonate pastrate, fara crestere declarata a rezolutiei instrumentului.
+- Afisarea foloseste grila nativa a exportului cand filtrul este activ. Masuratorile, BER, mastile si CSV-urile raman nefiltrate. Celule exacte ocoleste filtrul.
+- Setari independente RX/TX, salvate in sesiune si aplicate la export imagine. Avertizare cand populatia atinge limita verticala a sursei si spatiu suplimentar la incadrarea automata; limitele manuale raman prioritare.
+- Verificari pe fisierele reale PCIe RX/TX; testele si rezultatele sunt in subfolderele claritate_eye.
+
+## 1.7.1 — 2026-10-28
+
+- Corectie pentru screenshot-ul bathtub WRITE: populatia finita se termina aproximativ la 5e-3; graficul separa acum explicit observatiile de model, fara unire artificiala sau BER=0.
+- Vedere implicita Date observate + model automat: prefera cozile gaussiene sustinute de diagnostic; altfel poate afisa un Dual-Dirac orientativ, etichetat nevalidat. Diagnosticul ramane respins si nu sunt generate marje/validari ale tintei pentru modelul orientativ.
+- Optiune Numai date observate; marker pe ultima populatie observata a fiecarei margini, zona fara observatii marcata, banda explicativa pentru predictii sub limita axei Y.
+- Offsetul temporal comun al modelului este pastrat pentru alinierea cu observatiile, inclusiv in vederea RJ/DJ.
+- JSON include separat model_kind, model_diagnostics_supported, observed_limits si exploratory_fit; observatiile si sursa raman neschimbate. Regresie pe fisierul real LeCroy WRITE si pe date cu fit acceptat/respins/indisponibil.
+
+## 1.7.0 — 2026-10-28
+
+- Flux CSV -> analiza automata -> grafic + tab Masuratori / calitate in aceeasi fereastra, fara transfer prin alte programe.
+- Masuratori pe grila nefiltrata: rezolutii, populatii, distributii native, dispersie, peak-to-peak si latimi 10–90% per margine, deschidere intre cuantile 1–99%.
+- Ajustare gaussiana independenta a cozilor interioare, in scara Q; pastreaza asimetriile. Sunt testate mai multe ferestre reale de fit, suportul in bin-uri, rezolutia, reziduurile si sensibilitatea la latimea benzii.
+- Extrapolarea automata apare punctat numai cand diagnosticul o permite. Statutul este conditional, nu BER numarat sau interval de incredere. Datele observate raman nefiltrate si disponibile cand fit-ul este respins.
+- Pentru modelul acceptat: moment de esantionare optim, log10(BER) minim si deschidere la tinta; aceste rezultate sunt etichetate explicit ca predictii ale modelului.
+- JSON include masuratori, criterii numerice, ferestre testate, motivele respingerii, provenienta si curbe distincte. Verificari pe distributii gaussiene asimetrice, distributii limitate/neuniforme, grile rare si fisierele reale WRITE/READ.
+
+## 1.6.0 — 2026-10-28
+
+- Configurare BER automata implicita: detectie niveluri, prag RX, fereastra eye; UI configurat este retinut cand este compatibil geometric. Altfel se raporteaza explicit o estimare geometrica locala analizei, fara schimbarea semnalului sau UI-ului din graficul principal.
+- Ambele margini sunt afisate in acelasi grafic; vechea impartire pe margini este eliminata inclusiv pentru sesiunile existente.
+- RJ/DJ calculat automat: crossing-uri pe waveform cand este disponibil; model efectiv ponderat din Population altfel, marcat explicit ca aproximatie afectata de slew-rate/binning, nu masurare TIE. Densitate de tranzitii 50% explicita ca ipoteza NRZ aleator, nu rezultat masurat.
+- Mesaj direct pe grafic pentru lipsa datelor/convergentei sau procesare, in loc de canvas gol. Recalculare automata si mod manual optional.
+- Ajutor BER / abrevieri cu cautare si F1; glosar extins de termeni, etichete extinse si explicatii ale ipotezelor.
+- Regresie pe LeCroy WRITE pornind de la UI implicit gresit 400 ps: bathtub si model RJ/DJ se genereaza fara introducerea manuala a parametrilor. Nicio modificare a sursei sau a masuratorilor principale.
+
+## 1.5.2 — 2026-10-27
+
+- Bathtub pentru eye-grid foloseste implicit CDF-ul populatiei din banda pragului pe grila nativa, fara netezire sau extrapolare a cozilor. Este etichetat ca proxy ponderat de slew-rate, nu BER numarat / TIE. Modelul gaussian vertical ramane selectabil explicit.
+- Detalii separate ale marginilor cu aceeasi scara X, pentru a vedea pantele fara modificarea timpilor sau a parametrilor RJ/DJ.
+- RJ/DJ suprapune acum CDF-ul crossing-urilor efective cand exista waveform verificat; altfel afiseaza separat, cu eticheta explicita, populatia nativa la prag. Parametrii manuali nu sunt dedusi sau ajustati artificial pentru aspect.
+- Curbele observate se opresc la populatiile disponibile; golurile sunt indisponibile, nu BER=0. Setarile metodei, benzii, detaliilor si suprapunerii se salveaza per canal si se exporta in JSON.
+- Verificare pe fisierul LeCroy WRITE original: grila 2048 x 1024, pante asimetrice vizibile, sursa si masuratorile existente pastrate.
+
+## 1.5.1 — 2026-10-27
+
+- Optiune BER + RJ / DJ (Dual-Dirac) in acelasi dropdown: BER temporal total, referinta doar RJ si PDF cu benzi de buget DJ/RJ la tinta selectata.
+- Parametri RJ RMS, DJ delta-delta si densitate tranzitii expliciti; buget TJ calculat prin cuantila exacta a modelului, cu log-CDF stabil.
+- Ajustare optionala in fundal pe crossing-urile waveform-ului original / verificat, fara netezire, referinta UI ideala si minimum 1000 crossing-uri. Fara separare din Population sau curba BER de zgomot vertical.
+- Provenienta manuala/estimata, invalidare la schimbarea pragului/parametrilor, persistenta per canal si export PNG/JSON cu regiuni si curbe. Benzile reprezinta bugete, nu populatii exclusive; DJ delta-delta nu este DJ fizic exact.
+
+## 1.5.0 — 2026-10-27
+
+- Dialog Analiza BER / Bathtub / 3D pentru canalul eye selectat: NRZ cu model gaussian, prag RX si moment de esantionare reglabile, separator fix al nivelurilor, probabilitate bit 1 explicita.
+- Bathtub estimat, contur timp/prag, suprafata 3D rotativa si curba BER vs prag. Tinta BER selectabila; indicatiile sub/peste tinta sunt numai ale modelului.
+- Log-CDF stabil numeric, fara BER=0 artificial pentru underflow; dispersie nerezolvata ramane indisponibila. Diagnostic pentru distributii negaussiene / rezolutie grosiera.
+- Export PNG si JSON cu ipoteze, provenienta, curbe si harta; setari per canal persistate in sesiuni. Calcul separat de masuratorile AEDT, fara filtrare vizuala sau modificarea sursei. Population nu este numar de biti; nu se declara BER masurat, RJ/DJ sau conformitate.
+
+## 1.4.1 — 2026-10-27
+
+- Grosime semnal independenta pentru fiecare canal, in grupul Canal selectat: waveform si straturi eye monocrome / palete de densitate, inclusiv la export.
+- Setarea se salveaza per sursa in sesiuni; sesiunile vechi pastreaza grosimea comuna pe toate canalele. Selectarea altui canal restaureaza propria grosime.
+- Grosimea eye este strict vizuala: nu modifica punctele, populatia, masuratorile sau scarile. Celule exacte pastreaza grila originala.
+
 ## 1.4.0 — 2026-10-27
 
 - Codul este organizat in pachetul signalstudio/, inclusiv backend-ul aedt_lossless; documentatia, mastile, utilitarele si vechile scurtaturi au foldere explicite. Importurile si caile resurselor/testelor sunt actualizate.

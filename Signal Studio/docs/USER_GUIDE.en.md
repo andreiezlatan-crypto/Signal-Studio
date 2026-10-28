@@ -1,3 +1,9 @@
+**Bathtub display 1.7.1:** Solid observations and dashed model previews are distinct. Failed diagnostics remain failed; exploratory predictions do not validate the BER target. End markers and shaded regions explain missing observations and below-axis values. Observed-only mode remains available.
+
+**Internal BER measurements:** The BER dialog now includes a Measurements / quality tab and optional gated asymmetric tail extrapolation. Target opening and optimum sampling time are conditional model results; no external application is required.
+
+**BER update 1.7.0:** Automatic setup is now the default; no manual RJ/DJ entry is required. Both edges share one plot. Searchable BER help is available via the Help button or F1. See [the current BER guide](BER_ANALYSIS.md) for model limits and Ansys references.
+
 # Signal Studio 1.4.0 — User guide
 
 ## One-click startup and project layout
@@ -147,3 +153,24 @@ LINK preserves data and can defer reading; Ansys post-processing performance sti
 Wrong eye shape: verify waveform versus grid interpretation, source time/voltage units, exact UI, phase and full-window settings. Only bands: confirm you have population data or use Create Population on chronological time/voltage. Coarse appearance: inspect original bin/sample resolution and compare Fine traces with Exact cells. N/A: review the timing model and whether the source contains chronological edges. Missing trace detail: keep both Population sidecars beside the CSV.
 
 For startup problems, run the appropriate Start launcher with --check or --repair. Never copy a virtual environment between operating systems. See INSTALL.md for step-by-step setup and CHANGELOG.md for version history.
+
+### Independent channel stroke width
+
+Select a channel in the channel list, then adjust **Selected channel → Signal width**. Repeat for the other channel to choose a different width. Waveform lines and eye density layers have independent widths, retained in exports and saved sessions. Eye width changes here are cosmetic stroke weight, not the numerical EyeWidth metric. Exact cells deliberately keeps the original cell grid.
+
+### Estimated BER, bathtub and 3D surface
+
+Select a channel in Eye diagram mode, then **View → BER analysis / Bathtub / 3D**. Choose sampling time, statistical window, level separator, RX threshold, bit-1 probability and target BER. Gaussian NRZ estimates are available as a bathtub, time/threshold contour map, rotatable 3D surface or threshold sweep. Export PNG or JSON; settings persist per channel in sessions. This is not counted BER or RJ/DJ extrapolation; Population is not a bit count. See [BER analysis guide](BER_ANALYSIS.md).
+
+The fifth BER plot option, **BER + RJ / DJ (Dual-Dirac)**, overlays total timing-model BER and an RJ-only reference, plus a jitter PDF with orange DJ and blue RJ budget bands at target BER. Bands are not exclusive physical regions. Enter manual RJ RMS/DJ delta-delta or optionally estimate from original waveform crossings in the background; Population alone is insufficient. See the RJ/DJ section of the [BER guide](BER_ANALYSIS.md).
+
+For scope eye exports, the default bathtub now uses native threshold-band occupancy (explicitly a proxy, not counted BER). Both edges share the same time axis. RJ/DJ can overlay observed crossing CDF data, or labeled threshold occupancy when chronology is unavailable; see the scope-data section of the BER guide.
+
+
+## Eye clarity (1.7.2)
+
+Select an RX/TX channel, then enable **Eye clarity / visual noise reduction** under Selected channel. Start at 50–60% and 2x image refinement. Each channel keeps its own settings, including in saved sessions and image exports. Uncheck to compare the original; Exact cells bypasses processing.
+
+Local density smoothing and weak-population attenuation are display operations. They can hide real rare jitter/noise events. Measurements, BER, masks and CSV data always use original populations. Interpolation improves image smoothness, not acquisition resolution; each cached image is capped at 2.1 million pixels.
+
+Fit all adds vertical space unless manual limits are active. A boundary warning means the source contains population on its first or last voltage row. Missing data requires a wider vertical export from the instrument, not reconstruction.

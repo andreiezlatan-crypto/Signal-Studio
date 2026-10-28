@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.4.0** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
+**1.7.1** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
 
 Deschide fisierul potrivit prin dublu click:
 
@@ -69,3 +69,5 @@ REM Windows Command Prompt
 Log: `runtime/logs/startup.log`. Vezi [INSTALL.md](docs/INSTALL.md) pentru copiere pe alt calculator si optiunile complete. Instalarea de la zero, Python privat si pornirea ulterioara offline au fost verificate pe macOS; rularea nativa Windows trebuie verificata pe acel sistem.
 
 Masuratorile din CSV sunt estimari documentate; diferentele fata de histogramele interne AEDT, inclusiv EyeJitterP2P, raman explicite in ghid si in rapoartele de analiza.
+
+Analiza BER estimata pentru NRZ: bathtub, contururi timp/prag si suprafata 3D. [Ghid BER](docs/BER_ANALYSIS.md).

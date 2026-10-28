@@ -40,6 +40,11 @@ class SignalData:
     eye_reference_v: float | None = None
     eye_source: object | None = field(default=None,repr=False)
     eye_source_status: str = ""
+    line_width: float = 1.25
+    eye_cleanup: bool = False
+    eye_cleanup_strength: float = 50.
+    eye_resolution: int = 2
+    eye_clarity_cache: dict = field(default_factory=dict,repr=False,compare=False)
 
 
 
