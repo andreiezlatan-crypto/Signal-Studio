@@ -30,7 +30,12 @@ def check():
         assert not signals[1].eye_cleanup
         assert 'limita inferioara' in s.validation_banner.text()
         assert s.ax.get_ylim()[0]<native_grid(signals[0])['ye'][0]
-        assert s.ax.images[0].get_array().shape==(2048,1024)
+        assert s.ax.images[0].get_array().shape==(2048,1024,4)
+        s.apply_clean_eye_preset();redraw(s)
+        assert signals[0].line_width==.6 and signals[0].eye_background==25
+        assert signals[0].eye_cleanup_mode=='Contur curat'
+        assert safe_json(before)==safe_json(s.metrics)
+        s.channel_cleanup_strength.setValue(60)
         s.list.setCurrentRow(1);assert not s.channel_cleanup.isChecked()
         s.channel_cleanup.setChecked(True);s.channel_cleanup_strength.setValue(35)
         assert signals[0].eye_cleanup_strength==60
@@ -41,6 +46,8 @@ def check():
         restored.load_session_payload(payload)
         wait_for(app,lambda:not restored.loading and len(restored.signals)==2)
         assert restored.signals[0].eye_cleanup_strength==60
+        assert restored.signals[0].eye_cleanup_mode=='Contur curat'
+        assert restored.signals[0].eye_background==25
         assert restored.signals[1].eye_cleanup_strength==35
         assert all(d.eye_cleanup for d in restored.signals)
         s.ax.set_xlim(-1,6);s.ax.set_ylim(-.18,.29)

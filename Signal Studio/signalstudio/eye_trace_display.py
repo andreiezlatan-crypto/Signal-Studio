@@ -11,12 +11,15 @@ from .population_metadata import csv_digest
 
 
 def build_trace_display(t,v,*,ui_ps,window_uis,origin_ps,time_min_ps,
-                        eye_center_ps,width=2048,height=768):
+                        eye_center_ps,width=2048,height=768,segment_mask=None):
     t=np.asarray(t);v=np.asarray(v)
     if len(t)<2 or len(t)!=len(v):raise ValueError("Waveform insuficient pentru trase.")
     if not np.isfinite(t).all() or not np.isfinite(v).all() or np.any(np.diff(t)<=0):
         raise ValueError("Trasele necesita esantioane finite, strict cronologice.")
     if not 16<=width<=4096 or not 16<=height<=1024:raise ValueError("Rezolutie vizuala invalida.")
+    if segment_mask is not None:
+        segment_mask=np.asarray(segment_mask,dtype=bool)
+        if segment_mask.shape!=(len(t)-1,):raise ValueError('Masca segmentelor nu corespunde waveform-ului.')
     span=ui_ps*window_uis*1e-12;lower=time_min_ps*1e-12
     if span<=0:raise ValueError("UI invalid.")
     vmin=float(v.min());vmax=float(v.max())
@@ -30,6 +33,7 @@ def build_trace_display(t,v,*,ui_ps,window_uis,origin_ps,time_min_ps,
         end=min(start+8192,len(t)-1)
         dt=t[start+1:end+1]-t[start:end]
         valid=(dt<=min(4*typical,span/2))
+        if segment_mask is not None:valid&=segment_mask[start:end]
         if not valid.any():continue
         a=t[start:end][valid];va=v[start:end][valid];vb=v[start+1:end+1][valid]
         dx=dt[valid]/span*width
@@ -79,3 +83,28 @@ def load_trace_display(path,metadata):
         if not np.allclose(xe[[0,-1]],expected,rtol=1e-9,atol=1e-24):return None
         return dict(hist=h,xe=xe,ye=ye,method=info["method"])
     except (OSError,ValueError,KeyError,TypeError):return None
+
+
+def build_folded_trace_display(phase, voltage, *, ui, source_times=None, width=2048, height=768,segment_mask=None):
+    """Rasterize chronological neighbours after the configured clock folding.
+
+    A histogram cannot supply this ordering. Short backward phase wraps are
+    unwrapped; unresolved jumps/gaps are separated by skipped synthetic spans.
+    The temporary unwrapped coordinate is exclusively a display coordinate.
+    """
+    phase=np.asarray(phase,dtype=float);voltage=np.asarray(voltage)
+    if ui<=0 or not np.isfinite(ui) or len(phase)<2 or len(phase)!=len(voltage):
+        raise ValueError('Faze cronologice insuficiente pentru trase eye.')
+    delta=np.remainder(np.diff(phase),ui)
+    valid=(delta>0)&(delta<ui/2)
+    if source_times is not None:
+        dt=np.diff(source_times)
+        if len(dt)!=len(delta):raise ValueError('Timpii sursa nu corespund fazelor.')
+        typical=float(np.median(dt[dt>0])) if np.any(dt>0) else 0.
+        valid&=(dt>0)&(dt<=4*typical)
+    increments=np.where(valid,delta,delta+10*ui)
+    unwrapped=np.r_[phase[0],phase[0]+np.cumsum(increments)]
+    result=build_trace_display(unwrapped,voltage,ui_ps=ui*1e12,window_uis=1,
+        origin_ps=0.,time_min_ps=0.,eye_center_ps=ui*.5e12,width=width,height=height,segment_mask=segment_mask)
+    result['chronological_traces']=True
+    return result

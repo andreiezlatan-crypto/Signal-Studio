@@ -27,7 +27,7 @@ def phase_spread(phase, weights, ui):
 
 
 def waveform_characteristics(data, threshold=0., ui=None, model=MODELS[0],
-                             clock=None, divisions=1, clock_threshold=None):
+                             clock=None, divisions=1, clock_threshold=None, clock_hysteresis=0., clock_pll=None):
     result=waveform_metrics(data,threshold)
     t,v=data.t,data.v
     # Capture metadata is available even for a DC or very short waveform.
@@ -83,7 +83,7 @@ def waveform_characteristics(data, threshold=0., ui=None, model=MODELS[0],
         if len(edges)>=3:
             if clock is not None and clock is not data:
                 edge_data=SignalData("edges","","waveform",edges,np.zeros(len(edges)),np.ones(len(edges)))
-                try:phase,_,_=fold_points(edge_data,ui,clock,divisions,clock_threshold)
+                try:phase,_,_=fold_points(edge_data,ui,clock,divisions,clock_threshold,clock_hysteresis,clock_pll)
                 except ValueError:phase=np.empty(0)
             else:phase=edges%ui
             spread=phase_spread(phase,np.ones(len(phase)),ui)

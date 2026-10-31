@@ -1,5 +1,175 @@
 # Version history / Istoric versiuni
 
+## 1.18.1 — 2026-10-30
+
+- Claritate eye: bifa Afiseaza nota despre estompare ascunde sau afiseaza textul Vizibilitate pe densitati modificata | masuratori complete. Se aplica si exportului, se salveaza per grafic in sesiune. Nu modifica estomparea sau masuratorile.
+
+## 1.18.0 — 2026-10-30
+
+- Tab separat Claritate eye in panoul unic Vizualizare. Presetul imaginea 3 se numeste acum Evidentiaza tranzitiile; continua sa functioneze pe waveform si CSV eye.
+- Cinci slidere 0–100% de vizibilitate per canal, asociate intensitatii culorilor: densitate foarte mica, mica, medie, mare, maxima. Gradientul si mostrele urmaresc paleta activa.
+- Estompare prin alpha dupa maparea densitatii, cu trecere graduala intre grupe. Nu schimba RGB-ul punctelor, datele, referinta de expunere sau masuratorile; aceeasi metoda la suprapunere CH si export. Intensitatea nu este o clasificare certa a zgomotului.
+- Toate densitatile la 100% anuleaza estomparea. Presetul si Reset vizualizare readuc grupele la 100%. Sesiunile vechi sunt neutre implicit, iar Celule exacte ocoleste reglajele.
+- Metadate si sesiuni includ cele cinci valori. Interpolarea pe exporturi mari foloseste temporare limitate. Verificari de continuitate, neutralitate, date/masuratori/cache, independenta canalelor, sesiuni si export PNG/PDF.
+
+## 1.17.1 — 2026-10-30
+
+- Preset: tranzitii clare (imaginea 3) este disponibil si pentru CSV eye importat direct. Nu mai ramane dezactivat pentru histograme si nu cere alte fisiere.
+- Stil comun: Densitate continua, Spectrum osciloscop, calitate pentru articol, gamma 0,7, expunere 100%, prag 2%, tranzitii slabe pastrate, finete 0,65, saturatie 99,5%, opacitate 100%. Filtrele vechi si selectiile directionale sunt oprite.
+- Waveform: interval central 64 ns. Histograma eye: se afiseaza intreaga diagrama, fara selectie temporala fictiva. Diferenta este explicata langa preset.
+- Datele, masuratorile, UI, clock-ul si stilurile individuale ale celorlalte canale sunt pastrate. Verificat prin importul direct al RXEye CSV original si al unui waveform CSV, plus salvare/restaurare.
+
+## 1.17.0 — 2026-10-30
+
+- Buton Ca in imaginea 3 — 64 ns: fereastra centrala 64 ns, ambele tranzitii, Spectrum osciloscop si aceleasi reglaje de intensitate ca RX_persistenta_comparatie.png. Pastreaza clock-ul, PLL si UI.
+- Controalele existente Canal selectat, Vizualizare si Aspect sunt reunite intr-un singur panou Vizualizare cu paginile Canal si zgomot, Axe si suprapunere, Redare si fonturi. Fereastra extinsa foloseste exact aceleasi widgeturi, fara copii si fara controale ramase in sectiuni separate.
+- Cautarea selecteaza pagina potrivita. Un singur scroll vertical; inchiderea ferestrei readuce panoul in bara laterala fara pierderea setarilor.
+- Persistenta 0 revine la captura intreaga. Durata ramane indicata pe grafic/export; masuratorile folosesc intreaga captura.
+
+## 1.16.0 — 2026-10-30
+
+- Ochi complet — persistenta 256 ns: revine la toate directiile, foloseste intervalul central fix si pastreaza clock-ul, PLL, UI si fazele originale. Nu este selectie a celui mai deschis ochi si nu elimina zgomotul din intreaga achizitie.
+- Persistenta desen (ns; 0 = toata captura) si Pozitia ferestrei (%) sunt reglabile per canal. 0 arata intervalul complet; 0% pozitie incepe la debut, 100% termina la final. O durata mai mare decat captura arata tot.
+- Intervalul de desen este selectat printr-o masca de perechi cronologice, fara legarea punctelor peste goluri. Expunerea este relativa vederii. Graficul include explicit durata vizibila si faptul ca masuratorile folosesc captura intreaga; exportul pastreaza aceasta nota.
+- Masuratorile, referinta externa si fisierele originale raman neschimbate la alegerea persistentei. Evenimentele din afara intervalului nu sunt desenate in aceasta vedere, dar raman in date si calcule. Ochiul mai deschis al intervalului nu descrie intreaga achizitie.
+- Configuratie salvata in sesiune, resetata de Reset vizualizare; Celule exacte si Semnal in timp o ignora. Actiunea Afiseaza toata captura revine imediat la persistenta 0.
+- Verificari pe RX real: ambele directii afisate impreuna, valori numerice si C2/PLL/UI identice cu captura intreaga, restaurarea sesiunii si export PNG/PDF. Experimentele cu 2 UI si izodensitati nu au fost introduse ca remediu.
+
+## 1.15.0 — 2026-10-30
+
+- Tranzitii eye (waveform): Toate tranzitiile, Doar 1→0 sau Doar 0→1, independent per canal. Vederea directionala rasterizeaza numai perechile cronologice din directia aleasa, la faza lor originala fata de C2/PLL. Nu aliniaza fronturile intre ele si nu construieste traiectorii dintr-o histograma.
+- Identificare vizuala pe baza crossing-urilor la mijlocul nivelurilor 5/95%, vecinatate temporala de cel mult 0,45 UI, panta reala a perechii si intersectie cu corpul tranzitiei 10–90%. Este o selectie de segmente, nu decodare de biti sau separare certa semnal/zgomot.
+- Rasterizatorul accepta o masca de perechi; nu compacteaza punctele si nu leaga esantioane peste segmentele excluse. Cache-ul pastreaza grila completa si cel mult o selectie directionala per canal.
+- Masuratorile, histogramele numerice, PLL, UI si esantioanele raman complete/neschimbate la schimbarea acestei vederi. Se pastreaza scarile complete, iar legenda si nota identifica selectia vizuala. Intensitatea culorilor este relativa vederii selectate.
+- Setare salvata in sesiune si resetata de Reset vizualizare. Celule exacte si waveform-ul in timp nu folosesc selectia; pentru un CSV eye fara waveform cronologic controlul este indisponibil.
+- RX real: 10.056 crossing-uri descrescatoare si 10.056 crescatoare detectate la circa 23,833 mV; 132.784 perechi descendente selectate cu configuratia C2/PLL din exemplu. Rezultatele de masurare ale intregii surse sunt identice intre vederea completa si cea directionala.
+
+## 1.14.0 — 2026-10-30
+
+- Recuperare clock extern: Fronturi externe (fara PLL) sau PLL extern ordin II (Type II). Model liniarizat H(s)=(2*zeta*wn*s+wn²)/(s²+2*zeta*wn*s+wn²), discretizare biliniara pe grila ciclurilor C2. Foloseste numai C2, nu deriva faza din C1.
+- Parametri custom fn (frecventa naturala in MHz) si amortizare zeta. Banda -3 dB derivata afisata separat; fn nu este banda -3 dB. Implicit fn=1,5 MHz si zeta=0,707 sunt valori software, nu setarile confirmate ale osciloscopului sau un preset normativ Gen3.
+- Presetul Gen3 extern activeaza PLL Type II si pastreaza parametrii custom existenti. UI nominal 125 ps si factor 80; rata estimata este calculata automat din frecventa medie a referintei folosite x factor. Clock-ul brut masurat si rata nominala sunt afisate separat.
+- Referinta unica, memorata per clock/configuratie, folosita la pliere, trasare si jitterul de faza fata de clock. Schimbarea parametrilor invalideaza toate cache-urile relevante. Modelul este o setare de masurare si poate schimba valorile jitter/eye.
+- Sesiunile includ modelul, parametrii, banda derivata, stabilizarea estimata si numarul de esantioane cu referinta valida. Sesiunile vechi pastreaza modul fara PLL. Nu se elimina automat esantioane de stabilizare; originalele nu sunt rescrise.
+- Clock-uri prea scurte, cu perioade duble/lipsa si benzi prea apropiate de frecventa de esantionare a referintei sunt respinse explicit. Modelul nu reprezinta o reproducere validata a PLL-ului LeCroy sau conformitate PCIe.
+- Verificari numerice: raspuns -3 dB, urmarirea unei trepte de frecventa, dependenta exclusiva de C2, invalidarea cache-urilor si restaurarea sesiunilor.
+
+## 1.13.1 — 2026-10-30
+
+- Preset PCIe Gen3 / clock extern 100 MHz in Sincronizare. Necesita waveform de date si o referinta externa deja selectata; configureaza UI 125 ps, raport 80:1, prag automat si histerezis 10%. Nu alege un canal in locul utilizatorului, nu aplica CDR, nu modifica amplitudini/offseturi si nu activeaza masti de conformitate.
+- Generatia Gen3 si clock-ul extern de pe placa au fost confirmate de utilizator. Sesiuni RX/TX pregatite din waveform-urile originale, salvate si reincarcate cu succes. Integritatea TXT verificata SHA-256; nu se reduce numarul de puncte.
+- Captura completa ramane mai inchisa decat exemplele vizuale. Configurarea ratei si curatarea detectorului nu demonstreaza ca forma osciloscopului a fost reprodusa. Referinta de clock si celelalte conditii de masurare raman relevante pentru comparatie.
+
+## 1.13.0 — 2026-10-30
+
+- Clock extern: confirmarea fronturilor cu histerezis configurabil 0–30% din amplitudinea 5/95%, implicit 10% in configuratii noi. Armare sub pragul inferior, confirmare deasupra celui superior, pastrarea ultimului crossing central interpolat din excursia confirmata. Fara netezirea timpilor si fara clock derivat din date.
+- Pe C2 real: RX 504 -> 500 fronturi, TX 1003 -> 1000. Sunt respinse trecerile repetate de 18–38 ps si excursia scurta care fragmenta o perioada, in timp ce perioadele normale sunt circa 10 ns. Acest rezultat nu demonstreaza ca tot aspectul ochiului este rezolvat.
+- Sincronizarea, rasterul cronologic si jitterul de faza fata de clock folosesc aceeasi setare. Cache-urile sunt invalidate la schimbarea ei. Alinierea la primul front foloseste acelasi detector pentru referinta.
+- Sesiunile salveaza procentul. Sesiunile vechi fara camp il restaureaza la 0 pentru reproducerea detectorului anterior. Reset vizualizare pastreaza aceasta setare de analiza.
+- Schimbarea confirmarii clock-ului poate schimba plierea si valorile masurate: este o setare de sincronizare, nu filtrare cosmetica. Fisierele si esantioanele raman originale. Generatia/UI si raportul fata de C2 raman de confirmat de utilizator; nu sunt schimbate automat.
+
+## 1.12.0 — 2026-10-29
+
+- Paleta Spectrum osciloscop, inspirata de exemplele vizuale furnizate: densitati rare violet/albastru, intermediare cyan/verde, dense galben/rosu. Este mapare de densitate, nu clasificare fizica semnal/zgomot sau paleta calibrata a unui instrument.
+- Cu Pastreaza tranzitiile slabe si paleta de densitate, alpha nu mai reduce suplimentar vizibilitatea punctelor native rare. Transparenta serveste numai antialiasing-ului la marginea suportului; zero populatie ramane transparent. Referinta minima provine din grila completa, independenta de zoom.
+- Pragul influenteaza contrastul culorilor in acest mod, fara stergerea punctelor rare. In suprapunerile monocrome CH ramane o estompare mai blanda, pentru a evita acoperirea completa a celuilalt canal.
+- Evidentiaza tranzitiile eye activeaza acum si paleta de densitate a canalului selectat si Spectrum osciloscop pentru graficul activ. Culoarea aleasa pentru grafic se salveaza deja in sesiuni; celelalte reglaje raman per canal.
+- Masuratorile, UI, referinta clock si esantioanele raman originale. Previzualizarea RX/TX foloseste ipoteza UI 125 ps, neconfirmata.
+
+## 1.11.1 — 2026-10-29
+
+- Corectat presetul de intensitate care ascundea tranzitii reale rare sub pragul global. Pastreaza tranzitiile slabe, activ implicit, foloseste estompare continua fara taiere stricta sub prag; expunerea si gamma nu modifica alpha.
+- Compresie moderata a culorilor in modul de pastrare, pentru vizibilitatea densitatilor intermediare fara iluminarea logaritmica agresiva. Densitatea zero ramane transparenta.
+- Optiune per canal, salvata in sesiune si decupaje. Sesiunile vechi activeaza pastrarea implicit. Debifarea ofera explicit metoda veche de taiere la prag; nu este recomandata pentru inspectarea tranzitiilor rare.
+- Nicio clasificare certa de zgomot si nicio reconstructie de trase lipsa. Originalele, metrologia, axele si configuratia UI/clock raman neschimbate.
+
+## 1.11.0 — 2026-10-29
+
+- Evidentiaza tranzitiile eye: preset de intensitate per canal, accesibil in Vizualizare / Canal si zgomot. Foloseste Densitate continua, opreste filtrele vechi pe canalul selectat si aplica prag relativ 2%, gamma 0,7, expunere 100%.
+- Intensitate eye / estompare fundal poate fi debifata pentru comparatie. Prag 0–30% din densitatea de referinta (percentila de saturatie), gamma 0,3–3 si expunere 10–300%. Curba gamma inlocuieste iluminarea logaritmica; alpha are trecere lina la prag. Functioneaza cu histograme, trase cronologice, palete si suprapuneri CH, PNG/PDF.
+- Maparea opereaza dupa interpolarea rasterului. Nu modifica date, axe sau metrologie si nu identifica fizic zgomotul. Densitatile rare estompate pot include jitter real; deschiderea vizuala nu este deschiderea masurata.
+- Persistenta per canal in sesiuni si metadatele decupajelor, valori validate la incarcare. Reset vizualizare dezactiveaza reglajul; Celule exacte il ocoleste. Referinta de culoare ramane independenta de zoom.
+
+## 1.10.2 — 2026-10-29
+
+- Trase fine si Densitate continua pot reda direct segmentele cronologice ale unui waveform importat, inclusiv dupa plierea fata de clock-ul configurat. Pana acum waveform-ul folosea histograma si in aceste moduri.
+- Se conecteaza numai vecini temporali, cu separarea wrap-urilor si a salturilor nerezolvate. Cache limitat la configuratia curenta per canal; schimbarea UI, clock, prag sau offset invalideaza rasterul.
+- Fara schimbarea UI, referintei clock, histogramelor de masurare sau esantioanelor. Nu se asociaza automat waveform-uri cu CSV-uri eye existente. Corectata aplicarea dubla a offsetului waveform la redare.
+- Graficul exemplu DDR de pe Desktop are trase distincte; o histograma PCIe cu pas de circa 39 ps nu contine ordinea vecinilor. Waveform-urile C1/C2 au pas de circa 6,25 ps, dar rata/UI si asocierea cu captura eye trebuie verificate. Previzualizarea de test la UI 125 ps este o ipoteza, nu o validare a capturii.
+
+## 1.10.1 — 2026-10-29
+
+- Redarea continua integreaza probabilitatea pe suprafata pixelilor in locul desenarii unui numar fix de cuantile. Dispar erorile de esantionare a cuantilelor la zoom/export, iar golurile native de tensiune sunt reprezentate explicit.
+- Finete densitate / persistenta (0–3) ajusteaza antialiasing-ul modului Densitate continua in unitati ale grilei native. Implicit 0,65; 1–1,5 pentru aspect mai cursiv. Valorile mari netezesc vizual si detalii reale; calculele raman pe original.
+- Perechile de distributii vecine sunt memorate intr-un cache limitat. Setarea foloseste campul existent de netezire din sesiuni; nu necesita conversia sesiunilor.
+
+## 1.10.0 — 2026-10-29
+
+- Afisare fina (DDR / PCIe), in Vizualizare / Canal si zgomot: selecteaza Densitate continua si opreste filtrele vechi pe canalul selectat. Stilul de redare se aplica graficului activ, inclusiv suprapunerilor.
+- Pentru histograme rare in timp, interpolare liniara a cuantilelor distributiei intre coloane, urmata de rasterizare la rezolutia vizibila/exportata. Coloanele native goale raman goale. Nu reconstituie trase cronologice si nu creste rezolutia achizitiei.
+- Grilele deja dense si trasele cronologice disponibile folosesc interpolare directa. Culori, grosime, opacitate si referinte X/Y se pastreaza. Calculele, mastile si CSV-urile nu folosesc rasterul interpolat.
+- Buffer limitat, cuantile memorate numai la nevoie; prelucrare pe blocuri pentru export. Setari incompatibile dezactivate in acest mod. Celule exacte ramane disponibil pentru verificare.
+
+## 1.9.0 — 2026-10-29
+
+- Separare semnal / fundal (model): amestec ponderat de patru benzi gaussiene constranse si un fundal uniform, ajustat pe grila Population. Produce o masca de vizibilitate; nu inlocuieste populatiile cu valori/curbe sintetice.
+- Moduri independente per canal: Estompeaza, Ascunde, Harta clasificarii si Original. Pragul, opacitatea fundalului si latimea benzilor sunt reglabile. Zonele nedeterminate sunt pastrate; harta le arata in gri.
+- Preset nou: prag model 25%, vizibilitate fundal 8%, largime benzi 4,5%, redare pentru articol. Modelul este o ipoteza vizuala necalibrata, nu clasificare certa a zgomotului sau masuratoare BER.
+- Imaginea pentru articol interpoleaza densitatea si masca in aceleasi coordonate; harta are legenda explicita Probabilitate in model (nu BER). Culorile normale ale semnalului nu sunt rescalate cand se schimba numai actiunea/pragul/opacitatea.
+- Modelul se pastreaza in cache la reglarea pragului/opacitatii; schimbarea latimii benzilor reface ajustarea. Parametrii sunt salvati in sesiune, in aspectul decupajelor si in raport; matricele modelului nu sunt serializate.
+- Verificari sintetice si pe RX/TX reale: populatii si metrologie neschimbate, zone uniforme neclasificate, scalarea populatiilor, cache, export PNG/PDF, harta, decupare exacta, referinta X, sesiuni, reset si Celule exacte.
+
+## 1.8.0 — 2026-10-29
+
+- Reset vizualizare, accesibil din antetul setarilor, bara fiecarui grafic si meniul contextual. Reseteaza stilurile canalelor si referintele/scarile/fonturile graficului activ; pastreaza datele, UI, Vref, centrul de masurare, binning-ul, sincronizarea, adnotarile si celelalte grafice.
+- Fereastra Vizualizare grupeaza comenzile in Fereastra si referinta / Canal si zgomot / Redare si fonturi. Valori si stari active sincronizate cu panoul original; reset permanent vizibil, un singur scroll per pagina.
+- Decupajele eye pastreaza stilul sursei in metadate verificate: culori, grosime, opacitate, metoda/praguri de filtrare si Calitate pentru articol. Se elimina activarea fortata a altor moduri de culoare/netezire la reimport.
+- Detectorul directional foloseste pante in celule native, independente de numarul total de coloane. Decuparea nu mai rescaleaza filtrul.
+- Cand sursa initiala este disponibila si verificata prin SHA-256 si egalitatea celulelor, filtrele folosesc contextul grilei originale inainte de selectarea intervalului. Sunt pastrate si referintele de expunere a culorilor; pe RX real, celulele filtrate si maparea RGBA coincid cu aceeasi regiune din sursa completa.
+- Reimportul decupajului elimina deplasarea suplimentara a referintei X anterioare, pentru a respecta axa salvata a noii ferestre. Cache-ul contextului pastreaza o singura grila si rezultatele decupate sunt compacte.
+- Decuparea nu este denoising; filtrele raman selectii vizuale, nu separare certa semnal/zgomot sau corectie fizica a RX.
+
+## 1.7.7 — 2026-10-29
+
+- Comanda Deplaseaza inceputul eye la 0 muta referinta temporala a intregii ferestre: -2..2 ns devine 0..4 ns, fara decupare sau modificarea datelor.
+- Translatie comuna tuturor straturilor eye, markerelor, mastilor si regiunilor; limitele manuale sunt deplasate pastrand latimea, pasul si scara Y. Se aplica si celulelor exacte si redarii pentru articol.
+- Deplasarea este per grafic, se pastreaza in sesiune si la export imagine. Anuleaza deplasarea referintei X elimina translatia suplimentara; offseturile surselor si metrologia sunt pastrate.
+- Verificari automate pe grafice suprapuse, markere, moduri exact/fine/articol, ns/ps, limite automate/manuale, PNG/PDF, restaurarea sesiunii si anulare.
+
+## 1.7.6 — 2026-10-28
+
+- Presetul RX cu zgomot foloseste acum Trase selective, nu netezirea Fundal adaptiv care producea aspect difuz.
+- Selectie de celule native pe baza suportului in mai multe directii pe cinci coloane, folosind media fara extreme. Celulele pastrate isi mentin exact populatia nativa; nu se adauga celule ocupate, nu se construiesc trase si nu se completeaza golurile.
+- Prag fundal controleaza percentila suportului; preset 40, reducere 85%, grosime 1,25 si Calitate pentru articol. Expunere vizuala pe populatia selectata: limita inferioara percentila 5, superioara minimum dintre contrastul selectat si percentila 95; culorile sunt intensitati vizuale relative.
+- Numai pragurile intre coloane sunt netezite; populatia nativa nu este estompata. Interpolarea de afisare ramane distincta de selectie.
+- TX, datele originale, axele, metrologia, BER si mastile sunt pastrate. Selectia poate ascunde evenimente reale rare si nu este clasificare fizica semnal/zgomot.
+- Investigatia surselor XMLper a gasit NumSweeps 5866 pentru RX si 923 pentru TX; aceste valori descriu acumularile, nu numar de biti pentru BER. C1/C2 nu au fost asociate automat cu eye, deoarece sursa nu este identificata in export.
+
+## 1.7.5 — 2026-10-28
+
+- Mod Fundal adaptiv: netezire moderata a histogramei, separare Otsu a densitatilor active per coloana, netezirea pragurilor in timp si scadere controlata a fundalului estimat. Se aplica numai unei copii pentru afisare; nu este estimare fizica de zgomot.
+- Contrast perceptual moderat pe densitatea reziduala in locul logaritmului agresiv, atat in paleta originala cat si la suprapunerea CH. Redarea pentru articol este pastrata.
+- Buton Aplica preset: RX cu zgomot, numai pe canalul selectat: Fundal adaptiv, 85%, prag 40, grosime 1,00 si Calitate pentru articol. TX si limitele axelor raman la setarile utilizatorului.
+- Prag fundal este dezactivat in Densitate filtrata, unde anterior parea activ desi nu avea efect. Pragul ramane activ in Contur curat si Fundal adaptiv, cu semnificatiile explicate in ajutor.
+- Legenda identifica explicit fundal adaptiv (vizual). Masuratorile, BER, mastile si CSV-urile originale nu sunt modificate; o deschidere vizuala mai mare nu inseamna imbunatatirea semnalului sau EyeHeight.
+- Verificari pe RX/TX reale: metrologie si axe neschimbate, setari TX independente, sesiuni, export, distributii uniforme fara ochi inventati, pozitia traseelor sintetice si scalarea populatiilor.
+
+## 1.7.4 — 2026-10-28
+
+- Optiune separata per canal: Calitate pentru articol (anti-pixelare), independenta de filtrare si de Finete imagine 1x/2x/3x.
+- Interpolare cubica a densitatii vizibile la rezolutia renderer-ului, inainte de grosime, culoare si alpha. Recalculare la zoom si export; nu mai mareste o portiune din bitmap-ul complet deja colorat.
+- Referinta globala de intensitate/grosime este pastrata la zoom. Datele native, axele, masuratorile, BER si mastile raman neschimbate; Celule exacte ocoleste redarea pentru articol.
+- Buffer temporar limitat la 8,4 milioane pixeli/strat si cache fara upscalarea intregii grile in acest mod. Setarile sunt pastrate separat pe canal si in sesiune.
+- Verificari de coordonate, buget de pixeli, suprapuneri, zoom, limite manuale, independenta fata de filtrare si export PNG/PDF/SVG. Exemple reale RX la 600 DPI in teste/rezultate/claritate_eye.
+
+## 1.7.3 — 2026-10-28
+
+- Mod Contur curat pentru PCIe eye: netezire adaptata grilei pe tensiune/timp, prag local de fundal inainte de colorarea logaritmica si transparenta progresiva. Reduce dungile orizontale vizibile in capturile RX/TX la zoom 0–2 ns.
+- Prag fundal reglabil separat per canal (0–70% din densitatea locala de referinta); nu reprezinta tensiune sau procent de esantioane eliminate.
+- Buton Aplica preset: eye curat: Contur curat, netezire 85%, prag 25%, finete 2x si grosime 0,60. Pastreaza axele, amplitudinea, culoarea si masuratorile. Celule exacte este schimbat explicit la Fluent cand se aplica presetul.
+- Modul anterior Densitate filtrata ramane disponibil; debifarea claritatii revine la grila originala. Toate aceste filtre sunt cosmetice si pot ascunde evenimente reale rare.
+- Sesiuni, suprapuneri CH, palete originale/personalizate si export imagine compatibile cu noul mod. Limita de memorie a rasterului este pastrata; masuratorile, BER si mastile folosesc date originale.
+
 ## 1.7.2 — 2026-10-28
 
 - Claritate eye pe fiecare canal: filtru vizual reglabil 0–100%, netezire locala si atenuarea densitatilor slabe; revenire imediata la original prin debifare.

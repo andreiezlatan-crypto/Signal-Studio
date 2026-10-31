@@ -12,6 +12,7 @@ from .ansys_eye_import import load_ansys_columns
 from .population_metadata import read_metadata
 from .eye_trace_display import load_trace_display
 from .eye_window import read_window_metadata
+from .clock_recovery import recover_external_clock
 
 
 @dataclass
@@ -35,6 +36,9 @@ class SignalData:
     sample_step_s: float | None = None
     eye_display: dict | None = None
     fine_eye: bool = False
+    eye_transition_view: str = "Toate tranzitiile"
+    eye_persistence_ns: float = 0.
+    eye_persistence_position: float = 50.
     eye_heatmap: bool = False
     eye_visual_grid: dict | None = None
     eye_reference_v: float | None = None
@@ -44,7 +48,27 @@ class SignalData:
     eye_cleanup: bool = False
     eye_cleanup_strength: float = 50.
     eye_resolution: int = 2
+    eye_cleanup_mode: str = "Contur curat"
+    eye_background: float = 20.
+    eye_publication_quality: bool = False
+    eye_noise_action: str = 'Estompeaza'
+    eye_signal_threshold: float = .25
+    eye_noise_opacity: float = .08
+    eye_model_band_percent: float = 4.5
+    eye_probability_cache: dict = field(default_factory=dict,repr=False,compare=False)
     eye_clarity_cache: dict = field(default_factory=dict,repr=False,compare=False)
+    eye_trace_cache: dict = field(default_factory=dict,repr=False,compare=False)
+    clock_recovery_cache: dict = field(default_factory=dict,repr=False,compare=False)
+    eye_tone_enabled: bool = False
+    eye_tone_preserve: bool = True
+    eye_tone_floor: float = 2.
+    eye_tone_gamma: float = .7
+    eye_tone_exposure: float = 100.
+    eye_band_rare: float = 100.
+    eye_band_low: float = 100.
+    eye_band_mid: float = 100.
+    eye_band_high: float = 100.
+    eye_band_peak: float = 100.
 
 
 
@@ -124,9 +148,13 @@ def load_signal(path, kind="auto", name=None, eye_ui_ps=None, eye_window_uis=Non
     if display is not None:note+=" Trase fine disponibile (interpolare liniara numai vizuala)."
     if "_fast_" in str(path) or "_max_" in str(path):
         note += " Sursa pare redusa: masuratorile fine sunt limitate de rezolutie."
-    return SignalData(name or Path(path).stem, str(Path(path).resolve()), kind,
+    result=SignalData(name or Path(path).stem, str(Path(path).resolve()), kind,
                       np.ascontiguousarray(t), np.ascontiguousarray(v), unit_weights(len(t)) if kind=="waveform" and _all_units(w) else np.ascontiguousarray(w), note=note, import_options=options.copy(),initial_view=initial_view,
                       eye_display=display,fine_eye=bool(window_settings),eye_heatmap=bool(window_settings))
+    if window_settings:
+        from .eye_appearance import apply
+        apply(result,window_settings.get('appearance',{}))
+    return result
 
 
 def crossings(t, v, level, edge="rising"):
@@ -138,6 +166,50 @@ def crossings(t, v, level, edge="rising"):
     if not idx.size:
         return np.empty(0)
     return t[idx] + (level-v[idx]) * (t[idx+1]-t[idx])/(v[idx+1]-v[idx])
+
+
+def clock_crossings(t,v,level,hysteresis=0.):
+    """Qualify external rising edges without smoothing or moving timestamps.
+
+    Arm below the lower level and confirm above the upper level. Retain the
+    original interpolated central crossing of each confirmed excursion. Zero
+    hysteresis reproduces the original threshold-only detector exactly.
+    """
+    if not math.isfinite(hysteresis) or not 0<=hysteresis<=.4:
+        raise ValueError('Histerezisul clock trebuie sa fie intre 0 si 40%.')
+    if hysteresis==0:return crossings(t,v,level)
+    t=np.asarray(t);v=np.asarray(v)
+    if len(v)<2:return np.empty(0)
+    lo,hi=np.percentile(v,[5,95]);band=float(hi-lo)*hysteresis
+    if band<=0:return np.empty(0)
+    lower=level-band;upper=level+band
+    down=np.flatnonzero((v[:-1]>lower)&(v[1:]<=lower))+1
+    up=np.flatnonzero((v[:-1]<upper)&(v[1:]>=upper))+1
+    mid=np.flatnonzero((v[:-1]<level)&(v[1:]>=level))
+    raw=t[mid]+(level-v[mid])*(t[mid+1]-t[mid])/(v[mid+1]-v[mid])
+    events=np.r_[down,up];kind=np.r_[np.zeros(len(down),bool),np.ones(len(up),bool)]
+    accepted=[];armed=bool(v[0]<=lower);start=0
+    for k in np.argsort(events):
+        i=events[k]
+        if not kind[k]:armed=True;start=i
+        elif armed:
+            j=np.searchsorted(mid,i,side='left')-1
+            if j>=0 and mid[j]>=start-1:accepted.append(raw[j])
+            armed=False
+    return np.asarray(accepted,dtype=float)
+
+
+def external_clock_reference(clock, threshold=None, hysteresis=0., pll=None):
+    """One cached reference, shared by folding, rendering and phase statistics."""
+    level=float(np.percentile(clock.v,[5,95]).mean()) if threshold is None else float(threshold)
+    parameters=None if pll is None else (float(pll.get('natural_frequency_hz',1.5e6)),float(pll.get('damping',.707)))
+    key=(id(clock.t),id(clock.v),clock.offset,level,hysteresis,parameters)
+    cache=clock.clock_recovery_cache
+    if cache.get('key')==key:return cache['edges'],cache['info']
+    edges=clock_crossings(clock.t+clock.offset,clock.v,level,hysteresis)
+    reference,info=recover_external_clock(edges,pll)
+    clock.clock_recovery_cache={'key':key,'edges':reference,'info':info}
+    return reference,info
 
 
 def weighted_stats(v, w=None):
@@ -224,30 +296,31 @@ def waveform_metrics(data, threshold=None):
     return result
 
 
-def align_first_edge(data, reference, threshold=None, ref_threshold=None):
+def align_first_edge(data, reference, threshold=None, ref_threshold=None, ref_hysteresis=0.):
     if data.kind != "waveform" or reference.kind != "waveform":
         raise ValueError("Sincronizarea necesita doua waveform-uri, nu histograme.")
     a = crossings(data.t+data.offset,data.v,
                   (np.percentile(data.v,5)+np.percentile(data.v,95))/2 if threshold is None else threshold)
-    b = crossings(reference.t+reference.offset,reference.v,
-                  (np.percentile(reference.v,5)+np.percentile(reference.v,95))/2 if ref_threshold is None else ref_threshold)
+    b = clock_crossings(reference.t+reference.offset,reference.v,
+                  (np.percentile(reference.v,5)+np.percentile(reference.v,95))/2 if ref_threshold is None else ref_threshold,ref_hysteresis)
     if not a.size or not b.size:
         raise ValueError("Nu am gasit fronturi crescatoare la pragurile selectate.")
     return float(b[0]-a[0])
 
 
-def fold_points(data, ui, clock=None, divisions=1, clock_threshold=None):
+def fold_points(data, ui, clock=None, divisions=1, clock_threshold=None, clock_hysteresis=0., clock_pll=None):
     if data.kind == "eye":
         return data.t+data.offset, data.v, data.w
     if not math.isfinite(ui) or ui <= 0:
         raise ValueError("Pentru eye din waveform seteaza un UI pozitiv.")
     t=data.t if data.offset==0 else data.t+data.offset
     if clock is None:
+        if clock_pll is not None:raise ValueError("PLL extern necesita un canal Clock / referinta selectat.")
         return np.mod(t,ui), data.v, data.w
     if clock.kind != "waveform":
         raise ValueError("Clock-ul trebuie sa fie waveform.")
     level=(np.percentile(clock.v,5)+np.percentile(clock.v,95))/2 if clock_threshold is None else clock_threshold
-    edges=crossings(clock.t+clock.offset,clock.v,level)
+    edges,_=external_clock_reference(clock,level,clock_hysteresis,clock_pll)
     if len(edges)<2:
         raise ValueError("Clock-ul necesita cel putin doua fronturi crescatoare.")
     if not isinstance(divisions,int) or divisions<1:

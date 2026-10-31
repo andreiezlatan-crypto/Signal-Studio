@@ -30,7 +30,7 @@ class EyeWindowTests(unittest.TestCase):
             np.testing.assert_allclose(cx,x[40:72]+result['time_translation_s'],rtol=0,atol=1e-25)
             self.assertEqual(loaded.w.sum(),result['selected_population']);self.assertGreater(result['excluded_population'],0)
             self.assertNotIn('ui_ps',loaded.initial_view);self.assertTrue(loaded.initial_view['eye_window_export'])
-            self.assertTrue(loaded.fine_eye and loaded.eye_heatmap)
+            self.assertEqual((loaded.fine_eye,loaded.eye_heatmap),(data.fine_eye,data.eye_heatmap))
             self.assertEqual(Path(data.path).read_text(),'original source remains unchanged')
 
     def test_keep_time_and_no_overwrite(self):

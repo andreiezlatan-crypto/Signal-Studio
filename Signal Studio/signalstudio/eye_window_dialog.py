@@ -41,6 +41,7 @@ class EyeWindowDialog(Q.QDialog):
             crop_eye(self.data,path,**{key:box.value()*1e-9 for key,box in self.fields.items()},centre_zero=self.zero.isChecked())
             if self.open_result.isChecked():
                 from .analysis_core import load_signal
+                self.studio.eye_time_shift_s=0.
                 self.studio.add_signal(load_signal(path));self.studio.eye_overlay.setChecked(False);self.studio.reset_view()
             self.accept()
         except Exception as exc:self.status.setText(str(exc))

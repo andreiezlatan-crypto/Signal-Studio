@@ -15,12 +15,12 @@ def main():
         d=load_signal(next((root/name/(name.upper()+' DATA')).glob('*.CSV')));g=native_grid(d)
         for col in range(2):
             ax=axs[row,col];ax.set_facecolor('#101722');ax.tick_params(colors='white')
-            ax.set_title(name.upper()+(' original' if not col else ' claritate 60% / 2x'),color='white')
+            ax.set_title(name.upper()+(' filtrul anterior / grosime 0,60' if not col else ' Contur curat / preset nou'),color='white')
             draw_eye(ax,g['hist'],g['xe'],g['ye'],xscale=1e-9,style='Persistenta luminoasa',
-                     display_grid=clarity_grid(g,60,2) if col else None)
-            ax.set_xlim(-3.4,13.5);ax.set_ylim(g['ye'][0]-.025,g['ye'][-1]+.025)
+                     display_grid=clarity_grid(g,85 if col else 100,2,mode='Contur curat' if col else 'Densitate filtrata',background=25),width=.6)
+            ax.set_xlim(0,2);ax.set_ylim(-.27,.43)
             ax.set_xlabel('ns',color='white');ax.set_ylabel('V',color='white')
     fig.tight_layout()
     out=Path(__file__).resolve().parents[1]/'rezultate'/'claritate_eye';out.mkdir(parents=True,exist_ok=True)
-    fig.savefig(out/'pcie_rx_tx.png',dpi=140);plt.close(fig)
+    fig.savefig(out/'pcie_contur_curat.png',dpi=140);plt.close(fig)
 if __name__=='__main__':main()

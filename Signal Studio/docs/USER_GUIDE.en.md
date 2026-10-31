@@ -174,3 +174,316 @@ Select an RX/TX channel, then enable **Eye clarity / visual noise reduction** un
 Local density smoothing and weak-population attenuation are display operations. They can hide real rare jitter/noise events. Measurements, BER, masks and CSV data always use original populations. Interpolation improves image smoothness, not acquisition resolution; each cached image is capped at 2.1 million pixels.
 
 Fit all adds vertical space unless manual limits are active. A boundary warning means the source contains population on its first or last voltage row. Missing data requires a wider vertical export from the instrument, not reconstruction.
+
+
+## Clean contour (1.7.3)
+
+Select a channel, then click **Apply preset: clean eye** under Selected channel. The preset uses Clean contour, 85% smoothing, 25% background threshold, 2x refinement and 0.60 stroke width. It preserves axis limits, colour, voltage amplitude and measurements. If Exact cells was active, the preset switches to Smooth so the filter is visible.
+
+The new mode smooths horizontal population stripes along the voltage dimension, removes a local background floor before logarithmic colouring, and blends edges with soft transparency. Increase Background threshold toward 30–35% for a cleaner background; decrease toward 10–15% to retain weaker details. The percentage refers to local density, not voltage or a proportion of samples removed. Each channel is independent.
+
+Filtered density retains the previous algorithm. Uncheck Eye clarity to inspect the original distribution. Clean contour can hide real rare jitter/noise populations; BER, mask tests, measurements and CSV data still use the original acquisition. It does not generate ideal-eye curves or recover clipped source data.
+
+
+## Publication quality (1.7.4)
+
+Select an eye channel and enable **Publication quality (anti-pixelation)** under Selected channel. It is independent of noise filtering and can be combined with Clean contour or used on the original density. Each channel keeps its own setting, also in saved sessions.
+
+Visible density is interpolated cubically at screen/export size before stroke, colour and alpha mapping. Zoom and high-resolution export therefore sample the density rather than magnifying a small coloured bitmap. The 1x/2x/3x refinement control is bypassed and disabled while publication quality is enabled; its value is retained. Exact cells bypasses publication rendering.
+
+For articles, select a white background and sufficient pixel dimensions in Export, with 300–600 DPI PNG, or PDF/SVG to retain vector text and axes. The supplied example is 4800×2880 at 600 DPI. Eye density remains rasterized, capped at 8.4 million pixels per layer even for larger exports. Temporary visible-region buffers keep memory bounded; rendering/export can take longer.
+
+Interpolation adds no measured information. Coordinates, measurements, BER and mask validation retain original data. Describe visual interpolation/filtering in the article; Clean contour can hide real rare events.
+
+
+## Adaptive background for noisy RX (1.7.5)
+
+Select RX and click **Apply preset: noisy RX**. This enables Adaptive background, 85% visual smoothing, background threshold 40, stroke 1.00 and Publication quality on the selected channel only. Other channels, axes, voltage amplitude and measurements are preserved.
+
+The display pipeline smooths population stripes, estimates an Otsu split of active density levels per time column, smooths these thresholds and subtracts a controlled fraction before a milder perceptual contrast mapping. This is heuristic display separation, not identification of physical noise. The [Otsu reference example](https://scikit-image.org/docs/stable/auto_examples/segmentation/plot_thresholding.html) describes the class-variance criterion; its use here on eye-density columns is specific to this application. No new dependency is required.
+
+Threshold 40 subtracts 60% of the estimated split. Try 45–50 for less background, 30–35 to retain weaker events. This value is not voltage, physical noise removed or percentage of samples deleted. In Filtered density the control is disabled because that algorithm does not use it.
+
+The legend marks Adaptive background (visual). Disable Eye clarity to compare the original density or select Exact cells. Filtering can hide real rare events, jitter or parts of broad rails. EyeHeight, EyeWidth, BER and masks retain original data; a negative original EyeHeight is not repaired by a visually open filtered eye. Disclose filtering/interpolation in articles.
+
+
+## Selective traces (1.7.6)
+
+**Apply preset: noisy RX** now selects Selective traces, 85% strength, threshold percentile 40, stroke 1.25 and Publication quality. It replaces the diffuse adaptive-background preset while preserving other channels and axes.
+
+A trimmed mean along five-column segments in multiple directions measures local support. A native bin is either retained at its exact original population or hidden in the display copy. No new occupied bins, curves or bridges across native gaps are generated. Only column thresholds are smoothed; population values are not blurred. Publication interpolation occurs later for display.
+
+Background threshold is a percentile of directional support, not voltage, physical noise or the proportion of samples removed. Try 50–60 for stronger selection or 20–30 for rare weak events. Visual exposure spans the 5th population percentile to min(selected contrast, 95th percentile). Colours are relative visual intensity, not BER.
+
+This is not certain signal/noise classification and can hide real rare jitter. Measurements, BER, masks and CSV data remain original. Disable Eye clarity or use Exact cells to compare. See [Noise-filtering investigation](NOISE_FILTERING.md) for source findings and limitations.
+
+
+## Start an eye view at zero (1.7.7)
+
+In View, click **Shift eye start to 0**. The entire current window moves: −2…2 ns becomes 0…4 ns, without cropping the negative half. The same translation applies to all overlaid channels, markers, regions and mask drawings. It retains window width, tick step and Y scale, and works in ns/ps, Exact cells and Publication quality.
+
+This per-plot reference is added to any existing eye-centre reference. Source synchronization offsets and measurements are unchanged. It persists in sessions and image exports, including PNG/JPG/PDF/SVG. **Undo X reference shift** removes only the extra translation and moves manual limits back. Fit all can subsequently expand the window to the entire source domain. Original CSV files are unchanged.
+
+
+## Central view settings and reset (1.8.0)
+
+Use **View settings** or **Reset view settings** above the sidebar, on the plot toolbar, or in the plot context menu. Reset restores native unfiltered display, standard channel colours/opacity/width, reference origins, automatic axes and fonts for this graph. It retains data, synchronization offsets, UI/Vref/measurement centre/binning, annotations, masks, other graphs and export preferences. Reset zoom only fits axes.
+
+The live dialog groups Window and reference, Channel and noise, and Rendering and fonts. Choose a channel for individual appearance; all changes remain synchronized with the sidebar. There is one scroll area per page and a permanent reset button.
+
+Exact eye crops now save and restore presentation settings. Directional filtering no longer rescales its slopes with total column count. If the original is available and verified by SHA-256 plus bin equality, filtering uses its full neighbourhood before extracting the selected columns and retains its colour-exposure reference. Real RX tests verify identical selected populations and RGBA mapping, including crop edges. Missing/unverified originals fall back to local processing. A bounded one-grid cache supplies context.
+
+Cropping removes time intervals, not vertical noise. It does not make RX physically equivalent to TX. Density filters remain display selections and can hide real rare events; metrology uses native populations of the current file.
+
+
+## Signal/background model (1.9.0)
+
+Open View settings → Channel and noise, choose the channel and click **Separate signal / background (model)**. Choose Fade, Hide, Classification map or Original. Start at 25% model threshold, 8% background visibility and 4.5% band width. Raise the threshold for stronger selection; lower it or widen the bands if transitions disappear. Original compares the same density/exposure without the mask.
+
+The model fits four constrained Gaussian bands plus a uniform background to phase-column population distributions. Its posterior is a model-dependent display estimate, not calibrated confidence, physical noise separation or BER. Green indicates estimated bands, red estimated background and grey indeterminate columns, which remain visible. Width is a manual constraint relative to occupied voltage range, not measured noise sigma. Coherent noise and rare genuine events can be misclassified.
+
+The display mask only changes alpha or diagnostic colours. Native populations, EyeHeight/EyeWidth/jitter/masks/BER are unchanged. Fit results are reused when changing the threshold/action/opacity; changing width refits. Settings persist per channel in sessions/crops and image exports. Publication rendering samples the posterior and density in the same coordinates. Exact cells bypasses it; Reset view settings disables it. Disclose model-based selection when publishing and compare against original data.
+
+
+## Smooth DDR / PCIe display
+In View settings > Channel and noise, choose Smooth display (DDR / PCIe).
+This selects Continuous density for the active plot and its overlays, disables
+legacy filters on the selected channel and enables publication rendering.
+Sparse time columns use linear inverse-CDF interpolation of voltage distributions
+and renderer-sized antialiasing. Dense grids and available chronological trace
+rasters use direct interpolation. This is a display hypothesis between marginal
+distributions, not recovered chronological waveforms or improved acquisition
+resolution. RX can remain physically broader than TX. Original samples, eye
+measurements, jitter, BER, masks and axis references remain unchanged. Colour,
+width and opacity remain adjustable. Export uses this rendering too; sessions
+save the style. Exact cells provides the uninterpolated comparison.
+
+### Density refinement (1.10.1)
+View settings > Rendering and fonts > Density refinement / persistence ranges
+from 0 to 3. In Continuous density, 0 retains more texture, 0.65 is the default
+and 1–1.5 makes the display smoother. Larger values can soften real details.
+Only rendering/export changes; measurements retain native data. Pixel-integrated
+density replaces finite quantile splats. The value remains saved in sessions.
+In luminous persistence mode it retains its existing smoothing function.
+
+
+## Chronological eye rendering from a waveform
+Import the original time/voltage waveform. Select Eye diagram, configure the
+actual UI and, if used, external clock and UI per clock period under Timing.
+Fine traces and Continuous density now rasterize chronological neighbours,
+including phase wraps, instead of inferring trajectories from histogram columns.
+Analysis retains the original folded samples. Changing rendering alone does not
+change measurements. Unresolved phase jumps and detected source gaps are skipped.
+Existing eye histograms are not automatically associated with nearby waveforms;
+they may accumulate more acquisitions than any single waveform file. Confirm
+UI and clock configuration. A histogram cannot recover chronological ordering.
+
+
+## Eye intensity and background fading
+View settings > Channel and noise > Highlight eye transitions applies Continuous
+density and a per-channel tone preset: 2% relative floor, gamma 0.7, exposure 100%.
+It disables legacy filters on the selected channel; UI, clock and axes remain.
+Uncheck Eye intensity / background fading to compare the original rendering.
+Relative density floor (0–30%) hides densities below a fraction of the full-grid
+saturation percentile with a smooth alpha transition above it. This is not a
+percentage of noise removed. Gamma (0.3–3) replaces logarithmic illumination;
+smaller values brighten intermediate densities. Exposure (10–300%) adjusts colour
+brightness separately from channel opacity. Begin with a 1–2% floor.
+Rare densities can be noise, real jitter or rare real transitions. This is visual
+suppression, not physical signal/noise separation. EyeHeight, EyeWidth, jitter,
+BER and mask measurements retain every original sample, including hidden events.
+A visually larger opening is not a physically improved signal. Settings work on
+chronological traces and histograms, heatmaps and channel overlays, and export.
+They persist per channel in sessions and crop metadata. Reset display disables
+them; Exact cells bypasses them. Calibration does not change when zooming.
+
+
+### Preserve weak transitions (1.11.1 correction)
+Enabled by default under View settings > Channel and noise, including when
+loading older sessions. The density floor now controls continuous fading instead
+of deleting every density below a global threshold. Rare/fast transitions can
+have low occupancy too. Exposure and gamma change colours independently of alpha;
+zero population remains transparent. Moderate colour compression keeps low and
+intermediate densities visible. Unchecking the option restores strict rejection,
+which can hide genuine rare transitions. This is not certain noise identification:
+real noise can also remain visible. No data, measurements or UI/clock settings
+change. The option is saved per channel in sessions and crop appearance metadata.
+
+
+## Scope Spectrum: separate occupancy by colour (1.12)
+Highlight eye transitions now enables the selected channel's density palette
+and selects Scope Spectrum for the active plot. Alternatively select it under
+Rendering and fonts > Eye palette, with tone mapping and Preserve weak
+transitions enabled. Violet/blue represents rare densities, cyan/green medium,
+and yellow/red high densities. This is not a calibrated instrument palette or
+certain signal/noise classification: real rare transitions may also be violet.
+Native low-density support is no longer faded a second time through alpha.
+Transparency only antialiases support boundaries; zero population stays empty.
+The floor adjusts colour contrast in this mode rather than rejecting rare data.
+Exposure and gamma also adjust colour. Full-grid minimum/reference densities
+keep the calibration stable at zoom and export. Monochrome channel overlays
+retain gentler alpha weighting so one layer does not cover another entirely.
+Palette is per plot; other tone controls remain per channel. Original samples,
+measurements, UI and clock configuration are unchanged. Sessions and export
+retain the palette and presentation.
+
+
+## Board external clock: confirmed edges (1.13)
+Select C2 under Timing > Clock / reference. External clock hysteresis (%) ranges
+from 0 to 30, with 10% for new configurations. The detector arms below the lower
+threshold and confirms above the upper threshold, each displaced by the chosen
+fraction of the 5/95% clock amplitude around the central threshold. It retains
+the last interpolated central crossing in that confirmed excursion. It does not
+smooth timestamps, implement a PLL or derive a clock from data. Full-amplitude
+glitches crossing both thresholds are not generically removed.
+Zero exactly reproduces the previous threshold-only detector. The setting is
+shared by folding, chronological trace rendering, reference alignment and phase
+jitter relative to the clock. It can change measured values: this is timing
+configuration, not a cosmetic filter. Original samples/files remain intact.
+Sessions save the value; older sessions without it load zero for reproducibility.
+Reset display preserves it. Actual UI/rate and UI per clock period must still
+match the measurement. On the supplied C2 captures, 10% qualification changes RX
+504 to 500 edges and TX 1003 to 1000. This alone does not resolve the entire visual
+difference from the scope or establish the correct PCIe generation.
+
+
+## PCIe Gen3 / external 100 MHz clock preset
+Import chronological C1 data and C2 clock from the same acquisition. Select C1
+and choose C2 under Timing > Clock / reference, then apply PCIe Gen3 / external
+100 MHz clock. It configures 125 ps UI, 80 UI per nominal clock period, automatic
+clock threshold and 10% hysteresis. A valid external reference must already be
+selected. The preset does not select channels, recover timing from data, apply
+offsets, equalize amplitudes, remove samples or enable compliance masks.
+Prepared RX/TX sessions are under teste/rezultate/pcie_gen3. Open their JSON files
+through Signal Studio > Open. They reference the original Desktop/pcie TXT files;
+these must remain accessible. SHA-256 and source sample counts were verified.
+Correct rate configuration does not guarantee an open eye or equivalence to a
+scope configured with different reference processing or measurement conditions.
+
+
+## External clock Type-II PLL (1.14)
+Timing > External clock recovery selects raw external edges or a custom Type-II
+second-order linearized PLL. It uses C2 only; it never substitutes the experimental
+local C1 phase tracker. H(s)=(2*zeta*wn*s+wn²)/(s²+2*zeta*wn*s+wn²), wn=2*pi*fn.
+External phase residuals pass through a causal bilinear realization on the clock
+edge-index grid. Initial carrier frequency uses the median external period.
+Natural frequency fn is not the -3 dB bandwidth. The derived bandwidth is
+fn*sqrt(1+2*zeta²+sqrt((1+2*zeta²)²+1)), about 2.06*fn at zeta=0.707.
+Default fn=1.5 MHz and zeta=0.707 are software CUSTOM values, not a normative PCIe
+PLL or confirmed scope settings. Critical damping of the poles is zeta=1.
+Copy instrument settings and verify the model type; vendor PCIe PLLs can have
+transfer functions different from this custom model.
+The Gen3 external preset enables PLL, keeps current custom parameters, and sets
+125 ps nominal UI and multiplier 80. Estimated bit rate is recovered external
+clock frequency times that multiplier, displayed separately from nominal rate
+and measured raw clock. A 100 MHz reference alone cannot identify PCIe generation.
+Changes apply to folding, rendering and phase jitter measurements, not only image
+appearance. Samples and files remain original. The report counts samples inside
+and outside available clock coverage. Estimated settling time is 8/(zeta*2*pi*fn);
+settling samples are retained. This is not an instrument-validated or compliance
+PLL. Invalid edge sequences and excessive bandwidths are rejected explicitly.
+Sessions persist configuration and derived metadata. Older sessions retain raw
+edges. Reset display does not reset timing parameters.
+Official model reference: https://cdn.teledynelecroy.com/files/manuals/wavepulser-40ix-manual.pdf
+
+
+## Inspect falling or rising eye transitions (1.15)
+View settings > Channel and noise > Eye transitions (waveform) selects All
+transitions, Falling only (1→0), or Rising only (0→1). The display uses actual
+chronological sample pairs at their original phase relative to C2/PLL. It never
+aligns transitions to create an ideal mean trajectory. Tables and numerical eye
+metrics still use the full signal; timing settings and original samples remain.
+Selection uses nearest crossings at the midpoint of 5/95% voltage levels, within
+0.45 UI, the actual pair slope, and intersection with the 10–90% transition body.
+Opposite-slope ringing remains in the full view. This is neither bit decoding nor
+certain signal/noise identification. Exposure is relative to the selected view;
+the same colour need not mean the same absolute count between full and selected
+views. Axes remain shared, and legends explicitly mark visual selection.
+Export preserves the current view; sessions save it per channel. Exact cells
+and the time waveform bypass it. Histograms without chronology cannot provide
+this selection. Reset display returns to All transitions.
+A verified RX example is under teste/rezultate/tranzitii_rx. The prepared JSON
+session uses the original C1/C2 TXT files; source data and full measurements were
+verified unchanged by switching the display selection.
+
+
+## Complete-eye display with finite temporal persistence (1.16)
+View settings > Channel and noise > Complete eye — 256 ns persistence returns to
+all transition directions and draws a fixed central 256 ns interval. Clock, PLL,
+nominal UI and original phase remain unchanged. It does not search for the most
+open eye or identify noise across the full acquisition.
+Display persistence (ns; 0 = full capture) sets only the drawn duration. Zero or
+a duration longer than the capture displays everything. Window position (%) is
+0 at the beginning, 100 at the end and 50 in the middle of valid clock coverage.
+The plot explicitly states visible duration and that measurements use the full
+capture. Events outside the window remain in source files and numerical analysis
+but are not drawn in this view. Colours are relative to the selected interval.
+A more open short-window eye does not describe full-capture jitter or opening.
+Show full capture resets persistence to zero; Reset display also restores all
+transition directions. Settings persist per channel; exports retain the scope
+notice. Exact cells and time-domain display bypass finite persistence. Original
+samples are never deleted, resampled or re-aligned by this display selection.
+Prepared RX example: teste/rezultate/ochi_complet/RX_ochi_complet_256ns.json.
+
+
+## Unified display controls and image 3 preset (1.17)
+All live display controls now belong to View settings. The sidebar and expanded
+View settings window share the same actual controls, rather than separate copies.
+Choose the channel at the top, then use Channel and noise, Axes and overlay, or
+Rendering and fonts. Search selects the matching page. There is one vertical
+scroll area. Closing the expanded window returns the controls to the sidebar.
+
+To reproduce the third panel of RX_persistenta_comparatie.png, select RX and use
+Channel and noise > Like image 3 — 64 ns. This sets 64 ns display persistence at
+50% position, all transitions, continuous chronological rendering, publication
+quality, Spectrum osciloscop, preserved weak transitions, 2% floor, gamma 0.7 and
+100% exposure. It preserves the current clock, PLL, UI and axes. For the supplied
+RX example open RX_ochi_complet_64ns.json: it also contains the C1/C2 source paths
+and the external-clock configuration used for that comparison.
+
+The displayed subset is a fixed central interval, not the full capture with
+noise removed. Measurements still use all source data. The interval notice
+remains on exported figures. Show full capture or persistence 0 restores all data
+to the display. If the source is only an unordered eye histogram, a chronological
+64 ns window cannot be selected; load the original time/voltage waveform.
+
+
+## Universal CSV display preset (1.17.1)
+After importing any supported CSV, choose View settings > Channel and noise >
+Preset: clear transitions (image 3). This replaces the older Like image 3 — 64 ns
+button and works directly on both chronological waveforms and eye histograms.
+No additional files or prepared session are required.
+
+Both use continuous density, scope spectrum colours, publication quality,
+preserved weak transitions, 2% visual density floor, gamma 0.7, exposure 100%,
+refinement 0.65, saturation percentile 99.5%, opacity 100% and width 1.25. Old
+clarity filters and directional selections are cleared. On waveforms the preset
+also selects the fixed central 64 ns interval. On an eye histogram it styles the
+full diagram: it does not invent a chronological 64 ns subset. The adjacent note
+explains the active scope. Original measurements, clock, PLL, UI and source data
+are unchanged. The resulting shape and detail remain limited by the input data.
+
+
+## Eye clarity: visibility by density colour (1.18)
+View settings now has a dedicated Eye clarity tab. Highlight transitions replaces
+the older image 3 preset name and still supports both waveforms and eye CSVs.
+Choose a channel, apply it, then adjust five visibility sliders: very low, low,
+medium, high and peak density. 0% hides a band visually; 100% keeps its base
+visibility. The gradient and swatches follow the active palette. The scope
+palette goes from violet/blue through cyan and green to yellow/red.
+
+The bands follow displayed intensity after contrast and exposure, rather than
+voltage or sample identity. Changing contrast or exposure can move a density
+into another band. In single-colour CH overlays the same density bands control
+opacity. Band transitions are gradual. Only alpha is changed; raw data,
+measurements, UI, clock and PLL are untouched. Low density can include genuine
+rare transitions and jitter tails, so colour alone is not a noise classifier.
+
+All density bands to 100% cancels fading without changing contrast. Highlight
+transitions and Reset display also restore all bands to 100%. Values are
+independent per channel, saved in sessions, recorded in reports and used in
+exports. Old sessions default to neutral 100% bands. Exact cells bypasses them.
+The same tab holds collapsible contrast/exposure and temporal persistence
+controls, without nested vertical scroll areas.
+
+To hide the density visibility annotation, uncheck View settings > Eye clarity > Show density fading note (1.18.1). This also hides it in exports; the choice is saved per plot in the session. Fading and measurements are unchanged.

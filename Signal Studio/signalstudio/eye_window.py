@@ -9,6 +9,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks,correlate
 from .population_metadata import csv_digest
+from .eye_appearance import snapshot
 
 
 def grid(data):
@@ -58,7 +59,7 @@ def crop_eye(data,destination,*,xmin_s,xmax_s,centre_zero=True):
     total=float(counts.sum())
     if total<=0:raise ValueError('Fereastra selectata nu contine populatie.')
     report=dict(schema='signal-studio-eye-window',version=1,source_path=str(source),source_sha256=csv_digest(source),
-                operation='crop_native_columns',source_columns=len(x),selected_columns=int(keep.sum()),voltage_rows=len(y),
+                operation='crop_native_columns',appearance=snapshot(data),source_columns=len(x),selected_columns=int(keep.sum()),voltage_rows=len(y),
                 source_population=float(h.sum()),selected_population=total,excluded_population=float(h.sum()-total),
                 source_xmin_s=bounds[0],source_xmax_s=bounds[1],time_translation_s=-shift,time_scale=1.,voltage_scale=1.,
                 display=dict(time_min_s=bounds[0]-shift,time_max_s=bounds[1]-shift,eye_center_s=(bounds[0]+bounds[1])/2-shift),
@@ -87,5 +88,7 @@ def read_window_metadata(path):
         lo,hi,centre=(display[k] for k in ('time_min_s','time_max_s','eye_center_s'))
         if not all(isinstance(v,(int,float)) and math.isfinite(v) for v in (lo,hi,centre)) or not lo<centre<hi:return None
         return dict(mode='Eye diagram',eye_center_ps=centre*1e12,time_start_ps=lo*1e12,time_stop_ps=hi*1e12,
-                    eye_window_export=True,window_sha256=report['csv_sha256'])
+                    eye_window_export=True,window_sha256=report['csv_sha256'],
+                    appearance=report.get('appearance',{}),
+                    window_parent=dict(path=report.get('source_path',''),sha256=report.get('source_sha256',''),translation_s=report.get('time_translation_s',0.)))
     except (OSError,ValueError,KeyError,TypeError):return None

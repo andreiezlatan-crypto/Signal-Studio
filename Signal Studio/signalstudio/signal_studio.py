@@ -36,8 +36,15 @@ from .help_center import HelpCenter, attach_control_help
 from .analysis_core import load_signal, weighted_stats, waveform_metrics, align_first_edge, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
 from .mask_presets import PRESETS
 from .plot_rendering import draw_eye, draw_waveform, STYLES
+from .eye_trace_display import build_folded_trace_display
+from .eye_directions import DIRECTION_MODES,transition_segments
+from .eye_persistence import persistence_segments
+from .clock_recovery import RAW_CLOCK,PLL_CLOCK,CLOCK_MODELS
+from .analysis_core import external_clock_reference
+from .eye_tone import attach as attach_tone,BAND_FIELDS
 from .eye_comparison import native_grid, draw_channel_eye
-from .eye_clarity import presentation_grid, boundary_note
+from .eye_clarity import presentation_grid, boundary_note, CLARITY_MODES
+from .eye_probability import NOISE_ACTIONS
 from .export_settings import ExportSettings, export_figure, tag_artist
 from .export_dialog import ExportDialog
 from .signal_characteristics import waveform_characteristics, eye_characteristics, eye_transition_times, MODELS
@@ -71,6 +78,10 @@ class StudioToolbar(NavigationToolbar2QT):
         for name,(glyph,label,tip) in labels.items():
             if name in self._actions:
                 action=self._actions[name];action.setIcon(icon(glyph));action.setText(label);action.setToolTip(tip)
+
+        self.addSeparator()
+        self.addAction(icon('axes'),tr('Vizualizare'),studio.show_view_controls)
+        self.addAction(icon('reset'),tr('Reset vizualizare'),studio.reset_display_settings)
 
     def home(self, *args):
         self.reset_callback()
@@ -182,6 +193,7 @@ class Studio(Q.QMainWindow):
         install_wheel_guard()
         self.next_channel_id=1
         self.ber_settings={}
+        self.eye_time_shift_s=0.
         self.export_settings=ExportSettings()
         self.loader=ThreadPoolExecutor(max_workers=1,thread_name_prefix="signal-import")
         self._build()
@@ -278,12 +290,70 @@ class Studio(Q.QMainWindow):
         self.channel_cleanup=Q.QCheckBox("Claritate eye / reducere zgomot vizual")
         self.channel_cleanup.setToolTip("Doar afisare: atenueaza populatiile slabe si punctele izolate. Poate ascunde cozi reale de jitter; masuratorile, BER si exportul CSV raman pe date originale. Debifati pentru comparatie.")
         cf.addRow(self.channel_cleanup)
+        self.channel_cleanup_mode=self.combo(cf,"Mod claritate",list(CLARITY_MODES),"Contur curat")
+        self.channel_background=self.spin(cf,"Prag fundal (%)",20,0,70,0)
+        self.channel_background.setToolTip("Prag vizual relativ la densitatea locala a fiecarei coloane. Creste pentru un fundal mai curat; evenimentele reale slabe pot fi ascunse. Nu este un prag de masurare.")
         self.channel_cleanup_strength=self.spin(cf,"Reducere vizuala (%)",50,0,100,0)
         self.channel_resolution=Q.QComboBox()
         self.channel_resolution.addItems(["1x", "2x", "3x"])
         self.channel_resolution.setCurrentIndex(1)
         self.channel_resolution.setToolTip("Interpolare vizuala, maximum 2,1 milioane pixeli/canal. Nu creste rezolutia masurarii. Celule exacte ocoleste filtrul.")
         cf.addRow("Finete imagine",self.channel_resolution)
+        self.channel_publication=Q.QCheckBox("Calitate pentru articol (anti-pixelare)")
+        self.channel_publication.setToolTip("Separat de Finete imagine: interpoleaza densitatea vizibila inainte de culoare si transparenta, la rezolutia ecranului sau exportului. Urmareste zoom-ul. Nu adauga informatie masurata; Celule exacte ocoleste optiunea. Poate creste timpul de redare.")
+        cf.addRow(self.channel_publication)
+        self.channel_publication.toggled.connect(self.change_channel_style)
+        self.clear_complete_eye=Q.QPushButton('Ochi complet — persistenta 256 ns')
+        cf.addRow(self.clear_complete_eye);self.clear_complete_eye.clicked.connect(self.apply_complete_eye_preset)
+        self.clear_eye_64=Q.QPushButton('Evidentiaza tranzitiile')
+        cf.insertRow(0,self.clear_eye_64);self.clear_eye_64.clicked.connect(self.apply_eye_64ns_preset)
+        self.clear_eye_64.setToolTip('Stilul din imaginea 3 pentru orice CSV. Pe waveform selecteaza 64 ns; pe histograma eye stilizeaza intreaga diagrama. Nu modifica clock-ul, UI sau masuratorile.')
+        self.preset_scope_note=Q.QLabel();self.preset_scope_note.setWordWrap(True);cf.insertRow(1,self.preset_scope_note)
+        self.full_capture=Q.QPushButton('Afiseaza toata captura')
+        cf.addRow(self.full_capture);self.full_capture.clicked.connect(lambda:self.channel_persistence_ns.setValue(0))
+        self.channel_persistence_ns=Q.QDoubleSpinBox();self.channel_persistence_ns.setRange(0,1e12);self.channel_persistence_ns.setDecimals(3);self.channel_persistence_ns.setSingleStep(64)
+        self.channel_persistence_ns.setToolTip('Alege un interval cronologic pentru desen, cu ambele tranzitii. 0 sau o durata mai mare decat captura arata tot. Nu este eliminare de zgomot; masuratorile raman pe intreaga captura.')
+        cf.addRow('Persistenta desen (ns; 0 = toata captura)',self.channel_persistence_ns);self.channel_persistence_ns.valueChanged.connect(self.change_channel_style)
+        self.channel_persistence_position=Q.QDoubleSpinBox();self.channel_persistence_position.setRange(0,100);self.channel_persistence_position.setValue(50);self.channel_persistence_position.setSingleStep(5)
+        cf.addRow('Pozitia ferestrei (%)',self.channel_persistence_position);self.channel_persistence_position.valueChanged.connect(self.change_channel_style)
+        self.channel_transition_view=LocalizedComboBox();self.channel_transition_view.addItems(DIRECTION_MODES)
+        cf.addRow('Tranzitii eye (waveform)',self.channel_transition_view)
+        self.channel_transition_view.setToolTip('Selectie numai vizuala a segmentelor reale 1→0 sau 0→1, la faza lor originala fata de clock. Masuratorile raman pe intregul semnal. Necesita waveform cronologic; nu se deduc directii din histograma.')
+        self.channel_transition_view.currentIndexChanged.connect(self.change_channel_style)
+        self.channel_tone=Q.QCheckBox('Intensitate eye / estompare fundal (vizual)')
+        cf.addRow(self.channel_tone);self.channel_tone.toggled.connect(self.change_channel_style)
+        self.channel_tone_preserve=Q.QCheckBox('Pastreaza tranzitiile slabe')
+        self.channel_tone_preserve.setChecked(True)
+        self.channel_tone_preserve.setToolTip('Estompare progresiva fara eliminarea stricta sub prag. Densitate mica poate insemna tranzitii rapide sau rare, nu doar zgomot.')
+        cf.addRow(self.channel_tone_preserve);self.channel_tone_preserve.toggled.connect(self.change_channel_style)
+        self.channel_tone_floor=Q.QDoubleSpinBox();self.channel_tone_floor.setRange(0,30);self.channel_tone_floor.setDecimals(1);self.channel_tone_floor.setValue(2)
+        cf.addRow('Prag densitate relativa (%)',self.channel_tone_floor);self.channel_tone_floor.valueChanged.connect(self.change_channel_style)
+        self.channel_tone_gamma=Q.QDoubleSpinBox();self.channel_tone_gamma.setRange(.3,3);self.channel_tone_gamma.setDecimals(2);self.channel_tone_gamma.setSingleStep(.1);self.channel_tone_gamma.setValue(.7)
+        cf.addRow('Contrast densitate (gamma)',self.channel_tone_gamma);self.channel_tone_gamma.valueChanged.connect(self.change_channel_style)
+        self.channel_tone_exposure=Q.QDoubleSpinBox();self.channel_tone_exposure.setRange(10,300);self.channel_tone_exposure.setValue(100)
+        cf.addRow('Expunere eye (%)',self.channel_tone_exposure);self.channel_tone_exposure.valueChanged.connect(self.change_channel_style)
+        self.channel_tone_preset=Q.QPushButton('Reset contrast si expunere')
+        cf.addRow(self.channel_tone_preset);self.channel_tone_preset.clicked.connect(self.apply_eye_tone_preset)
+        self.channel_clean_preset=Q.QPushButton("Aplica preset: eye curat")
+        self.channel_clean_preset.setToolTip("Contur curat, netezire 85%, prag fundal 25%, finete 2x, grosime 0,60. Pastreaza axele, amplitudinea, culoarea si masuratorile.")
+        cf.addRow(self.channel_clean_preset)
+        self.channel_rx_preset=Q.QPushButton("Aplica preset: RX cu zgomot")
+        self.channel_rx_preset.setToolTip("Selectie a celulelor originale dupa suport directional; fara amestecarea densitatilor sau construirea unor trase noi. Preset numai pe canalul selectat. Poate ascunde evenimente reale; masuratorile raman originale.")
+        cf.addRow(self.channel_rx_preset)
+        self.channel_probability_preset=Q.QPushButton("Separare semnal / fundal (model)")
+        cf.addRow(self.channel_probability_preset);self.channel_probability_preset.clicked.connect(self.apply_probability_eye_preset)
+        self.probability_controls=SettingsSection('Separare semnal/fundal',expanded=False);cf.addRow(self.probability_controls)
+        pf=self.probability_controls.form
+        self.channel_noise_action=self.combo(pf,"Fundal estimat",list(NOISE_ACTIONS),'Estompeaza')
+        self.channel_signal_threshold=self.spin(pf,"Prag semnal in model (%)",25,1,99,0)
+        self.channel_noise_opacity=self.spin(pf,"Vizibilitate fundal (%)",8,0,100,0)
+        self.channel_model_band=self.spin(pf,"Largime benzi model (%)",4.5,.5,12,1)
+        for control in (self.channel_signal_threshold,self.channel_noise_opacity,self.channel_model_band):control.valueChanged.connect(self.change_channel_style)
+        self.channel_noise_action.currentIndexChanged.connect(self.change_channel_style)
+        self.channel_rx_preset.clicked.connect(self.apply_rx_eye_preset)
+        self.channel_clean_preset.clicked.connect(self.apply_clean_eye_preset)
+        self.channel_cleanup_mode.currentIndexChanged.connect(self.change_channel_style)
+        self.channel_background.valueChanged.connect(self.change_channel_style)
         self.channel_cleanup.toggled.connect(self.change_channel_style)
         self.channel_cleanup_strength.valueChanged.connect(self.change_channel_style)
         self.channel_resolution.currentIndexChanged.connect(self.change_channel_style)
@@ -304,6 +374,13 @@ class Studio(Q.QMainWindow):
         for label,expanded in (('Extinde',True),('Restrange',False)):
             button=Q.QPushButton(label);tools.addWidget(button)
             button.clicked.connect(lambda checked=False,value=expanded:[section.set_expanded(value) for section in self.settings_sections.values()])
+        self.display_settings_button=Q.QPushButton("Vizualizare")
+        self.display_settings_button.setIcon(icon('axes'));self.display_settings_button.clicked.connect(self.show_view_controls)
+        self.reset_display_button=Q.QPushButton("Reset vizualizare")
+        self.reset_display_button.setIcon(icon('reset'));self.reset_display_button.clicked.connect(self.reset_display_settings)
+        self.reset_display_button.setToolTip("Revine la afisarea nefiltrata, culori si fonturi standard, scari automate si referinte originale pentru graficul activ. Pastreaza datele, sincronizarea, UI, markerele si masuratorile.")
+        quick=Q.QHBoxLayout();quick.addWidget(self.display_settings_button);quick.addWidget(self.reset_display_button)
+        self.settings_header_layout.insertLayout(0,quick)
         self.settings_sections={};self._section_search_state=None
 
         def tab(title):
@@ -340,6 +417,11 @@ class Studio(Q.QMainWindow):
         self.all_ch_button=Q.QPushButton("Ambele / bifate: culori CH")
         self.all_ch_button.clicked.connect(lambda:self.set_eye_palette_for_visible(False));view.addRow(self.all_ch_button)
         self.eye_zero_time=Q.QCheckBox("Centru eye la 0 ps (numai afisare)");view.addRow(self.eye_zero_time)
+        self.eye_start_zero_button=Q.QPushButton("Deplaseaza inceputul eye la 0")
+        self.eye_start_zero_button.setToolTip("Muta referinta temporala a intregii ferestre eye: de exemplu -2..2 ns devine 0..4 ns. Pastreaza intervalul, toate canalele suprapuse, markerele si masuratorile; fara decupare. Se pastreaza la export si in sesiune.")
+        self.eye_start_zero_button.clicked.connect(self.shift_eye_start_to_zero);view.addRow(self.eye_start_zero_button)
+        self.eye_time_reset_button=Q.QPushButton("Anuleaza deplasarea referintei X")
+        self.eye_time_reset_button.clicked.connect(lambda:self.set_eye_time_shift(0.));view.addRow(self.eye_time_reset_button)
         self.eye_zero_voltage=Q.QCheckBox("Referinta Y la 0 V (mijlocul nivelurilor)");view.addRow(self.eye_zero_voltage)
         for control in (self.eye_zero_time,self.eye_zero_voltage):control.toggled.connect(self.schedule)
         self.comparison_button=Q.QPushButton("Comparatie: culori CH + centre la 0")
@@ -361,7 +443,17 @@ class Studio(Q.QMainWindow):
         self.ui=self.spin(timing,"Unit interval UI (ps)",400,0.001,1e15,6)
         self.divisions=self.integer(timing,"UI pe perioada clock",1,1,128)
         self.clock_threshold=self.spin(timing,"Prag clock (V)",0,-1e9,1e9,6)
+        self.clock_hysteresis=self.spin(timing,'Histerezis clock extern (%)',10,0,30,1)
+        self.clock_hysteresis.setToolTip('Confirma frontul clock-ului intre pragurile inferior/superior, pastrand timpul interpolat la pragul central. 10% inseamna +/-10% din amplitudinea 5/95%. 0 reproduce detectorul vechi. Nu netezeste clock-ul si nu recupereaza clock din date.')
         self.clock_auto=Q.QCheckBox("Prag clock automat (5/95%)"); self.clock_auto.setChecked(True); timing.addRow(self.clock_auto)
+        self.clock_model=self.combo(timing,'Recuperare clock extern',CLOCK_MODELS,RAW_CLOCK)
+        self.pll_fn=self.spin(timing,'PLL fn — frecventa naturala (MHz)',1.5,.001,20,4)
+        self.pll_damping=self.spin(timing,'PLL amortizare (zeta)',.707,.2,5,3)
+        self.pll_fn.setToolTip('Model personalizat Type II, ordin 2. fn este frecventa naturala, nu banda -3 dB. Copiaza valorile din osciloscop. Implicit 1,5 MHz este o configuratie software, nu un preset normativ PCIe.')
+        self.clock_summary=Q.QLabel('Selecteaza referinta externa C2 pentru estimarea clock-ului si ratei.')
+        self.clock_summary.setWordWrap(True);timing.addRow(self.clock_summary)
+        self.gen3_external_preset=Q.QPushButton('PCIe Gen3 / clock extern 100 MHz')
+        timing.addRow(self.gen3_external_preset);self.gen3_external_preset.clicked.connect(self.apply_gen3_external_preset)
         self.offset=self.spin(timing,"Decalaj semnal ales (ps)",0,-1e18,1e18,6)
         self.align_button=Q.QPushButton("Aliniaza primul front la referinta"); self.align_button.clicked.connect(self.align); timing.addRow(self.align_button)
         explain=Q.QLabel("Pastrarea timpilor originali este sincronizarea corecta pentru capturi cu acelasi trigger. Alinierea primului front aplica doar un decalaj; nu este clock recovery.")
@@ -400,7 +492,7 @@ class Studio(Q.QMainWindow):
 
         style=tab("Aspect")
         self.render_style=self.combo(style,"Redare",STYLES,"Trase fine")
-        self.smoothing=self.spin(style,"Netezire persistenta (px)",.65,0,3,2)
+        self.smoothing=self.spin(style,"Finete densitate / persistenta",.65,0,3,2)
         self.contrast=self.spin(style,"Saturatie la percentila",99.5,50,100,2)
         self.sample_points=Q.QCheckBox("Arata esantioanele (la zoom)"); style.addRow(self.sample_points)
         style_note=Q.QLabel("Trase fine uneste liniar esantioanele din waveform, fara a ingrosa celulele. Necesita fisierele Population generate cu trase. Celule exacte verifica grila originala; masuratorile raman nefiltrate.")
@@ -417,7 +509,7 @@ class Studio(Q.QMainWindow):
         self.table_font.valueChanged.connect(self.apply_table_preferences)
         table_button=Q.QPushButton('Fonturi si continut tabel');table_button.setIcon(icon('table'));table_button.clicked.connect(self.show_table_settings);style.addRow(table_button)
         self.dpi=self.integer(style,"Rezolutie export (DPI)",300,72,600)
-        self.cmap=self.combo(style,"Paleta eye",["turbo","viridis","inferno","plasma","cividis"])
+        self.cmap=self.combo(style,"Paleta eye",["turbo","Spectrum osciloscop","viridis","inferno","plasma","cividis"])
         refresh=Q.QPushButton("Actualizeaza graficul"); refresh.clicked.connect(self.schedule); style.addRow(refresh)
 
         main=Q.QSplitter(QtCore.Qt.Vertical);self.plot_details_splitter=main; split.addWidget(main)
@@ -445,11 +537,14 @@ class Studio(Q.QMainWindow):
         self.details.addTab(marker_panel,"Markere / delta")
         self.log=Q.QPlainTextEdit(); self.log.setReadOnly(True); self.details.addTab(self.log,"Jurnal / surse")
         self.statusBar().showMessage("Importa un CSV sau deschide exemplele.")
-        for w in [self.mode,self.xunit,self.yunit,self.shape,self.cmap,self.clock,self.render_style,self.eye_colors]:
+        self.render_style.currentIndexChanged.connect(self.update_render_controls)
+        self.clock.currentIndexChanged.connect(self.update_clock_controls)
+        self.clock_model.currentIndexChanged.connect(self.update_clock_controls)
+        for w in [self.mode,self.xunit,self.yunit,self.shape,self.cmap,self.clock,self.clock_model,self.render_style,self.eye_colors]:
             w.currentIndexChanged.connect(self.schedule)
         for w in [self.auto_view,self.auto_y,self.log_density,self.eye_overlay,self.mask_enabled,self.clock_auto,self.sample_points]:
             w.toggled.connect(self.schedule)
-        for w in [self.center,self.tdiv,self.binx,self.biny,self.ui,self.divisions,self.clock_threshold,
+        for w in [self.center,self.tdiv,self.binx,self.biny,self.ui,self.divisions,self.clock_threshold,self.clock_hysteresis,self.pll_fn,self.pll_damping,
                   self.vref,self.eye_center,self.occupancy,self.mask_width,self.mask_height,self.mask_cx,self.title_font,self.legend_font,
                   self.mask_cy,self.xfont,self.yfont,self.mfont,self.smoothing,self.contrast,self.ycenter,self.vdiv]:
             w.valueChanged.connect(self.schedule)
@@ -465,6 +560,8 @@ class Studio(Q.QMainWindow):
         self.canvas.mpl_connect("motion_notify_event",self.motion)
         self.canvas.mpl_connect("button_release_event",self.release)
         self.canvas.mpl_connect("scroll_event",self.scroll)
+        from .view_controls import build_display_panel
+        build_display_panel(self,sl,channel_group)
         if self.embedded:
             header.hide()
             for i in range(actions.count()):actions.itemAt(i).widget().hide()
@@ -495,11 +592,14 @@ class Studio(Q.QMainWindow):
             section.setVisible(not query or section.matches(query))
             if query:section.set_expanded(True)
             elif self._section_search_state is not None:section.set_expanded(self._section_search_state[name])
+        if query:self.display_panel.select_matching_tab(query)
         if not query:self._section_search_state=None
 
     def plot_context_menu(self,position):
         menu=Q.QMenu(self)
-        for glyph,label,callback in [('reset','Reset zoom / Incadreaza tot',self.reset_view),
+        for glyph,label,callback in [('axes','Vizualizare',self.show_view_controls),
+                                     ('reset','Reset vizualizare',self.reset_display_settings),
+                                     ('home','Reset zoom / Incadreaza tot',self.reset_view),
                                      ('axes','Scari comune / Min, Max, Pas',self.show_axis_scales),
                                      ('export','Export',self.export_image)]:
             menu.addAction(icon(glyph),tr(label),callback)
@@ -534,6 +634,40 @@ class Studio(Q.QMainWindow):
         finally:self.refreshing=False
         if changed_axes is not self.ax:self.schedule()
 
+    def show_view_controls(self):
+        from .view_controls import ViewControlsDialog
+        dialog=ViewControlsDialog(self);dialog.exec();dialog.deleteLater()
+
+    def reset_display_settings(self):
+        """Reset appearance for this graph, never source/analysis parameters."""
+        was_refreshing=self.refreshing;self.refreshing=True
+        try:
+            for index,data in enumerate(self.signals):
+                data.opacity=1.;data.line_width=1.25;data.line_style='-';data.color=COLORS[index%len(COLORS)]
+                data.fine_eye=False;data.eye_heatmap=False;data.eye_cleanup=False;data.eye_transition_view=DIRECTION_MODES[0];data.eye_persistence_ns=0.;data.eye_persistence_position=50.
+                data.eye_cleanup_strength=50.;data.eye_cleanup_mode='Contur curat';data.eye_background=20.
+                data.eye_resolution=2;data.eye_publication_quality=False;data.eye_clarity_cache={}
+                data.eye_tone_enabled=False;data.eye_tone_preserve=True;data.eye_tone_floor=2.;data.eye_tone_gamma=.7;data.eye_tone_exposure=100.
+                for field in BAND_FIELDS:setattr(data,field,100.)
+                data.eye_noise_action='Estompeaza';data.eye_signal_threshold=.25;data.eye_noise_opacity=.08;data.eye_model_band_percent=4.5;data.eye_probability_cache={}
+                self.refresh_channel_item(index)
+            self.eye_time_shift_s=0.
+            self.eye_zero_time.setChecked(False);self.eye_zero_voltage.setChecked(False)
+            self.show_density_notice.setChecked(True)
+            self.eye_overlay.setChecked(False);self.eye_colors.setCurrentText(EYE_COLORS[0])
+            self.xunit.setCurrentText('ns');self.yunit.setCurrentText('V')
+            self.center.setValue(0);self.tdiv.setValue(1);self.ycenter.setValue(0);self.vdiv.setValue(.1)
+            self.auto_view.setChecked(True);self.auto_y.setChecked(True);self.axis_tick_steps=dict(x_ns=0.,y_v=0.)
+            self.log_density.setChecked(True)
+            self.render_style.setCurrentText('Trase fine');self.smoothing.setValue(.65);self.contrast.setValue(99.5)
+            self.cmap.setCurrentText('turbo');self.sample_points.setChecked(False)
+            for name,value in dict(xfont=11,yfont=11,mfont=10,title_font=10 if self.embedded else 14,legend_font=9,table_font=0).items():getattr(self,name).setValue(value)
+            self.title.setText('Signal analysis');self.xlabel.setText('Timp');self.ylabel.setText('Tensiune')
+            if self.selected():self.sync_channel_controls(self.selected())
+        finally:self.refreshing=was_refreshing
+        self.render_timer.stop();self.render()
+        self.statusBar().showMessage(tr("Vizualizare resetata: datele si setarile de masurare sunt pastrate."))
+
     def reset_view(self):
         self.axis_tick_steps=dict(x_ns=0.,y_v=0.)
         self.auto_view.setChecked(True);self.auto_y.setChecked(True)
@@ -567,21 +701,87 @@ class Studio(Q.QMainWindow):
             return LinearSegmentedColormap.from_list(f"CH{signal.channel}",[rgb*.16,rgb, .7+.3*rgb])
         return self.cmap.currentText()
 
+    def clock_pll_config(self):
+        if self.clock_model.currentText()!=PLL_CLOCK:return None
+        return dict(natural_frequency_hz=self.pll_fn.value()*1e6,damping=self.pll_damping.value())
+
+    def update_clock_controls(self,*_):
+        data=self.selected();clock=self.reference()
+        available=data is not None and data.kind=='waveform' and clock is not None and clock is not data
+        self.clock_model.setEnabled(available)
+        for control in (self.pll_fn,self.pll_damping):control.setEnabled(available and self.clock_model.currentText()==PLL_CLOCK)
+
+    def clock_recovery_report(self):
+        clock=self.reference();data=self.selected()
+        report=dict(mode=self.clock_model.currentText(),natural_frequency_hz=self.pll_fn.value()*1e6,
+                    damping=self.pll_damping.value(),parameter_scope='Custom software PLL; not a standard/instrument preset',applied=False)
+        if data is not None and data.kind=='waveform' and clock is not None and clock is not data:
+            try:
+                _,info=external_clock_reference(clock,None if self.clock_auto.isChecked() else self.clock_threshold.value(),
+                                                self.clock_hysteresis.value()/100,self.clock_pll_config())
+            except ValueError as error:
+                report['error']=str(error)
+                return report
+            report.update(info);report['applied']=True;report['estimated_bit_rate_hz']=info['recovered_clock_hz']*self.divisions.value()
+            report['nominal_bit_rate_hz']=1/(self.ui.value()*1e-12)
+            return report
+        return report
+
     def visual_eye_grid(self,signal,hist,xe,ye):
-        if signal.eye_display is not None and self.render_style.currentText()=="Trase fine":grid=signal.eye_display
-        elif signal.kind=="eye":grid=native_grid(signal)
+        style=self.render_style.currentText();chronological=False
+        selected_direction=signal.kind=='waveform' and (signal.eye_transition_view!=DIRECTION_MODES[0] or signal.eye_persistence_ns>0) and style!='Celule exacte'
+        persistence_key=(signal.eye_persistence_ns,signal.eye_persistence_position)
+        if signal.kind=='waveform' and (style in ('Trase fine','Densitate continua') or selected_direction):
+            clock=self.reference();clock=None if clock is signal else clock
+            threshold=None if self.clock_auto.isChecked() else self.clock_threshold.value()
+            key=(id(signal.t),id(signal.v),signal.offset,self.ui.value(),id(clock),
+                 clock.offset if clock else 0.,self.divisions.value(),threshold,self.clock_hysteresis.value()/100,self.clock_pll_config())
+            cache=signal.eye_trace_cache;current=cache.get('key')==key
+            need_selection=selected_direction and (not current or cache.get('direction')!=signal.eye_transition_view or cache.get('persistence_key')!=persistence_key)
+            if not current or need_selection:
+                ui=self.ui.value()*1e-12
+                phase,voltage,_=fold_points(signal,ui,clock,self.divisions.value(),threshold,self.clock_hysteresis.value()/100,self.clock_pll_config())
+                times=signal.t+signal.offset
+                if clock is not None:
+                    edges,_=external_clock_reference(clock,threshold,self.clock_hysteresis.value()/100,self.clock_pll_config())
+                    times=times[(times>=edges[0])&(times<edges[-1])]
+                if not current:
+                    grid=build_folded_trace_display(phase,voltage,ui=ui,source_times=times)
+                    signal.eye_trace_cache={'key':key,'grid':grid};cache=signal.eye_trace_cache
+                if need_selection:
+                    mask=np.ones(len(phase)-1,dtype=bool);info={};window={}
+                    if signal.eye_transition_view!=DIRECTION_MODES[0]:
+                        direction='falling' if signal.eye_transition_view==DIRECTION_MODES[1] else 'rising'
+                        mask,info=transition_segments(times,voltage,ui,direction)
+                    if signal.eye_persistence_ns>0:
+                        window_mask,window=persistence_segments(times,*persistence_key)
+                        mask&=window_mask
+                    selected=build_folded_trace_display(phase,voltage,ui=ui,source_times=times,segment_mask=mask)
+                    if not np.any(selected['hist']):raise ValueError('Nu sunt segmente in selectia aleasa. Foloseste Toate tranzitiile si persistenta 0.')
+                    selected.update(persistence_info=window,transition_selection_info=info,
+                                    occupied_y_bounds=self.visual_eye_voltage_bounds(cache['grid']))
+                    if signal.eye_transition_view!=DIRECTION_MODES[0]:selected['transition_selection']=signal.eye_transition_view
+                    cache.update(direction=signal.eye_transition_view,persistence_key=persistence_key,direction_grid=selected)
+            grid=cache['direction_grid'] if selected_direction else cache['grid'];chronological=True
+        elif signal.eye_display is not None and style in ('Trase fine','Densitate continua'):
+            grid=signal.eye_display;chronological=True
+        elif signal.kind=='eye':grid=native_grid(signal)
         else:grid=dict(hist=hist,xe=xe,ye=ye)
-        return grid if self.render_style.currentText()=="Celule exacte" else presentation_grid(signal,grid)
+        if style=='Densitate continua' or chronological:
+            return attach_tone(signal,dict(grid,publication_quality=True,continuous_density=not chronological,
+                        chronological_traces=chronological,continuous_softness=self.smoothing.value()))
+        return grid if style=='Celule exacte' else attach_tone(signal,presentation_grid(signal,grid))
 
     def eye_display_shift(self,signal=None):
         signal=signal or self.selected()
-        if signal is None or self.mode.currentText()!="Eye diagram" or self.render_style.currentText()=="Celule exacte":return 0.,0.
-        dx=dy=0.
+        if signal is None or self.mode.currentText()!="Eye diagram":return 0.,0.
+        dx=self.eye_time_shift_s;dy=0.
+        if self.render_style.currentText()=="Celule exacte":return dx,dy
         if self.eye_zero_time.isChecked():
             if signal.kind=="eye":
                 centre=signal.initial_view.get('eye_center_ps',(float(signal.t.min())+float(signal.t.max()))*.5e12)*1e-12
-                dx=-centre-signal.offset
-            else:dx=-self.ui.value()*1e-12/2
+                dx+=-centre-signal.offset
+            else:dx+=-self.ui.value()*1e-12/2
         if self.eye_zero_voltage.isChecked():
             if signal.eye_reference_v is None:
                 if signal.kind=="eye":
@@ -593,6 +793,29 @@ class Studio(Q.QMainWindow):
                 signal.eye_reference_v=float((low+high)/2)
             dy=-signal.eye_reference_v
         return dx,dy
+
+    def set_eye_time_shift(self,shift):
+        if self.selected() is None or self.mode.currentText()!="Eye diagram":
+            self.statusBar().showMessage(tr("Selecteaza un eye diagram pentru deplasarea referintei X."));return
+        shift=float(shift)
+        if not np.isfinite(shift):raise ValueError("Referinta temporala invalida.")
+        delta=shift-self.eye_time_shift_s
+        was_refreshing=self.refreshing;self.refreshing=True
+        try:
+            self.eye_time_shift_s=shift
+            # Manual limits are stored in displayed coordinates. Translate
+            # their centre as well, preserving width, tick step and Y limits.
+            self.center.setValue(self.center.value()+delta*1e9)
+        finally:self.refreshing=was_refreshing
+        self.schedule()
+
+    def shift_eye_start_to_zero(self):
+        if self.selected() is None or self.mode.currentText()!="Eye diagram":
+            self.statusBar().showMessage(tr("Selecteaza un eye diagram pentru deplasarea referintei X."));return
+        self.render_timer.stop();self.render()
+        if 'status' in self.metrics:return
+        left=self.ax.get_xlim()[0]*TIME_SCALES[self.xunit.currentText()]
+        self.set_eye_time_shift(self.eye_time_shift_s-left)
 
     @staticmethod
     def visual_eye_voltage_bounds(grid):
@@ -719,6 +942,21 @@ class Studio(Q.QMainWindow):
                     data.eye_cleanup=bool(restore.get("eye_cleanup",False))
                     data.eye_cleanup_strength=float(np.clip(restore.get("eye_cleanup_strength",50),0,100))
                     data.eye_resolution=max(1,min(3,int(restore.get("eye_resolution",2))))
+                    mode=restore.get("eye_cleanup_mode","Contur curat")
+                    data.eye_cleanup_mode=mode if mode in CLARITY_MODES else "Contur curat"
+                    data.eye_background=float(np.clip(restore.get("eye_background",20),0,70))
+                    data.eye_publication_quality=bool(restore.get("eye_publication_quality",False))
+                    data.eye_tone_enabled=bool(restore.get('eye_tone_enabled',False))
+                    data.eye_tone_preserve=restore.get('eye_tone_preserve',True) is not False
+                    data.eye_transition_view=restore.get('eye_transition_view') if restore.get('eye_transition_view') in DIRECTION_MODES else DIRECTION_MODES[0]
+                    from .eye_appearance import apply as apply_appearance
+                    apply_appearance(data,{k:restore[k] for k in ('eye_tone_floor','eye_tone_gamma','eye_tone_exposure','eye_persistence_ns','eye_persistence_position',*BAND_FIELDS) if k in restore})
+                    data.eye_noise_action=restore.get('eye_noise_action','Estompeaza')
+                    if data.eye_noise_action not in NOISE_ACTIONS:data.eye_noise_action='Estompeaza'
+                    for field,default,lo,hi in [('eye_signal_threshold',.25,.01,.99),('eye_noise_opacity',.08,0.,1.),('eye_model_band_percent',4.5,.5,12.)]:
+                        try:value=float(restore.get(field,default))
+                        except (TypeError,ValueError):value=default
+                        setattr(data,field,max(lo,min(hi,value)) if np.isfinite(value) else default)
                     data.initial_view=dict(restore.get("initial_view",{}),**data.initial_view)
                 self.add_signal(data)
         except queue.Empty: pass
@@ -759,21 +997,79 @@ class Studio(Q.QMainWindow):
             if data.kind=="waveform": self.clock.addItem(f"CH{data.channel} — {data.name}",i)
         idx=self.clock.findData(old); self.clock.setCurrentIndex(max(0,idx)); self.clock.blockSignals(False)
 
+    def sync_channel_controls(self,data):
+        """Refresh appearance widgets without changing measurement controls."""
+        was_refreshing=self.refreshing;self.refreshing=True
+        try:
+            self.line_width.setValue(data.line_width)
+            self.channel_opacity.setValue(round(data.opacity*100))
+            self.channel_role.setCurrentText(data.role)
+            self.channel_line.setCurrentText(next((name for name,value in LINE_STYLES.items() if value==data.line_style),"Continua"))
+            self.channel_fine_eye.setChecked(data.fine_eye);self.channel_fine_eye.setEnabled(data.kind=="eye")
+            self.channel_eye_heatmap.setChecked(data.eye_heatmap);self.channel_eye_heatmap.setEnabled(data.kind=="eye")
+            self.channel_cleanup.setChecked(data.eye_cleanup)
+            self.channel_cleanup_strength.setValue(data.eye_cleanup_strength)
+            self.channel_resolution.setCurrentIndex(data.eye_resolution-1)
+            self.channel_cleanup_mode.setCurrentText(data.eye_cleanup_mode)
+            self.channel_background.setValue(data.eye_background)
+            self.channel_publication.setChecked(data.eye_publication_quality)
+            self.channel_noise_action.setCurrentText(data.eye_noise_action)
+            self.channel_signal_threshold.setValue(data.eye_signal_threshold*100)
+            self.channel_noise_opacity.setValue(data.eye_noise_opacity*100)
+            self.channel_model_band.setValue(data.eye_model_band_percent)
+            self.channel_persistence_ns.setValue(data.eye_persistence_ns)
+            self.channel_persistence_position.setValue(data.eye_persistence_position)
+            self.channel_transition_view.setCurrentText(data.eye_transition_view)
+            self.channel_tone.setChecked(data.eye_tone_enabled)
+            self.channel_tone_preserve.setChecked(data.eye_tone_preserve)
+            self.channel_tone_floor.setValue(data.eye_tone_floor)
+            self.channel_tone_gamma.setValue(data.eye_tone_gamma)
+            self.channel_tone_exposure.setValue(data.eye_tone_exposure)
+            for field,slider in self.eye_band_sliders.items():slider.setValue(round(getattr(data,field)))
+            self.eye_band_gradient.update()
+            for control in (self.channel_cleanup,self.channel_cleanup_strength,self.channel_resolution,self.channel_cleanup_mode,self.channel_background,self.channel_clean_preset,self.channel_publication,self.channel_rx_preset):control.setEnabled(data.kind=="eye")
+            self.channel_resolution.setEnabled(data.kind=="eye" and not data.eye_publication_quality)
+            self.update_model_controls(data)
+        finally:self.refreshing=was_refreshing
+
+    def update_render_controls(self,*_):
+        if self.refreshing:return
+        data=self.selected()
+        if data is not None:self.sync_channel_controls(data)
+
+    def update_model_controls(self,data):
+        continuous=self.render_style.currentText()=='Densitate continua'
+        tone_allowed=self.render_style.currentText()!='Celule exacte'
+        self.channel_transition_view.setEnabled(data.kind=='waveform' and tone_allowed)
+        self.clear_complete_eye.setEnabled(data.kind=='waveform')
+        self.clear_eye_64.setEnabled(True)
+        self.preset_scope_note.setText('CSV eye: presetul stilizeaza intreaga diagrama. Selectia unui interval de 64 ns necesita waveform timp/tensiune.' if data.kind=='eye' else 'Waveform: presetul imaginea 3 selecteaza intervalul central de 64 ns. Masuratorile raman pe captura intreaga.')
+        self.channel_persistence_ns.setEnabled(data.kind=='waveform' and tone_allowed)
+        self.channel_persistence_position.setEnabled(bool(data.kind=='waveform' and tone_allowed and 0<data.eye_persistence_ns<(data.t[-1]-data.t[0])*1e9))
+        self.channel_tone.setEnabled(tone_allowed);self.channel_tone_preset.setEnabled(True)
+        for control in (self.channel_tone_preserve,self.channel_tone_floor,self.channel_tone_gamma,self.channel_tone_exposure):control.setEnabled(tone_allowed and data.eye_tone_enabled)
+        self.eye_band_controls.setEnabled(tone_allowed and data.eye_tone_enabled)
+        enabled=not continuous and data.kind=='eye' and data.eye_cleanup and data.eye_cleanup_mode=='Model semnal/fundal'
+        self.channel_probability_preset.setEnabled(data.kind=='eye')
+        self.probability_controls.set_expanded(enabled)
+        self.channel_noise_action.setEnabled(enabled)
+        self.channel_signal_threshold.setEnabled(enabled and data.eye_noise_action not in ('Original','Harta clasificarii'))
+        self.channel_noise_opacity.setEnabled(enabled and data.eye_noise_action=='Estompeaza')
+        self.channel_model_band.setEnabled(enabled)
+        self.channel_background.setEnabled(data.kind=='eye' and data.eye_cleanup_mode not in ('Densitate filtrata','Model semnal/fundal'))
+        self.channel_cleanup_strength.setEnabled(data.kind=='eye' and data.eye_cleanup_mode!='Model semnal/fundal')
+        for control in (self.channel_cleanup,self.channel_cleanup_mode,self.channel_publication,self.channel_fine_eye):
+            control.setEnabled(data.kind=='eye' and not continuous)
+        self.channel_resolution.setEnabled(data.kind=='eye' and not continuous and not data.eye_publication_quality)
+        if continuous:
+            self.channel_background.setEnabled(False);self.channel_cleanup_strength.setEnabled(False)
+
     def select_signal(self,*_):
         data=self.selected()
         if not data: return
         was_refreshing=self.refreshing;self.refreshing=True
         self.note.setText(f"CH{data.channel} • {data.name}\n{len(data.t):,} puncte • {data.kind}\n{data.note}")
-        self.line_width.setValue(data.line_width)
-        self.channel_opacity.setValue(round(data.opacity*100))
-        self.channel_role.setCurrentText(data.role)
-        self.channel_line.setCurrentText(next((name for name,value in LINE_STYLES.items() if value==data.line_style),"Continua"))
-        self.channel_fine_eye.setChecked(data.fine_eye);self.channel_fine_eye.setEnabled(data.kind=="eye")
-        self.channel_eye_heatmap.setChecked(data.eye_heatmap);self.channel_eye_heatmap.setEnabled(data.kind=="eye")
-        self.channel_cleanup.setChecked(data.eye_cleanup)
-        self.channel_cleanup_strength.setValue(data.eye_cleanup_strength)
-        self.channel_resolution.setCurrentIndex(data.eye_resolution-1)
-        for control in (self.channel_cleanup,self.channel_cleanup_strength,self.channel_resolution):control.setEnabled(data.kind=="eye")
+        self.sync_channel_controls(data)
         self.offset.setValue(data.offset*1e12)
         self.mode.setCurrentText("Eye diagram" if data.kind=="eye" or data.initial_view.get("mode")=="Eye diagram" else "Semnal in timp")
         if data.initial_view and data.channel not in self.applied_import_views:
@@ -843,9 +1139,151 @@ class Studio(Q.QMainWindow):
         data.eye_cleanup=self.channel_cleanup.isChecked()
         data.eye_cleanup_strength=self.channel_cleanup_strength.value()
         data.eye_resolution=self.channel_resolution.currentIndex()+1
+        data.eye_cleanup_mode=self.channel_cleanup_mode.currentText()
+        data.eye_background=self.channel_background.value()
+        data.eye_publication_quality=self.channel_publication.isChecked()
+        data.eye_persistence_ns=self.channel_persistence_ns.value()
+        data.eye_persistence_position=self.channel_persistence_position.value()
+        data.eye_transition_view=self.channel_transition_view.currentText()
+        data.eye_tone_enabled=self.channel_tone.isChecked()
+        data.eye_tone_preserve=self.channel_tone_preserve.isChecked()
+        data.eye_tone_floor=self.channel_tone_floor.value()
+        data.eye_tone_gamma=self.channel_tone_gamma.value()
+        data.eye_tone_exposure=self.channel_tone_exposure.value()
+        for field,slider in self.eye_band_sliders.items():setattr(data,field,float(slider.value()))
+        self.eye_band_gradient.update()
+        data.eye_noise_action=self.channel_noise_action.currentText()
+        data.eye_signal_threshold=self.channel_signal_threshold.value()/100
+        data.eye_noise_opacity=self.channel_noise_opacity.value()/100
+        data.eye_model_band_percent=self.channel_model_band.value()
+        self.channel_resolution.setEnabled(data.kind=="eye" and not data.eye_publication_quality)
+        self.update_model_controls(data)
         if not data.eye_cleanup:data.eye_clarity_cache.clear()
         if data.fine_eye and self.eye_colors.currentText()=="Densitati originale":self.eye_colors.setCurrentText("Comparatie clara CH")
         self.refresh_channel_item(self.list.currentRow());self.schedule()
+
+    def apply_complete_eye_preset(self):
+        self.apply_persistence_eye_preset(256)
+
+    def apply_eye_64ns_preset(self):
+        self.apply_persistence_eye_preset(64)
+
+    def apply_persistence_eye_preset(self,duration_ns):
+        data=self.selected()
+        if data is None:return
+        self.apply_eye_tone_preset()
+        self.refreshing=True
+        try:
+            self.mode.setCurrentText('Eye diagram')
+            self.channel_transition_view.setCurrentText(DIRECTION_MODES[0])
+            self.channel_persistence_ns.setValue(duration_ns if data.kind=='waveform' else 0)
+            self.channel_persistence_position.setValue(50)
+            self.smoothing.setValue(.65)
+            self.contrast.setValue(99.5)
+            self.log_density.setChecked(True)
+            self.opacity_value.setValue(100)
+            for slider in self.eye_band_sliders.values():slider.setValue(100)
+        finally:self.refreshing=False
+        self.change_channel_style()
+        if data.kind=='eye':
+            self.statusBar().showMessage(tr('Preset aplicat pe intreaga histograma eye; intervalul 64 ns necesita waveform cronologic.'))
+
+    def apply_gen3_external_preset(self):
+        data=self.selected();clock=self.reference()
+        if data is None or data.kind!='waveform' or clock is None or clock is data:
+            self.error('Selecteaza waveform-ul de date C1 si canalul extern C2 la Clock / referinta. Presetul nu poate reconstrui clock-ul dintr-o histograma eye.')
+            return False
+        was_refreshing=self.refreshing;self.refreshing=True
+        try:
+            self.ui.setValue(125);self.divisions.setValue(80)
+            self.clock_auto.setChecked(True);self.clock_hysteresis.setValue(10)
+            self.clock_model.setCurrentText(PLL_CLOCK)
+            self.mode.setCurrentText('Eye diagram')
+        finally:self.refreshing=was_refreshing
+        self.cached_eye=None;self._waveform_analysis=None
+        self.log.appendPlainText('PCIe Gen3: UI 125 ps, 80 UI pe perioada clock extern nominal 100 MHz, histerezis 10%. Referinta externa pastrata; PLL custom pe C2, fara CDR din date.')
+        self.schedule()
+        return True
+
+    def apply_eye_tone_preset(self):
+        if self.selected() is None:return
+        self.apply_continuous_eye_preset()
+        self.refreshing=True
+        try:
+            self.channel_tone.setChecked(True)
+            self.channel_tone_preserve.setChecked(True)
+            self.channel_tone_floor.setValue(2.)
+            self.channel_tone_gamma.setValue(.7)
+            self.channel_tone_exposure.setValue(100.)
+            self.channel_eye_heatmap.setChecked(True)
+            self.cmap.setCurrentText("Spectrum osciloscop")
+        finally:self.refreshing=False
+        self.change_channel_style()
+
+    def reset_eye_bands(self):
+        was_refreshing=self.refreshing;self.refreshing=True
+        try:
+            for slider in self.eye_band_sliders.values():slider.setValue(100)
+        finally:self.refreshing=was_refreshing
+        self.change_channel_style()
+
+    def apply_continuous_eye_preset(self):
+        data=self.selected()
+        if data is None:return
+        self.refreshing=True
+        try:
+            self.render_style.setCurrentText('Densitate continua')
+            self.channel_cleanup.setChecked(False)
+            self.channel_publication.setChecked(True)
+            self.channel_fine_eye.setChecked(False)
+            self.line_width.setValue(1.25)
+        finally:self.refreshing=False
+        self.change_channel_style()
+        self.sync_channel_controls(data)
+
+    def apply_probability_eye_preset(self):
+        data=self.selected()
+        if data is None or data.kind!='eye':return
+        self.refreshing=True
+        try:
+            self.channel_cleanup.setChecked(True);self.channel_cleanup_mode.setCurrentText('Model semnal/fundal')
+            self.channel_noise_action.setCurrentText('Estompeaza');self.channel_signal_threshold.setValue(25)
+            self.channel_noise_opacity.setValue(8);self.channel_model_band.setValue(4.5)
+            self.channel_publication.setChecked(True);self.channel_eye_heatmap.setChecked(True)
+            self.channel_fine_eye.setChecked(False);self.line_width.setValue(1.25)
+            if self.render_style.currentText() in ('Celule exacte','Densitate continua'):self.render_style.setCurrentText('Fluent')
+        finally:self.refreshing=False
+        self.change_channel_style()
+
+    def apply_clean_eye_preset(self):
+        data=self.selected()
+        if data is None or data.kind!="eye":return
+        self.refreshing=True
+        try:
+            self.channel_cleanup.setChecked(True)
+            self.channel_cleanup_mode.setCurrentText("Contur curat")
+            self.channel_background.setValue(25)
+            self.channel_cleanup_strength.setValue(85)
+            self.channel_resolution.setCurrentIndex(1)
+            self.line_width.setValue(.60)
+            if self.render_style.currentText() in ("Celule exacte","Densitate continua"):self.render_style.setCurrentText("Fluent")
+        finally:self.refreshing=False
+        self.change_channel_style()
+
+    def apply_rx_eye_preset(self):
+        data=self.selected()
+        if data is None or data.kind!="eye":return
+        self.refreshing=True
+        try:
+            self.channel_cleanup.setChecked(True)
+            self.channel_cleanup_mode.setCurrentText("Trase selective")
+            self.channel_background.setValue(40)
+            self.channel_cleanup_strength.setValue(85)
+            self.channel_publication.setChecked(True)
+            self.line_width.setValue(1.25)
+            if self.render_style.currentText() in ("Celule exacte","Densitate continua"):self.render_style.setCurrentText("Fluent")
+        finally:self.refreshing=False
+        self.change_channel_style()
 
     def choose_channel_color(self):
         data=self.selected()
@@ -865,7 +1303,7 @@ class Studio(Q.QMainWindow):
             if not data or not reference or data is reference:
                 raise ValueError("Selecteaza semnalul de mutat si un alt waveform drept referinta.")
             delta=align_first_edge(data,reference,threshold=self.vref.value(),
-                  ref_threshold=None if self.clock_auto.isChecked() else self.clock_threshold.value())
+                  ref_threshold=None if self.clock_auto.isChecked() else self.clock_threshold.value(),ref_hysteresis=self.clock_hysteresis.value()/100)
             self.offset.setValue((data.offset+delta)*1e12)
             self.log.appendPlainText(f"Aliniere {data.name}: decalaj suplimentar {delta:.9g} s.")
         except Exception as exc: self.error(exc)
@@ -953,6 +1391,23 @@ class Studio(Q.QMainWindow):
             self.metrics={"name":data.name,"kind":data.kind,"point_count":int(data.t.size),
                           "offset_s":data.offset}
             if data.kind!="waveform":self.metrics.update(weighted_stats(data.v,data.w))
+            self.update_clock_controls()
+            recovery=self.clock_recovery_report()
+            if 'error' in recovery:
+                self.clock_summary.setText(recovery['error'])
+                raise ValueError(recovery['error'])
+            if 'measured_clock_hz' in recovery:
+                summary=tr('{name}: {measured:.5f} MHz | referinta folosita {recovered:.5f} MHz | rata estimata x{ratio}: {rate:.6f} GT/s | nominal: {nominal:.6f} GT/s').format(
+                    name=self.reference().name,measured=recovery['measured_clock_hz']/1e6,recovered=recovery['recovered_clock_hz']/1e6,
+                    ratio=self.divisions.value(),rate=recovery['estimated_bit_rate_hz']/1e9,nominal=1/(self.ui.value()*1e-12)/1e9)
+                if recovery['mode']==PLL_CLOCK:
+                    summary+=tr(' | PLL custom fn {fn:.4f} MHz, zeta {zeta:.3f}, banda -3 dB {bw:.4f} MHz').format(fn=recovery['natural_frequency_hz']/1e6,zeta=recovery['damping'],bw=recovery['bandwidth_3db_hz']/1e6)
+                    if not recovery['capture_contains_settling']:summary+=tr(' | captura mai scurta decat stabilizarea estimata')
+                self.clock_summary.setText(summary)
+                self.metrics['clock_reference_frequency_hz']=recovery['measured_clock_hz']
+                self.metrics['clock_estimated_bit_rate_hz']=recovery['estimated_bit_rate_hz']
+            else:self.clock_summary.setText(tr('PLL extern necesita waveform si o referinta externa selectata; nu se aplica histogramelor deja pliate.'))
+
             exact_eye=None
             raw_source=data.eye_source
             if self.mode.currentText()=="Eye diagram" and self.reference() is None:
@@ -981,10 +1436,10 @@ class Studio(Q.QMainWindow):
                 reference=self.reference()
                 key=(id(data),id(data.t),id(data.v),data.offset,self.vref.value(),self.ui.value(),model,
                      id(reference),id(reference.t) if reference else None,id(reference.v) if reference else None,
-                     reference.offset if reference else None,self.divisions.value(),self.clock_auto.isChecked(),self.clock_threshold.value())
+                     reference.offset if reference else None,self.divisions.value(),self.clock_auto.isChecked(),self.clock_threshold.value(),self.clock_hysteresis.value(),self.clock_model.currentText(),self.pll_fn.value(),self.pll_damping.value())
                 if self._waveform_analysis is None or self._waveform_analysis[0]!=key:
                     values=waveform_characteristics(data,self.vref.value(),self.ui.value()*1e-12,
-                        model,reference,self.divisions.value(),None if self.clock_auto.isChecked() else self.clock_threshold.value())
+                        model,reference,self.divisions.value(),None if self.clock_auto.isChecked() else self.clock_threshold.value(),self.clock_hysteresis.value()/100,self.clock_pll_config())
                     self._waveform_analysis=(key,values)
                 self.metrics.update(self._waveform_analysis[1])
             if model==MODELS[2] or self.mode.currentText()=="Eye diagram":
@@ -1018,15 +1473,18 @@ class Studio(Q.QMainWindow):
                 clock=self.reference(); clock=None if clock is data else clock
                 ui=self.ui.value()*1e-12
                 cache_key=(id(data),data.offset,ui,id(clock),clock.offset if clock else 0.,
-                           self.divisions.value(),self.clock_auto.isChecked(),self.clock_threshold.value(),
+                           self.divisions.value(),self.clock_auto.isChecked(),self.clock_threshold.value(),self.clock_hysteresis.value(),self.clock_model.currentText(),self.pll_fn.value(),self.pll_damping.value(),
                            self.binx.value(),self.biny.value())
                 if self.cached_eye is None or self.cached_eye[0]!=cache_key:
                     t,v,w=fold_points(data,ui,clock,self.divisions.value(),
-                          None if self.clock_auto.isChecked() else self.clock_threshold.value())
+                          None if self.clock_auto.isChecked() else self.clock_threshold.value(),self.clock_hysteresis.value()/100,self.clock_pll_config())
                     hist,xe,ye=eye_histogram(t,v,w,self.eye_bins(data,ui,clock),discrete=data.sample_step_s is None or data.kind=="eye")
                     self.cached_eye=(cache_key,t,v,w,hist,xe,ye)
                 _,t,v,w,hist,xe,ye=self.cached_eye
                 self.last_points=(t,v,w)
+                if data.kind=="waveform" and clock is not None:
+                    self.metrics["clock_reference_coverage_samples"]=int(len(t))
+                    self.metrics["clock_reference_excluded_samples"]=int(len(data.t)-len(t))
                 display_dx,display_dy=self.eye_display_shift(data)
                 comparison=(self.render_style.currentText()!="Celule exacte" and
                             (self.eye_zero_time.isChecked() or self.eye_zero_voltage.isChecked() or data.eye_heatmap or
@@ -1044,17 +1502,19 @@ class Studio(Q.QMainWindow):
                 cb=None;main_grid=None
                 if comparison:
                     main_grid=channel_layer(data,hist,xe,ye)
-                    presentation=dict(note="Distributie completa: jitter si dispersie pastrate; netezire numai vizuala. Referintele zero sunt translatii de afisare, fara normalizarea amplitudinii. Masuratori pe date originale.")
-                    if data.eye_heatmap or self.eye_colors.currentText()=="Densitati originale":
-                        cb=self.figure.colorbar(ScalarMappable(norm=Normalize(0,1),cmap=self.cmap.currentText()),ax=ax,pad=.02,shrink=.94,aspect=28)
-                        presentation['colorbar_label']='Intensitate relativa (vizuala)'
+                    presentation=dict(note=("Selectie vizuala "+main_grid["transition_selection"]+"; faza clock originala, masuratori pe intregul semnal." if main_grid.get("transition_selection") else "Distributie completa: jitter si dispersie pastrate; netezire numai vizuala. Referintele zero sunt translatii de afisare, fara normalizarea amplitudinii. Masuratori pe date originale."))
+                    if main_grid.get('persistence_info',{}).get('applied'):presentation['note']='Persistenta temporala limitata numai in desen; ambele sensuri ale tranzitiilor; clock si faza originale; masuratori pe captura intreaga.'
+                    diagnostic=data.eye_cleanup and data.eye_cleanup_mode=='Model semnal/fundal' and data.eye_noise_action=='Harta clasificarii'
+                    if data.eye_heatmap or self.eye_colors.currentText()=="Densitati originale" or diagnostic:
+                        cb=self.figure.colorbar(ScalarMappable(norm=Normalize(0,1),cmap='RdYlGn' if diagnostic else self.cmap.currentText()),ax=ax,pad=.02,shrink=.94,aspect=28)
+                        presentation['colorbar_label']='Probabilitate in model (nu BER)' if diagnostic else 'Intensitate relativa (vizuala)'
                         cb.ax.tick_params(colors='#cfdfef');cb.outline.set_edgecolor('#34485f')
                 else:
                     image,presentation=draw_eye(ax,hist,xe,ye,xscale=xs,yscale=ys,
                         style=self.render_style.currentText(),sigma=self.smoothing.value(),
                         contrast=self.contrast.value(),log=self.log_density.isChecked(),cmap=self.eye_palette(data),
-                        opacity=data.opacity,trace_display=data.eye_display,time_offset=data.offset,width=data.line_width,
-                        display_grid=self.visual_eye_grid(data,hist,xe,ye) if data.eye_cleanup else None)
+                        opacity=data.opacity,trace_display=data.eye_display,time_offset=data.offset if data.kind=="eye" else 0.,width=data.line_width,view_time_shift=display_dx,
+                        display_grid=self.visual_eye_grid(data,hist,xe,ye) if data.eye_persistence_ns>0 or data.eye_transition_view!=DIRECTION_MODES[0] or data.eye_tone_enabled or data.eye_cleanup or data.eye_publication_quality or self.render_style.currentText()=="Densitate continua" or data.kind=="waveform" and self.render_style.currentText()=="Trase fine" else None)
                     cb=self.figure.colorbar(image,ax=ax,pad=.02,shrink=.94,aspect=28,
                                          extend="max" if presentation["clipped"] else "neither")
                     cb.set_label(tr(presentation["colorbar_label"]),color="#cfdfef",labelpad=10)
@@ -1080,12 +1540,20 @@ class Studio(Q.QMainWindow):
                     self.metrics["eye_opening_percent"]=100*height/amplitude
                 def layer_label(signal):
                     form="persistenta" if signal.eye_heatmap else "densitate continua" if comparison and signal.fine_eye else "densitate"
+                    if signal.kind=="waveform" and self.render_style.currentText() in ("Trase fine","Densitate continua"):form="trase cronologice (vizual)"
+                    elif self.render_style.currentText()=="Densitate continua":form="densitate interpolata (vizual)"
+                    elif signal.eye_cleanup and signal.eye_cleanup_mode in ("Fundal adaptiv","Trase selective","Model semnal/fundal") and self.render_style.currentText()!="Celule exacte":form=signal.eye_cleanup_mode.lower()+" (vizual)"
+                    if signal.eye_tone_enabled and self.render_style.currentText()!="Celule exacte":form+=" / intensitate vizuala"
+                    if signal.kind=='waveform' and signal.eye_transition_view!=DIRECTION_MODES[0] and self.render_style.currentText()!='Celule exacte':form+=' / '+signal.eye_transition_view+' (vizual)'
+                    window=signal.eye_trace_cache.get('direction_grid',{}).get('persistence_info',{})
+                    if signal.kind=='waveform' and signal.eye_persistence_ns>0 and window.get('applied') and self.render_style.currentText()!='Celule exacte':form+=f" / fereastra {window['actual_window_ns']:.3g} ns"
+                    if signal.kind=='waveform' and self.reference() is not None and self.clock_pll_config() is not None:form+=' / PLL extern'
                     return self.channel_label(signal)+f" ({tr(form)}; {round(signal.opacity*100)}%)"
                 main_color=data.color if comparison else colormaps[self.cmap.currentText()](.7)
                 eye_handles=[Line2D([],[],color=main_color,lw=data.line_width,linestyle=data.line_style,label=layer_label(data))]
-                eye_bounds=[xe[0]/xs,xe[-1]/xs,ye[0]/ys,ye[-1]/ys]
-                if self.render_style.currentText()=="Trase fine" and data.eye_display is not None:
-                    dx=data.eye_display["xe"]+data.offset;dy=data.eye_display["ye"]
+                eye_bounds=[(xe[0]+display_dx)/xs,(xe[-1]+display_dx)/xs,ye[0]/ys,ye[-1]/ys]
+                if self.render_style.currentText() in ("Trase fine","Densitate continua") and data.eye_display is not None:
+                    dx=data.eye_display["xe"]+data.offset+display_dx;dy=data.eye_display["ye"]
                     eye_bounds=[dx[0]/xs,dx[-1]/xs,dy[0]/ys,dy[-1]/ys]
                 if main_grid is not None:
                     shift=(data.offset if data.kind=="eye" else 0.)+display_dx
@@ -1102,7 +1570,7 @@ class Studio(Q.QMainWindow):
                         if s is data or not s.visible: continue
                         try:
                             ot,ov,ow=fold_points(s,ui,clock if clock is not s else None,self.divisions.value(),
-                                     None if self.clock_auto.isChecked() else self.clock_threshold.value())
+                                     None if self.clock_auto.isChecked() else self.clock_threshold.value(),self.clock_hysteresis.value()/100,self.clock_pll_config())
                             bins=(self.binx.value(),self.biny.value())
                             other_clock=clock if clock is not s else None
                             oh,ox,oy=eye_histogram(ot,ov,ow,self.eye_bins(s,ui,other_clock,bins),discrete=s.sample_step_s is None or s.kind=="eye")
@@ -1114,15 +1582,17 @@ class Studio(Q.QMainWindow):
                                 low,high=self.visual_eye_voltage_bounds(other_grid)
                                 oy=np.array([low,high])+ody
                             else:
+                                odx,ody=self.eye_display_shift(s)
                                 draw_eye(ax,oh,ox,oy,xscale=xs,yscale=ys,
                                     style=self.render_style.currentText(),sigma=self.smoothing.value(),
                                     contrast=self.contrast.value(),log=self.log_density.isChecked(),
-                                    cmap=self.eye_palette(s),opacity=s.opacity,trace_display=s.eye_display,time_offset=s.offset,width=s.line_width,
-                                    display_grid=self.visual_eye_grid(s,oh,ox,oy) if s.eye_cleanup else None)
+                                    cmap=self.eye_palette(s),opacity=s.opacity,trace_display=s.eye_display,time_offset=s.offset if s.kind=="eye" else 0.,width=s.line_width,view_time_shift=odx,
+                                    display_grid=self.visual_eye_grid(s,oh,ox,oy) if s.eye_persistence_ns>0 or s.eye_transition_view!=DIRECTION_MODES[0] or s.eye_tone_enabled or s.eye_cleanup or s.eye_publication_quality or self.render_style.currentText()=="Densitate continua" or s.kind=="waveform" and self.render_style.currentText()=="Trase fine" else None)
+                                ox=ox+odx
                             eye_bounds=[min(eye_bounds[0],ox[0]/xs),max(eye_bounds[1],ox[-1]/xs),
                                         min(eye_bounds[2],oy[0]/ys),max(eye_bounds[3],oy[-1]/ys)]
                             if not comparison and self.render_style.currentText()=="Trase fine" and s.eye_display is not None:
-                                dx=s.eye_display["xe"]+s.offset;dy=s.eye_display["ye"]
+                                dx=s.eye_display["xe"]+s.offset+odx;dy=s.eye_display["ye"]
                                 eye_bounds=[min(eye_bounds[0],dx[0]/xs),max(eye_bounds[1],dx[-1]/xs),
                                             min(eye_bounds[2],dy[0]/ys),max(eye_bounds[3],dy[-1]/ys)]
                             color=s.color if comparison else colormaps[self.cmap.currentText()](.7)
@@ -1139,8 +1609,33 @@ class Studio(Q.QMainWindow):
                     warning=boundary_note(native_grid(data))
                     if warning:presentation["note"]+=" "+warning
                 if data.eye_cleanup and self.render_style.currentText()!="Celule exacte":
-                    presentation["note"]+=" Claritate vizuala activa: populatiile slabe sunt atenuate; verificati originalul pentru jitter."
+                    presentation["note"]+=" Claritate vizuala activa ("+data.eye_cleanup_mode+"): populatiile slabe sunt atenuate; verificati originalul pentru jitter."
+                    if data.eye_cleanup_mode=='Model semnal/fundal':
+                        info=data.eye_clarity_cache.get('grid',{}).get('classification_info',{})
+                        presentation['note']+=' Clasificare conditionata de model, nu identificare certa a zgomotului. Verde=benzi estimate, rosu=fundal estimat, gri=nedeterminat in harta.'
+                        if not info.get('supported',False):presentation['note']+=' Model nedeterminat: datele raman vizibile.'
+                        if data.eye_noise_action=='Ascunde' and info.get('above_threshold_population_fraction',1)==0 and info.get('undetermined_population_fraction',0)==0:
+                            presentation['note']+=' Pragul ascunde toate punctele: reduceti pragul sau alegeti Original.'
+                    if data.eye_cleanup_mode=="Trase selective":
+                        presentation["note"]+=" Selectie dupa suport directional, fara netezirea populatiei native. Nu identifica sigur semnalul versus zgomot si poate ascunde evenimente reale."
+                    if data.eye_cleanup_mode=="Fundal adaptiv":
+                        presentation["note"]+=" Separare euristica a densitatilor, nu estimare fizica de zgomot; deschiderea vizuala nu este o masuratoare eye."
+                if data.eye_publication_quality and comparison:
+                    presentation["note"]+=" Calitate pentru articol: interpolare pe zona vizibila inainte de culoare; nu creste rezolutia masurarii."
                 ax.set_xlim(eye_bounds[:2]);ax.set_ylim(eye_bounds[2:])
+                display_notes=[]
+                if data.kind=='waveform' and data.eye_persistence_ns>0 and self.render_style.currentText()!='Celule exacte':
+                    window=data.eye_trace_cache.get('direction_grid',{}).get('persistence_info',{})
+                    if window.get('applied'):
+                        text=tr('Afisare: {window:.3g} ns din {source:.3g} us | masuratori: captura intreaga').format(window=window['actual_window_ns'],source=window['source_span_ns']/1000)
+                        display_notes.append(text)
+                finite_window=bool(display_notes)
+                if self.show_density_notice.isChecked() and data.eye_tone_enabled and self.render_style.currentText()!='Celule exacte' and any(getattr(data,key)<100 for key in BAND_FIELDS):
+                    display_notes.append(tr('Vizibilitate pe densitati modificata | masuratori complete'))
+                if display_notes:
+                    ax.text(.01,.02,'\n'.join(display_notes),transform=ax.transAxes,color='#e3ebff',fontsize=self.legend_font.value(),zorder=30,
+                            bbox=dict(facecolor='#07101c',edgecolor='#7087a8',alpha=.9,pad=3)).set_gid('display_persistence_scope' if finite_window else 'density_visibility_scope')
+
                 if cb is not None:cb.set_label(tr(presentation["colorbar_label"])+f" — CH{data.channel}",color="#cfdfef",labelpad=10)
                 ax.legend(handles=eye_handles,facecolor="#192435",edgecolor="#34485f",
                           labelcolor="white",loc="upper right",fontsize=9)
@@ -1175,7 +1670,7 @@ class Studio(Q.QMainWindow):
             ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=self.title_font.value(),pad=8 if self.embedded else 12)
             dx,dy=self.eye_display_shift(data)
             referenced=self.mode.currentText()=="Eye diagram" and self.render_style.currentText()!="Celule exacte"
-            ax.set_xlabel(tr("Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
+            ax.set_xlabel(tr("Timp cu referinta deplasata" if self.mode.currentText()=="Eye diagram" and self.eye_time_shift_s else "Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
             ax.set_ylabel(tr("Tensiune fata de mijlocul nivelurilor" if referenced and self.eye_zero_voltage.isChecked() else self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
             ax.tick_params(axis="x",labelsize=self.xfont.value()); ax.tick_params(axis="y",labelsize=self.yfont.value())
             if not self.auto_view.isChecked():
@@ -1400,7 +1895,7 @@ class Studio(Q.QMainWindow):
             metrics=self.metrics.copy(),markers=[m.copy() for m in self.markers],
             xunit=self.xunit.currentText(),yunit=self.yunit.currentText(),
             xscale=TIME_SCALES[self.xunit.currentText()],yscale=VOLT_SCALES[self.yunit.currentText()],
-            display_shift=self.eye_display_shift(source))
+            display_shift=self.eye_display_shift(source),clock_recovery=self.clock_recovery_report())
 
     def write_json(self,path,obj):
         try:Path(path).write_text(json.dumps(safe_json(obj),indent=2,ensure_ascii=False,allow_nan=False),encoding="utf-8")
@@ -1413,6 +1908,11 @@ class Studio(Q.QMainWindow):
                             import_options=s.import_options,channel=s.channel,color=s.color,
                             opacity=s.opacity,role=s.role,line_style=s.line_style,line_width=s.line_width,fine_eye=s.fine_eye,eye_heatmap=s.eye_heatmap,
                             eye_cleanup=s.eye_cleanup,eye_cleanup_strength=s.eye_cleanup_strength,eye_resolution=s.eye_resolution,
+                            eye_cleanup_mode=s.eye_cleanup_mode,eye_background=s.eye_background,
+                            eye_publication_quality=s.eye_publication_quality,
+                            display_window_info=s.eye_trace_cache.get('direction_grid',{}).get('persistence_info',{}) if s.eye_persistence_ns>0 else {},eye_persistence_ns=s.eye_persistence_ns,eye_persistence_position=s.eye_persistence_position,eye_transition_view=s.eye_transition_view,eye_tone_enabled=s.eye_tone_enabled,eye_tone_preserve=s.eye_tone_preserve,eye_tone_floor=s.eye_tone_floor,eye_tone_gamma=s.eye_tone_gamma,eye_tone_exposure=s.eye_tone_exposure,
+                            **{field:getattr(s,field) for field in BAND_FIELDS},
+                            eye_noise_action=s.eye_noise_action,eye_signal_threshold=s.eye_signal_threshold,eye_noise_opacity=s.eye_noise_opacity,eye_model_band_percent=s.eye_model_band_percent,classification_info=s.eye_probability_cache.get("info",{}) if s.eye_cleanup_mode=="Model semnal/fundal" else {},
                             display_voltage_reference_v=s.eye_reference_v if self.eye_zero_voltage.isChecked() else None,initial_view=s.initial_view) for s in self.signals],
               export_settings=asdict(self.export_settings),
               table_preferences=asdict(self.table_preferences),
@@ -1420,11 +1920,12 @@ class Studio(Q.QMainWindow):
                                  marker_pt=self.mfont.value(),table_px=self.table_font.value()),
               measurement_model=self.characteristics.model.currentText(),
               measurement_scope="Full source; observed jitter only. Eye histogram is binned; no RJ/DJ separation or BER extrapolation.",
-              display_references=dict(eye_centre_zero=self.eye_zero_time.isChecked(),voltage_midlevel_zero=self.eye_zero_voltage.isChecked(),
+              display_references=dict(eye_time_shift_s=self.eye_time_shift_s,eye_centre_zero=self.eye_zero_time.isChecked(),voltage_midlevel_zero=self.eye_zero_voltage.isChecked(),
                   scope="Display translations only. Markers, regions, mask tests and numerical metrics use original coordinates."),
               ui_s=self.ui.value()*1e-12,clock_reference=self.reference().name if self.reference() else None,
+              clock_recovery=self.clock_recovery_report(),
               clock_ui_divisions=self.divisions.value(),clock_threshold_auto=self.clock_auto.isChecked(),
-              clock_threshold_v=self.clock_threshold.value(),mask_enabled=self.mask_enabled.isChecked(),
+              clock_threshold_v=self.clock_threshold.value(),clock_hysteresis_percent=self.clock_hysteresis.value(),mask_enabled=self.mask_enabled.isChecked(),
               mask_polygons=self.current_vertices() if self.mask_enabled.isChecked() else [],
               mask_custom=self.mask_polygons is not None,
               mask_geometry=dict(shape=self.shape.currentText(),width_ps=self.mask_width.value(),
@@ -1462,9 +1963,10 @@ class Studio(Q.QMainWindow):
         obj["selected_index"]=self.list.currentRow()
         obj["clock_index"]=self.clock.currentData()
         obj["view"]=dict(auto=self.auto_view.isChecked(),center_ns=self.center.value(),
+                        show_density_notice=self.show_density_notice.isChecked(),
                         time_div_ns=self.tdiv.value(),log_density=self.log_density.isChecked(),
                         overlay=self.eye_overlay.isChecked(),cmap=self.cmap.currentText(),
-                        eye_colors=self.eye_colors.currentText(),eye_zero_time=self.eye_zero_time.isChecked(),eye_zero_voltage=self.eye_zero_voltage.isChecked(),auto_y=self.auto_y.isChecked(),
+                        eye_time_shift_s=self.eye_time_shift_s,eye_colors=self.eye_colors.currentText(),eye_zero_time=self.eye_zero_time.isChecked(),eye_zero_voltage=self.eye_zero_voltage.isChecked(),auto_y=self.auto_y.isChecked(),
                         ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value(),axis_tick_steps=self.axis_tick_steps.copy())
         obj["overlay_channels"]=self.overlay_channels
         return obj
@@ -1514,6 +2016,13 @@ class Studio(Q.QMainWindow):
         self.divisions.setValue(obj.get("clock_ui_divisions",1))
         self.clock_auto.setChecked(obj.get("clock_threshold_auto",True))
         self.clock_threshold.setValue(obj.get("clock_threshold_v",0))
+        self.clock_hysteresis.setValue(obj.get("clock_hysteresis_percent",0))
+        recovery=obj.get('clock_recovery') or {}
+        self.clock_model.setCurrentText(recovery.get('mode') if recovery.get('mode') in CLOCK_MODELS else RAW_CLOCK)
+        for control,key,default,scale in ((self.pll_fn,'natural_frequency_hz',1.5e6,1e6),(self.pll_damping,'damping',.707,1.)):
+            try:value=float(recovery.get(key,default))
+            except (TypeError,ValueError):value=default
+            control.setValue((value if np.isfinite(value) else default)/scale)
         idx=self.clock.findData(obj.get("clock_index",-1))
         self.clock.setCurrentIndex(max(0,idx))
         self.eye_center.setValue(obj.get("eye_center_s",0)*1e12)
@@ -1550,7 +2059,10 @@ class Studio(Q.QMainWindow):
         self.eye_overlay.setChecked(view.get("overlay",False))
         saved_eye_colors=view.get("eye_colors",EYE_COLORS[0])
         self.eye_colors.setCurrentText("Comparatie clara CH" if saved_eye_colors=="Contururi CH" else saved_eye_colors)
+        self.eye_time_shift_s=float(view.get('eye_time_shift_s',0.))
+        if not np.isfinite(self.eye_time_shift_s):self.eye_time_shift_s=0.
         self.eye_zero_time.setChecked(view.get('eye_zero_time',False));self.eye_zero_voltage.setChecked(view.get('eye_zero_voltage',False))
+        self.show_density_notice.setChecked(view.get('show_density_notice',True))
         self.auto_y.setChecked(view.get("auto_y",True))
         self.ycenter.setValue(view.get("ycenter_v",0));self.vdiv.setValue(view.get("volts_div",.1))
         self.cmap.setCurrentText(view.get("cmap","turbo"))
