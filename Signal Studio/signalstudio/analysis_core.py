@@ -308,6 +308,30 @@ def align_first_edge(data, reference, threshold=None, ref_threshold=None, ref_hy
     return float(b[0]-a[0])
 
 
+def align_signal_start_to_zero(data, threshold=None, hysteresis=.1):
+    """Return a display offset that places the first detected waveform edge at t=0."""
+    t=np.asarray(data.t,dtype=float)+float(data.offset)
+    v=np.asarray(data.v,dtype=float)
+    if t.size<2 or v.size!=t.size:
+        raise ValueError("Waveform insuficient pentru detectarea inceputului.")
+    low,high=np.percentile(v,[5,95])
+    if not np.isfinite([low,high]).all() or high<=low:return -float(t[0])
+    level=float((low+high)/2 if threshold is None else threshold)
+    band=max(0.,float(hysteresis))*(high-low)
+    lower,upper=level-band,level+band
+    state=-1 if v[0]<=lower else 1 if v[0]>=upper else 0
+    for i in range(1,len(v)):
+        value=float(v[i])
+        if state<0 and value>=upper or state>0 and value<=lower:
+            denom=float(v[i]-v[i-1])
+            edge=float(t[i-1]) if denom==0 else float(t[i-1]+(level-v[i-1])*(t[i]-t[i-1])/denom)
+            return -edge
+        if state==0:
+            if value<=lower:state=-1
+            elif value>=upper:state=1
+    return -float(t[0])
+
+
 def fold_points(data, ui, clock=None, divisions=1, clock_threshold=None, clock_hysteresis=0., clock_pll=None):
     if data.kind == "eye":
         return data.t+data.offset, data.v, data.w

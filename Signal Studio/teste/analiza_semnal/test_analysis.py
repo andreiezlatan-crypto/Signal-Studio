@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 import numpy as np
 
-from signalstudio.analysis_core import SignalData, load_signal, crossings, weighted_stats, waveform_metrics, align_first_edge, fold_points, eye_histogram, eye_metrics, polygon_vertices, polygon_contains, mask_metrics, display_envelope
+from signalstudio.analysis_core import SignalData, load_signal, crossings, weighted_stats, waveform_metrics, align_first_edge, align_signal_start_to_zero, fold_points, eye_histogram, eye_metrics, polygon_vertices, polygon_contains, mask_metrics, display_envelope
 
 
 def wave(t,v):
@@ -44,6 +44,14 @@ class AnalysisTests(unittest.TestCase):
         shift=align_first_edge(a,b,0,0)
         self.assertAlmostEqual(shift,3e-9,delta=1e-12)
         np.testing.assert_equal(a.v,original)
+
+    def test_single_waveform_start_alignment_needs_no_reference(self):
+        t=np.arange(0,10e-9,1e-9)
+        data=wave(t,np.array([0.,0.,0.,0.,1.,1.,1.,1.,0.,0.]))
+        original=data.v.copy()
+        shift=align_signal_start_to_zero(data)
+        self.assertAlmostEqual(shift,-3.5e-9,delta=1e-15)
+        np.testing.assert_equal(data.v,original)
 
     def test_histogram_cannot_be_reconstructed_as_waveform(self):
         with tempfile.TemporaryDirectory() as d:

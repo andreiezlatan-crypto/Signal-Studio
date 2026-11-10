@@ -33,7 +33,7 @@ from .axis_scales import AxisScalesDialog, configure_ticks, ScaleSpinBox
 from .studio_theme import setup_native_theme, STYLESHEET, icon
 from .help_center import HelpCenter, attach_control_help
 
-from .analysis_core import load_signal, weighted_stats, waveform_metrics, align_first_edge, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
+from .analysis_core import load_signal, weighted_stats, waveform_metrics, align_first_edge, align_signal_start_to_zero, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
 from .mask_presets import PRESETS
 from .plot_rendering import draw_eye, draw_waveform, STYLES
 from .eye_trace_display import build_folded_trace_display
@@ -456,6 +456,9 @@ class Studio(Q.QMainWindow):
         timing.addRow(self.gen3_external_preset);self.gen3_external_preset.clicked.connect(self.apply_gen3_external_preset)
         self.offset=self.spin(timing,"Decalaj semnal ales (ps)",0,-1e18,1e18,6)
         self.align_button=Q.QPushButton("Aliniaza primul front la referinta"); self.align_button.clicked.connect(self.align); timing.addRow(self.align_button)
+        self.auto_start_button=Q.QPushButton("Muta primul front al semnalului la 0")
+        self.auto_start_button.setToolTip("Detecteaza automat primul front al waveform-ului selectat si aplica un decalaj doar acestui canal; nu necesita un al doilea semnal.")
+        self.auto_start_button.clicked.connect(self.align_selected_start); timing.addRow(self.auto_start_button)
         explain=Q.QLabel("Pastrarea timpilor originali este sincronizarea corecta pentru capturi cu acelasi trigger. Alinierea primului front aplica doar un decalaj; nu este clock recovery.")
         explain.setWordWrap(True); timing.addRow(explain)
         self.vref=self.spin(timing,"Vref / prag date (V)",0,-1e9,1e9,6)
@@ -1306,6 +1309,16 @@ class Studio(Q.QMainWindow):
                   ref_threshold=None if self.clock_auto.isChecked() else self.clock_threshold.value(),ref_hysteresis=self.clock_hysteresis.value()/100)
             self.offset.setValue((data.offset+delta)*1e12)
             self.log.appendPlainText(f"Aliniere {data.name}: decalaj suplimentar {delta:.9g} s.")
+        except Exception as exc: self.error(exc)
+
+    def align_selected_start(self):
+        try:
+            data=self.selected()
+            if data is None or data.kind!="waveform":
+                raise ValueError("Selecteaza un waveform, nu un eye-grid.")
+            delta=align_signal_start_to_zero(data,threshold=None if self.clock_auto.isChecked() else self.vref.value())
+            self.offset.setValue((data.offset+delta)*1e12)
+            self.log.appendPlainText(f"{data.name}: primul front mutat la 0; decalaj total = {data.offset*1e12:.6g} ps.")
         except Exception as exc: self.error(exc)
 
     def current_vertices(self):
