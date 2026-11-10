@@ -521,7 +521,7 @@ class Studio(Q.QMainWindow):
         self.canvas=FigureCanvasQTAgg(self.figure)
         self.toolbar=StudioToolbar(self.canvas,self)
         reset_action=self.toolbar.addAction(icon("reset"),"Reset zoom",self.reset_view)
-        reset_action.setToolTip("Incadreaza tot pe X si Y")
+        reset_action.setToolTip("Incadreaza canalul activ pe X si Y")
         self.toolbar.widgetForAction(reset_action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         pl.addWidget(self.toolbar); pl.addWidget(self.canvas,1)
         main.addWidget(plot)
@@ -602,7 +602,7 @@ class Studio(Q.QMainWindow):
         menu=Q.QMenu(self)
         for glyph,label,callback in [('axes','Vizualizare',self.show_view_controls),
                                      ('reset','Reset vizualizare',self.reset_display_settings),
-                                     ('home','Reset zoom / Incadreaza tot',self.reset_view),
+                                     ('home','Reset zoom / Incadreaza canalul activ',self.reset_view),
                                      ('axes','Scari comune / Min, Max, Pas',self.show_axis_scales),
                                      ('export','Export',self.export_image)]:
             menu.addAction(icon(glyph),tr(label),callback)
@@ -672,7 +672,10 @@ class Studio(Q.QMainWindow):
         self.statusBar().showMessage(tr("Vizualizare resetata: datele si setarile de masurare sunt pastrate."))
 
     def reset_view(self):
+        if self.selected() is None:
+            self.statusBar().showMessage("Selecteaza canalul pe care vrei sa-l incadrezi.");return
         self.axis_tick_steps=dict(x_ns=0.,y_v=0.)
+        self._fit_active_only=True
         self.auto_view.setChecked(True);self.auto_y.setChecked(True)
         if hasattr(self,"render_timer"):self.render_timer.stop()
         self.render()
@@ -1314,8 +1317,16 @@ class Studio(Q.QMainWindow):
     def align_selected_start(self):
         try:
             data=self.selected()
-            if data is None or data.kind!="waveform":
-                raise ValueError("Selecteaza un waveform, nu un eye-grid.")
+            if data is None:
+                raise ValueError("Selecteaza un semnal sau un eye diagram.")
+            if data.kind=="eye":
+                if self.mode.currentText()!="Eye diagram":
+                    raise ValueError("Pentru un eye diagram selecteaza modul Eye diagram.")
+                self.shift_eye_start_to_zero()
+                self.log.appendPlainText(f"{data.name}: inceputul ferestrei eye mutat la 0.")
+                return
+            if data.kind!="waveform":
+                raise ValueError("Tip de semnal incompatibil pentru aliniere.")
             delta=align_signal_start_to_zero(data,threshold=None if self.clock_auto.isChecked() else self.vref.value())
             self.offset.setValue((data.offset+delta)*1e12)
             self.log.appendPlainText(f"{data.name}: primul front mutat la 0; decalaj total = {data.offset*1e12:.6g} ps.")
@@ -1422,6 +1433,7 @@ class Studio(Q.QMainWindow):
             else:self.clock_summary.setText(tr('PLL extern necesita waveform si o referinta externa selectata; nu se aplica histogramelor deja pliate.'))
 
             exact_eye=None
+            active_eye_bounds=None
             raw_source=data.eye_source
             if self.mode.currentText()=="Eye diagram" and self.reference() is None:
                 if data.kind=="waveform":
@@ -1578,6 +1590,7 @@ class Studio(Q.QMainWindow):
                     eye_bounds[:2]=[min(start/xs,eye_bounds[0]),max((start+window)/xs,eye_bounds[1])]
                 if data.kind=='eye' and data.initial_view.get('eye_window_export'):
                     eye_bounds[:2]=[(data.initial_view[key]*1e-12+data.offset+display_dx)/xs for key in ('time_start_ps','time_stop_ps')]
+                active_eye_bounds=tuple(eye_bounds)
                 if self.overlay_channels and self.eye_overlay.isChecked():
                     for s in self.signals:
                         if s is data or not s.visible: continue
@@ -1719,6 +1732,26 @@ class Studio(Q.QMainWindow):
                     " | Redare: "+self.render_style.currentText())
                 self.validation_banner.setStyleSheet("color:#c6dfec;padding:6px;")
             self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()))
+            if getattr(self,"_fit_active_only",False):
+                if self.mode.currentText()=="Semnal in timp" and data.kind=="waveform":
+                    t=np.asarray(data.t,dtype=float)+data.offset;v=np.asarray(data.v,dtype=float)
+                    good=np.isfinite(t)&np.isfinite(v)
+                    if np.any(good):
+                        x0,x1=float(t[good].min()),float(t[good].max());y0,y1=float(v[good].min()),float(v[good].max())
+                        xp=max((x1-x0)*.02,1e-15);yp=max((y1-y0)*.02,1e-12)
+                        x0-=xp;x1+=xp;y0-=yp;y1+=yp
+                        self.center.setValue((x0+x1)*.5e9);self.tdiv.setValue((x1-x0)*.1e9)
+                        self.ycenter.setValue((y0+y1)*.5);self.vdiv.setValue((y1-y0)*.1)
+                        self.auto_view.setChecked(False);self.auto_y.setChecked(False)
+                        self.ax.set_xlim(x0/xs,x1/xs);self.ax.set_ylim(y0/ys,y1/ys)
+                elif active_eye_bounds is not None:
+                    x0,x1,y0,y1=active_eye_bounds
+                    self.center.setValue((x0+x1)*xs*.5e9);self.tdiv.setValue((x1-x0)*xs*.1e9)
+                    self.ycenter.setValue((y0+y1)*ys*.5);self.vdiv.setValue((y1-y0)*ys*.1)
+                    self.auto_view.setChecked(False);self.auto_y.setChecked(False)
+                    self.ax.set_xlim(x0,x1);self.ax.set_ylim(y0,y1)
+                self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()))
+                self._fit_active_only=False
             if self.ax.get_legend():
                 for text in self.ax.get_legend().get_texts():text.set_fontsize(self.legend_font.value())
             style_figure(self.figure)
