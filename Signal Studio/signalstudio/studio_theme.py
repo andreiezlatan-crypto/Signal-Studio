@@ -7,6 +7,8 @@ from .appearance import install_appearance, current_appearance, themed_color
 from .localization import install_localization
 
 PATHS={
+"eye":'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><path d="M3 12c3 0 4-5 9-5s6 10 9 10M3 12c3 0 4 5 9 5s6-10 9-10"/>',
+"network":'<path d="M3 6h5l8 12h5M3 18h5L16 6h5"/><circle cx="3" cy="6" r="1"/><circle cx="21" cy="6" r="1"/><circle cx="3" cy="18" r="1"/><circle cx="21" cy="18" r="1"/>',
 "preferences":'<path d="m10 2-1 3-3 1-3-1-2 4 2 2v3l-2 2 2 4 3-1 3 1 1 3h4l1-3 3-1 3 1 2-4-2-2v-3l2-2-2-4-3 1-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/>',
 "axes":'<path d="M4 3v17h17M4 7h3M4 12h3M4 17h3M9 20v-3m5 3v-3m5 3v-3m-9-9 3-4 4 6 4-3"/>',
 "layout":'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18m0-9h9"/>',

@@ -55,6 +55,7 @@ class SignalData:
     eye_signal_threshold: float = .25
     eye_noise_opacity: float = .08
     eye_model_band_percent: float = 4.5
+    view_state: dict = field(default_factory=dict,repr=False)
     eye_probability_cache: dict = field(default_factory=dict,repr=False,compare=False)
     eye_clarity_cache: dict = field(default_factory=dict,repr=False,compare=False)
     eye_trace_cache: dict = field(default_factory=dict,repr=False,compare=False)
@@ -69,6 +70,31 @@ class SignalData:
     eye_band_mid: float = 100.
     eye_band_high: float = 100.
     eye_band_peak: float = 100.
+    # Optional fields used when a frequency-domain S-parameter is imported
+    # into the same channel list as waveform and eye sources.
+    sparam_values: object | None = field(default=None, repr=False, compare=False)
+    sparam_parameter: str = ""
+    sparam_view: str = "Magnitudine (dB)"
+    sparam_threshold_db: float = -20.
+    sparam_show_minimum: bool = True
+    sparam_marker_enabled: bool = False
+    sparam_marker_freq_ghz: float = 0.
+    sparam_marker_style: str = "o"
+    sparam_marker_size: float = 5.
+    sparam_auto_x: bool = True
+    sparam_auto_y: bool = True
+    sparam_x_min_ghz: float = 0.
+    sparam_x_max_ghz: float = 0.
+    sparam_y_min: float = -50.
+    sparam_y_max: float = 0.
+    sparam_zone_enabled: bool = False
+    sparam_zone_start_ghz: float = 0.
+    sparam_zone_end_ghz: float = 0.
+    sparam_zone_color: str = "#f5d76e"
+    sparam_zone_alpha: float = .16
+    sparam_zone_label: str = "Zonă evidențiată"
+    sparam_grid_enabled: bool = True
+    sparam_legend_enabled: bool = True
 
 
 

@@ -75,6 +75,9 @@ QPushButton[primary="true"] {background:#007d92; color:#ffffff; border-color:#00
 QPushButton:checked,QToolButton:checked {background:#d5eaf0; color:#182b3c;}
 QComboBox QAbstractItemView {selection-color:#ffffff; selection-background-color:#007d92;}
 '''
+    if 'QMainWindow' in source:
+        from .design_system import application_styles
+        result += application_styles(settings)
     return result
 
 

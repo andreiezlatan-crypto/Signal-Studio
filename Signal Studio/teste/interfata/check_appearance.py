@@ -46,9 +46,10 @@ def check():
             prefs.show();app.processEvents();prefs.grab().save(str(out/'appearance_settings.png'));prefs.close()
             assert len(s.settings_widget.findChildren(Q.QScrollArea))==1,'Nested settings scroll'
             s.settings_search.setText('font');app.processEvents()
-            assert s.settings_sections['Vizualizare'].isVisible()
-            assert s.display_panel.tabs.currentIndex()==3
-            assert not s.settings_sections['Sincronizare'].isVisible()
+            assert s.settings_sections['Titlu, fonturi și export'].isVisible()
+            assert s.display_panel.tabs.count()==3
+            assert s.display_panel.tabs.currentWidget().isAncestorOf(s.xfont)
+            assert not s.settings_sections['UI, clock și sincronizare eye'].isVisible()
             s.settings_search.clear();app.processEvents()
             scales=AxisScalesDialog(s);scales.x_step_preset.setCurrentIndex(scales.x_step_preset.findData(.25))
             scales.y_step_preset.setCurrentIndex(scales.y_step_preset.findData(.1));assert scales.apply_values()

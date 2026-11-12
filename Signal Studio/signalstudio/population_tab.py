@@ -7,6 +7,7 @@ from .localization import LocalizedComboBox
 from .ansys_converter import AnsysConverter
 from .eye_population import create_population, parse_ui_duration
 from .studio_theme import icon
+from .design_system import WorkflowHeader
 
 
 class PopulationSourceEditor(AnsysConverter):
@@ -31,9 +32,9 @@ class PopulationTab(Q.QWidget):
         self.jobs=ThreadPoolExecutor(max_workers=1,thread_name_prefix="eye-population")
         self.results=queue.Queue();self.busy=False;self.last_result=None
         layout=Q.QVBoxLayout(self);layout.setContentsMargins(16,12,16,12)
-        title=Q.QLabel("Creare Population din waveform");title.setObjectName("brandTitle");layout.addWidget(title)
-        intro=Q.QLabel("Timp + tensiune → pliere pe UI → numarare in celule → Time_s, Voltage_V, Population")
-        intro.setWordWrap(True);intro.setObjectName("muted");layout.addWidget(intro)
+        layout.setSpacing(14)
+        layout.addWidget(WorkflowHeader('Creare Population din waveform',
+            '01  Importă waveform     ·     02  Configurează UI și rezoluția     ·     03  Generează eye-grid', 'eye'))
         # Reuse the source/column/unit editor, not the legacy conversion operation.
         self.editor=PopulationSourceEditor(self);self.editor.poll_timer.stop();self.editor.debounce.stop()
         self.editor.convert_button.hide();self.editor.open_button.hide()

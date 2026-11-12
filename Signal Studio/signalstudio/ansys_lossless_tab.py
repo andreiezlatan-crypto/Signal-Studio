@@ -6,6 +6,7 @@ from PySide6 import QtCore,QtGui,QtWidgets as Q
 from .localization import LocalizedComboBox, tr
 from .aedt_lossless import prepare_bundle
 from .studio_theme import icon
+from .design_system import WorkflowHeader
 
 
 class AnsysLosslessTab(Q.QWidget):
@@ -17,9 +18,9 @@ class AnsysLosslessTab(Q.QWidget):
         self.busy=False;self.last_result=None;self.last_output=None;self.source_kind=None
         self.results=queue.Queue();self.jobs=ThreadPoolExecutor(max_workers=1,thread_name_prefix='aedt-lossless')
         outer=Q.QVBoxLayout(self);outer.setContentsMargins(16,12,16,12)
-        title=Q.QLabel('Export Ansys integral — fara pierderi');title.setObjectName('brandTitle');outer.addWidget(title)
-        intro=Q.QLabel('Pregatesti pachetul aici, din canalul incarcat. Importul efectiv se face apoi in Ansys Electronics Desktop 2026 pe Windows.')
-        intro.setWordWrap(True);outer.addWidget(intro)
+        outer.setSpacing(14)
+        outer.addWidget(WorkflowHeader('Export Ansys integral — fără pierderi',
+            '01  Alege canalul     ·     02  Pregătește pachetul     ·     03  Importă în Electronics Desktop pe Windows', 'export'))
         scroll=Q.QScrollArea();scroll.setWidgetResizable(True);outer.addWidget(scroll,1)
         host=Q.QWidget();layout=Q.QVBoxLayout(host);scroll.setWidget(host)
         self.inputs=Q.QGroupBox('1. Semnalul si folderul rezultat');form=Q.QFormLayout(self.inputs)

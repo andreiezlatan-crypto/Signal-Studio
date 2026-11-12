@@ -8,6 +8,7 @@ from PySide6 import QtCore, QtWidgets as Q
 from .localization import LocalizedComboBox
 from .convert_eye_csv_for_ansys import convert, analyze_source, detect_delimiter, open_text, _kind, TIME_UNITS, VOLT_UNITS
 from .studio_theme import icon
+from .design_system import WorkflowHeader
 
 PROFILES={"auto":("Automat",()),"pcie":("PCIe",(r"\b(?:vdiff|diff|differential|pcie)\b",)),
           "ddr":("DDR / RAM",(r"\b(?:dq\d*|dqs\d*|ddr\d*|dram)\b",)),
@@ -41,9 +42,9 @@ class AnsysConverter(Q.QWidget):
         self.results=queue.Queue();self.revision=0;self.stats=None;self.output_path=None;self.busy=False
         self.pending_count=None;self.inspecting=False
         layout=Q.QVBoxLayout(self);layout.setContentsMargins(16,12,16,12)
-        title=Q.QLabel("Convertor CSV pentru Ansys");title.setObjectName("brandTitle");layout.addWidget(title)
-        hint=Q.QLabel("1. Alege sursa   /   2. Verifica unitatile si canalul   /   3. Alege limita si converteste")
-        hint.setWordWrap(True);hint.setObjectName("muted");layout.addWidget(hint)
+        layout.setSpacing(14)
+        layout.addWidget(WorkflowHeader('Convertor CSV pentru Ansys',
+            '01  Alege sursa     ·     02  Verifică unitățile și canalul     ·     03  Convertește', 'ansys'))
         split=Q.QSplitter();layout.addWidget(split,1)
         scroll=Q.QScrollArea();scroll.setWidgetResizable(True);split.addWidget(scroll)
         settings=Q.QWidget();scroll.setWidget(settings);form=Q.QVBoxLayout(settings)
@@ -91,7 +92,8 @@ class AnsysConverter(Q.QWidget):
             "Limita este maxima, iar numarul exact apare dupa conversie. Sursa originala ramane intacta; zoomul si decalajele graficului nu sunt aplicate.")
         explain.setWordWrap(True);explain.setObjectName("muted");form.addWidget(explain);form.addStretch()
         right=Q.QWidget();rl=Q.QVBoxLayout(right);split.addWidget(right);split.setSizes([550,650])
-        rl.addWidget(Q.QLabel("Previzualizare sursa"));self.preview=Q.QPlainTextEdit();self.preview.setReadOnly(True);rl.addWidget(self.preview,1)
+        preview_title=Q.QLabel('PREVIZUALIZARE SURSĂ');preview_title.setObjectName('sectionTitle');rl.addWidget(preview_title)
+        self.preview=Q.QPlainTextEdit();self.preview.setReadOnly(True);self.preview.setPlaceholderText('Alege un fișier pentru a verifica structura și primele rânduri.');rl.addWidget(self.preview,1)
         self.status=Q.QLabel("Pregatit.");self.status.setWordWrap(True);rl.addWidget(self.status)
         self.progress=Q.QProgressBar();self.progress.setRange(0,1);self.progress.setValue(0);rl.addWidget(self.progress)
         row=Q.QHBoxLayout();rl.addLayout(row)

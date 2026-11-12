@@ -5,10 +5,11 @@ import copy
 import json
 import math
 from PySide6 import QtCore, QtGui, QtWidgets as Q
-from .localization import LocalizedComboBox
+from .localization import LocalizedComboBox, tr
 from .ansys_converter import AnsysConverter
 from .population_tab import PopulationTab
 from .ansys_lossless_tab import AnsysLosslessTab
+from .sparameter_tab import SParameterTab
 from .characteristics_panel import GROUPS, format_value
 from .studio_theme import STYLESHEET, setup_native_theme, icon
 from .table_view import style_table, MeasurementTable
@@ -53,15 +54,18 @@ class GraphPanel(Q.QWidget):
         super().__init__();self.workspace=workspace;self.number=number;self.user_selected=False;self.initial_channel_assigned=number==1
         self.setProperty("help_query","Spatiu de lucru")
         self.setObjectName("graphPanel");self.setAcceptDrops(True);self.setMinimumSize(220,200)
-        layout=Q.QVBoxLayout(self);layout.setContentsMargins(4,4,4,4);layout.setSpacing(3)
-        self.header=Q.QHBoxLayout();layout.addLayout(self.header)
+        layout=Q.QVBoxLayout(self);layout.setContentsMargins(7,7,7,7);layout.setSpacing(6)
+        header_host=Q.QWidget();header_host.setObjectName('graphPanelHeader')
+        self.header=Q.QHBoxLayout(header_host);self.header.setContentsMargins(2,2,2,2);self.header.setSpacing(5);layout.addWidget(header_host)
         self.header.addWidget(DragHandle(self))
-        self.badge=Q.QPushButton(f"G{number}");self.badge.setMaximumWidth(45)
+        self.badge=Q.QPushButton(f"G{number}");self.badge.setObjectName('graphBadge');self.badge.setMaximumWidth(56)
         self.badge.clicked.connect(lambda:workspace.activate(self));self.header.addWidget(self.badge)
         self.channel=LocalizedComboBox();self.channel.setMinimumWidth(65)
+        self.channel.setPlaceholderText(tr('Niciun canal încărcat'));self.channel.setEnabled(False)
         self.channel.setToolTip("Canalul principal al acestui grafic; selectia si masuratorile sunt independente")
         self.channel.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Fixed);self.header.addWidget(self.channel,1)
-        self.mode=LocalizedComboBox();self.mode.addItems(["Timp","Eye"]);self.mode.setFixedWidth(94)
+        self.mode=LocalizedComboBox();self.mode.addItems(["Timp","Eye"]);self.mode.setMinimumWidth(96)
+        self.mode.setMinimumContentsLength(5);self.mode.setSizeAdjustPolicy(Q.QComboBox.AdjustToContents)
         self.mode.setToolTip("Afisare in timp sau eye diagram pentru acest grafic");self.header.addWidget(self.mode)
         def tool(glyph,tip,callback,checkable=False):
             button=Q.QToolButton();button.setIcon(icon(glyph,size=16));button.setIconSize(QtCore.QSize(16,16))
@@ -84,6 +88,7 @@ class GraphPanel(Q.QWidget):
         self.studio.eye_overlay.setChecked(self.overlay.isChecked())
         self.studio.setMinimumSize(200,100);self.split.addWidget(self.studio)
         self.table=MeasurementTable(0,2);self.table.setHorizontalHeaderLabels([f"Masuratori G{number}","Valoare"])
+        self.table.setAlternatingRowColors(True);self.table.setShowGrid(False)
         self.table.setMinimumHeight(65);self.table.setMinimumWidth(150)
         self.table.setProperty("help_query","Tabele pe grafice")
         self.table.setEditTriggers(Q.QAbstractItemView.NoEditTriggers)
@@ -101,6 +106,7 @@ class GraphPanel(Q.QWidget):
         self.channel.blockSignals(True);self.channel.clear()
         for source in self.studio.signals:self.channel.addItem(self.studio.channel_label(source),source.channel)
         self.channel.setCurrentIndex(self.channel.findData(channel));self.channel.blockSignals(False)
+        self.channel.setEnabled(bool(self.studio.signals))
 
     def sync_header(self,*_):
         self.refresh_channels();self.sync_mode()
@@ -176,7 +182,7 @@ class ActivationFilter(QtCore.QObject):
 class StudioWorkspaceWindow(Q.QMainWindow):
     def __init__(self,studio_factory):
         super().__init__();setup_native_theme();self.setStyleSheet(STYLESHEET+COMPACT)
-        self.setWindowTitle("Signal Studio | Analiza + Convertor Ansys");self.resize(1540,980)
+        self.setWindowTitle("Signal Studio — Signal Analysis Workspace");self.resize(1540,980)
         self.syncing=False;self.restoring=False;self.active=None;self.order=[1,2,3];self.maximized=None;self.focus_mode=False
         self.layout_sizes={};self.grid_maximized=False;self.current_grid_mode=LAYOUTS[0]
         self.closed=set()
@@ -184,12 +190,15 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.toolbar=Q.QToolBar("Signal Studio");self.toolbar.setObjectName("workspaceToolbar")
         self.toolbar.setIconSize(QtCore.QSize(16,16));self.addToolBar(self.toolbar)
         self.toolbar.setMovable(False)
+        brand=Q.QLabel('Signal Studio');brand.setObjectName('workspaceBrand')
+        self.toolbar.addWidget(brand);self.toolbar.addSeparator()
         self.graph_actions=[]
         for glyph,label,callback in (("import","Importa",self.import_source),
                 ("demo","Exemple",lambda:self.active.studio.open_demo()),("export","Export",lambda:self.active.export_plot()),
                 ("ansys","Ansys",self.use_lossless_source),
                 ("report","Raport",self.export_report),("save","Salveaza",self.save_session),("open","Deschide",self.load_session)):
             action=self.toolbar.addAction(icon(glyph,size=16),label,callback)
+            if label=='Importa':self.toolbar.widgetForAction(action).setProperty('primary',True)
             if label in ("Exemple","Export","Raport","Ansys"):self.graph_actions.append(action)
             self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.toolbar.addSeparator();self.layout_choice=LocalizedComboBox();self.layout_choice.addItems(LAYOUTS)
@@ -211,13 +220,17 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.toolbar.addAction(icon("help",size=16),"Ajutor",self.context_help)
         self.preferences_action=self.toolbar.addAction(icon("preferences",size=16),'Setari aplicatie',self.show_preferences)
         self.preferences_action.setToolTip('Limba interfetei, versiune, instalare si istoric')
-        self.tabs=Q.QTabWidget();self.setCentralWidget(self.tabs)
-        self.analysis=Q.QWidget();self.grid_layout=Q.QVBoxLayout(self.analysis);self.grid_layout.setContentsMargins(4,4,4,4)
+        self.tabs=Q.QTabWidget();self.tabs.setObjectName('workspaceTabs');self.setCentralWidget(self.tabs)
+        self.analysis=Q.QWidget();analysis_layout=Q.QVBoxLayout(self.analysis);analysis_layout.setContentsMargins(0,0,0,0)
+        self.analysis_stack=Q.QStackedWidget();analysis_layout.addWidget(self.analysis_stack)
+        self.graph_page=Q.QWidget();self.grid_layout=Q.QVBoxLayout(self.graph_page);self.grid_layout.setContentsMargins(10,6,10,8);self.analysis_stack.addWidget(self.graph_page)
         self.tabs.addTab(self.analysis,"Grafice & analiza")
         self.converter=AnsysConverter(self);self.tabs.addTab(self.converter,"Convertor Ansys")
         self.population=PopulationTab(self);self.tabs.addTab(self.population,"Creare Population")
         self.lossless=AnsysLosslessTab(lambda:self.active.studio.signals if self.active else [],self)
         self.tabs.addTab(self.lossless,'Export Ansys integral');self.tabs.setUsesScrollButtons(True)
+        for index,glyph in enumerate(('signal','ansys','eye','export')):self.tabs.setTabIcon(index,icon(glyph,size=16))
+        self.sparameters=SParameterTab(self);self.analysis_stack.addWidget(self.sparameters)
         self.lossless.request_active_source.connect(self.use_lossless_source)
         self.lossless.request_help.connect(lambda:self.active.studio.show_help(topic='Export Ansys integral'))
         self.population.request_active_source.connect(self.use_population_source)
@@ -225,6 +238,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.converter.request_active_source.connect(self.use_active_source)
         self.converter.open_in_analysis.connect(self.open_converted)
         self.settings_dock=Q.QDockWidget("Setari grafic activ",self);self.settings_dock.setObjectName("settingsDock")
+        self.settings_dock.setMinimumWidth(480)
         self.settings_dock.setAllowedAreas(QtCore.Qt.LeftDockWidgetArea|QtCore.Qt.RightDockWidgetArea)
         self.settings_stack=Q.QStackedWidget();self.settings_dock.setWidget(self.settings_stack)
         self.addDockWidget(QtCore.Qt.LeftDockWidgetArea,self.settings_dock)
@@ -239,7 +253,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.settings_dock.visibilityChanged.connect(self.sync_settings_action)
         self.tables_action.toggled.connect(self.set_tables_visible)
         self.focus_action.toggled.connect(self.set_focus_mode)
-        self.tabs.currentChanged.connect(self.tab_changed)
+        self.tabs.currentChanged.connect(self.tab_changed);self.analysis_stack.currentChanged.connect(self.analysis_mode_changed)
         self.help_shortcut=QtGui.QShortcut(QtGui.QKeySequence("F1"),self)
         self.help_shortcut.activated.connect(self.context_help)
         self.settings_search_shortcut=QtGui.QShortcut(QtGui.QKeySequence('Ctrl+K'),self)
@@ -247,9 +261,24 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.escape_shortcut=QtGui.QShortcut(QtGui.QKeySequence("Escape"),self)
         self.escape_shortcut.activated.connect(lambda:self.focus_action.setChecked(False) if self.focus_mode else self.restore_maximized())
         self.activation_filter=ActivationFilter(self);Q.QApplication.instance().installEventFilter(self.activation_filter)
-        self.rebuild_grid();self.activate(self.panels[0]);self.resizeDocks([self.settings_dock],[330],QtCore.Qt.Horizontal)
+        self.rebuild_grid();self.activate(self.panels[0]);self.resizeDocks([self.settings_dock],[500],QtCore.Qt.Horizontal)
         self.restore_timer=QtCore.QTimer(self);self.restore_timer.timeout.connect(self.finish_restore)
         self.status_timer=QtCore.QTimer(self);self.status_timer.timeout.connect(self.update_status);self.status_timer.start(300)
+
+    def analysis_mode_changed(self,index):
+        sparameters=index==1
+        self.settings_dock.setVisible(not sparameters and self.tabs.currentIndex()==0 and self.settings_action.isChecked() and not self.focus_mode)
+        self.layout_choice.setEnabled(not sparameters and self.tabs.currentIndex()==0)
+        self.panels_menu.setEnabled(not sparameters and self.tabs.currentIndex()==0)
+        for action in self.graph_actions: action.setEnabled(not sparameters and self.tabs.currentIndex()==0)
+        self.focus_action.setEnabled(not sparameters and self.tabs.currentIndex()==0)
+
+    def show_sparameter_analysis(self,path=None):
+        self.tabs.setCurrentIndex(0);self.analysis_stack.setCurrentWidget(self.sparameters)
+        if path:self.sparameters.load_path(path)
+
+    def show_waveform_analysis(self):
+        self.analysis_stack.setCurrentWidget(self.graph_page);self.analysis_mode_changed(0)
 
     def show_preferences(self):
         from .app_settings import AppSettingsDialog
@@ -319,7 +348,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
             if any(sizes):
                 self.layout_sizes[self.current_grid_mode]=dict(main=sizes,
                     right=self.grid_root.widget(1).sizes() if self.current_grid_mode=="1 + 2" and self.grid_root.count()==2 else None)
-        for panel in self.panels:panel.setParent(self.analysis);panel.hide()
+        for panel in self.panels:panel.setParent(self.graph_page);panel.hide()
         if self.grid_root is not None:
             self.grid_layout.removeWidget(self.grid_root);self.grid_root.deleteLater()
         mode=self.layout_choice.currentText()
@@ -373,6 +402,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         if self.tabs.currentIndex()==1:self.statusBar().showMessage(self.converter.status.text())
         elif self.tabs.currentIndex()==2:self.statusBar().showMessage(self.population.status.text())
         elif self.tabs.currentIndex()==3:self.statusBar().showMessage(self.lossless.status.text())
+        elif self.tabs.currentIndex()==0 and self.analysis_stack.currentWidget() is self.sparameters:self.statusBar().showMessage("Interpretare Touchstone / S-parameters")
         else:self.statusBar().showMessage(f"G{self.active.number} | "+self.active.studio.statusBar().currentMessage())
 
     def tab_changed(self,index):
@@ -381,18 +411,38 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         if index==3:
             self.lossless.refresh_sources()
             if not self.lossless.source.text() and self.active.studio.selected():self.lossless.set_from_signal(self.active.studio.selected())
-        self.settings_dock.setVisible(index==0 and self.settings_action.isChecked() and not self.focus_mode)
-        self.layout_choice.setEnabled(index==0)
-        self.panels_menu.setEnabled(index==0)
-        for action in self.graph_actions:action.setEnabled(index==0)
+        self.analysis_mode_changed(self.analysis_stack.currentIndex()) if index==0 else None
+        self.settings_dock.setVisible(index==0 and self.analysis_stack.currentWidget() is not self.sparameters and self.settings_action.isChecked() and not self.focus_mode)
+        self.layout_choice.setEnabled(index==0 and self.analysis_stack.currentWidget() is not self.sparameters)
+        self.panels_menu.setEnabled(index==0 and self.analysis_stack.currentWidget() is not self.sparameters)
+        for action in self.graph_actions:action.setEnabled(index==0 and self.analysis_stack.currentWidget() is not self.sparameters)
         for action in (self.settings_action,self.tables_action):action.setEnabled(index==0 and not self.focus_mode)
-        self.focus_action.setEnabled(index==0)
+        self.focus_action.setEnabled(index==0 and self.analysis_stack.currentWidget() is not self.sparameters)
 
     def import_source(self):
         if self.tabs.currentIndex()==1:self.converter.pick_source()
         elif self.tabs.currentIndex()==2:self.population.editor.pick_source()
         elif self.tabs.currentIndex()==3:self.lossless.pick_source()
-        else:self.active.studio.import_files()
+        else:
+            if self.analysis_stack.currentWidget() is self.sparameters:self.sparameters.open_file()
+            else:self.auto_import_analysis()
+
+    def auto_import_analysis(self):
+        paths,_=Q.QFileDialog.getOpenFileNames(self,"Importă în Grafice & analiză","","Date (*.csv *.CSV *.tsv *.txt *.s*p *.S*P);;Toate (*)")
+        if not paths:return
+        from .signal_studio import ImportDialog
+        for path in paths:
+            try:
+                from .sparameter import load_sparameter_file
+                if Path(path).suffix.lower().startswith('.s') or (Path(path).suffix.lower()=='.csv' and load_sparameter_file(path)):
+                    self.show_waveform_analysis();self.tabs.setCurrentIndex(0);self.active.studio.load_path(path);continue
+            except Exception:
+                pass
+            try:
+                dialog=ImportDialog(path,self.active.studio)
+                if dialog.exec()==Q.QDialog.Accepted:self.active.studio.load_path(path,dialog.options())
+            except Exception as exc:
+                self.active.studio.error(exc)
 
     def distribute_source(self,origin,source):
         origin.refresh_channels()
@@ -462,6 +512,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         if self.tabs.currentIndex()==1:self.active.studio.show_help(topic="convertor")
         elif self.tabs.currentIndex()==2:self.active.studio.show_help(topic="Creare Population")
         elif self.tabs.currentIndex()==3:self.active.studio.show_help(topic='Export Ansys integral')
+        elif self.tabs.currentIndex()==0 and self.analysis_stack.currentWidget() is self.sparameters:self.statusBar().showMessage('Fișier S-parameter detectat automat. Alege S21/S12 și stilul graficului.')
         else:self.active.studio.show_help(context=True)
 
     def session_payload(self):
@@ -549,7 +600,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.converter.restore_settings(state.get("converter",{}))
         self.population.restore_settings(state.get("population",{}))
         self.lossless.restore_settings(state.get('lossless_export',{}))
-        self.tabs.setCurrentIndex(state.get("tab") if state.get("tab") in (0,1,2,3) else 0);self.tab_changed(self.tabs.currentIndex())
+        self.tabs.setCurrentIndex(state.get("tab") if state.get("tab") in (0,1,2,3,4) else 0);self.tab_changed(self.tabs.currentIndex())
 
     def export_report(self):
         path,_=Q.QFileDialog.getSaveFileName(self,"Raportul celor trei grafice","analiza_workspace.json","JSON (*.json)")

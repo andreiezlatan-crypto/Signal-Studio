@@ -33,7 +33,7 @@ from .axis_scales import AxisScalesDialog, configure_ticks, ScaleSpinBox
 from .studio_theme import setup_native_theme, STYLESHEET, icon
 from .help_center import HelpCenter, attach_control_help
 
-from .analysis_core import load_signal, weighted_stats, waveform_metrics, align_first_edge, align_signal_start_to_zero, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
+from .analysis_core import SignalData, load_signal, weighted_stats, waveform_metrics, align_first_edge, align_signal_start_to_zero, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
 from .mask_presets import PRESETS
 from .plot_rendering import draw_eye, draw_waveform, STYLES
 from .eye_trace_display import build_folded_trace_display
@@ -54,6 +54,7 @@ from .eye_waveform import WaveformEyeSource
 from .characteristics_panel import CharacteristicsPanel
 from .ansys_eye_import import ansys_header
 from .convert_eye_csv_for_ansys import open_text, detect_delimiter, _kind, TIME_UNITS, VOLT_UNITS
+from .sparameter import load_sparameter_file
 
 TIME_SCALES={"s":1.0,"ms":1e-3,"us":1e-6,"ns":1e-9,"ps":1e-12}
 VOLT_SCALES={"V":1.0,"mV":1e-3}
@@ -185,6 +186,7 @@ class Studio(Q.QMainWindow):
         self.metrics={}; self.last_points=None; self.dragging=None; self.refreshing=False
         self.table_metrics={};self.table_preferences=TablePreferences()
         self.last_mode=None; self.last_selected=None; self.cached_eye=None
+        self._active_signal=None
         self.render_suspended=False;self.render_pending=False;self._waveform_analysis=None
         self.pending_session=None
         self.applied_import_views=set()
@@ -254,13 +256,17 @@ class Studio(Q.QMainWindow):
         layout.addWidget(self.validation_banner)
         split=Q.QSplitter();self.analysis_splitter=split; layout.addWidget(split,1)
         side=Q.QWidget();side.setObjectName("sidebar"); sl=Q.QVBoxLayout(side);sl.setContentsMargins(12,12,12,12)
-        side_scroll=Q.QScrollArea();side_scroll.setWidgetResizable(True);side_scroll.setWidget(side)
+        sl.setSizeConstraint(Q.QLayout.SetMinimumSize);sl.setAlignment(QtCore.Qt.AlignTop)
+        side_scroll=Q.QScrollArea();side_scroll.setWidgetResizable(True);side_scroll.setAlignment(QtCore.Qt.AlignTop|QtCore.Qt.AlignLeft);side_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded);side_scroll.setWidget(side);side.setSizePolicy(Q.QSizePolicy.Preferred,Q.QSizePolicy.Preferred);side.setMinimumWidth(430);self.settings_scroll=side_scroll;self.settings_sidebar=side
         self.settings_widget=Q.QWidget();self.settings_header_layout=Q.QVBoxLayout(self.settings_widget)
         self.settings_header_layout.setContentsMargins(0,0,0,0);self.settings_header_layout.addWidget(side_scroll,1)
-        self.settings_widget.setMinimumWidth(320);split.addWidget(self.settings_widget)
+        self.settings_widget.setMinimumWidth(450);split.addWidget(self.settings_widget)
         channels=Q.QLabel("CANALE  /  Bifeaza pentru suprapunere");channels.setObjectName("sectionTitle");sl.addWidget(channels)
-        self.list=Q.QListWidget(); self.list.setMaximumHeight(135)
+        self.list=Q.QListWidget(); self.list.setMaximumHeight(96);self.list.setMinimumHeight(44)
         self.list.currentRowChanged.connect(self.select_signal)
+        # A click on the visibility checkbox must also make that channel the
+        # active one for per-channel actions such as Reset zoom and offset.
+        self.list.itemClicked.connect(self.activate_clicked_signal)
         self.list.itemChanged.connect(self.signal_visibility); sl.addWidget(self.list)
         row=Q.QHBoxLayout(); sl.addLayout(row)
         for label,fun in [("Redenumeste",self.rename_signal),("Sterge",self.remove_signal)]:
@@ -360,23 +366,50 @@ class Studio(Q.QMainWindow):
         self.channel_color=Q.QPushButton("Alege culoarea CH");self.channel_color.clicked.connect(self.choose_channel_color)
         self.channel_color.setIcon(icon("palette"))
         cf.addRow(self.channel_color);sl.addWidget(channel_group)
+        sparam_group=Q.QGroupBox("S-parameter — setări specifice")
+        sp=Q.QFormLayout(sparam_group)
+        self.sparam_view=self.combo(sp,"Afișare",["Magnitudine (dB)","Fază (°)","Real / Imaginare"],"Magnitudine (dB)")
+        self.sparam_threshold=self.spin(sp,"Prag ghidaj (dB)",-20,-300,100,2)
+        self.sparam_minimum=Q.QCheckBox("Arată minimul și pragul");self.sparam_minimum.setChecked(True);sp.addRow(self.sparam_minimum)
+        self.sparam_marker=Q.QCheckBox("Marker custom pe frecvență");sp.addRow(self.sparam_marker)
+        self.sparam_marker_freq=self.spin(sp,"Frecvență marker (GHz)",0,0,1e6,4)
+        self.sparam_marker_style=self.combo(sp,"Tip marker",["o","s","^","x","."],"o")
+        self.sparam_marker_size=self.spin(sp,"Mărime marker",5,1,30,1)
+        self.sparam_auto_x=Q.QCheckBox("X automat, fără margini");self.sparam_auto_x.setChecked(True);sp.addRow(self.sparam_auto_x)
+        self.sparam_x_min=self.spin(sp,"X min (GHz)",0,0,1e6,4);self.sparam_x_max=self.spin(sp,"X max (GHz)",5,0,1e6,4)
+        self.sparam_auto_y=Q.QCheckBox("Y automat");self.sparam_auto_y.setChecked(True);sp.addRow(self.sparam_auto_y)
+        self.sparam_y_min=self.spin(sp,"Y min",-50,-1000,1000,2);self.sparam_y_max=self.spin(sp,"Y max",0,-1000,1000,2)
+        self.sparam_zone=Q.QCheckBox("Evidențiază zonă de frecvență");sp.addRow(self.sparam_zone)
+        self.sparam_zone_start=self.spin(sp,"Zonă de la (GHz)",0,0,1e6,4);self.sparam_zone_end=self.spin(sp,"Zonă până la (GHz)",5,0,1e6,4)
+        self.sparam_zone_alpha=self.spin(sp,"Transparență zonă (%)",16,0,100,0)
+        self.sparam_zone_label=Q.QLineEdit("Zonă evidențiată");sp.addRow("Etichetă zonă",self.sparam_zone_label)
+        self.sparam_zone_color_button=Q.QPushButton("Culoare zonă");self.sparam_zone_color_button.clicked.connect(self.choose_sparam_zone_color);sp.addRow(self.sparam_zone_color_button)
+        self.sparam_grid=Q.QCheckBox("Grilă");self.sparam_grid.setChecked(True);sp.addRow(self.sparam_grid)
+        self.sparam_legend=Q.QCheckBox("Legendă");self.sparam_legend.setChecked(True);sp.addRow(self.sparam_legend)
+        sparam_page=Q.QWidget();sparam_page_layout=Q.QVBoxLayout(sparam_page);sparam_page_layout.setContentsMargins(0,0,0,0);sparam_page_layout.addWidget(sparam_group);sparam_page_layout.addStretch();self.sparam_page=sparam_page;self.sparam_group=sparam_group
         self.channel_opacity.valueChanged.connect(self.opacity_value.setValue)
         self.opacity_value.valueChanged.connect(self.channel_opacity.setValue)
         self.channel_opacity.valueChanged.connect(self.change_channel_style)
         self.channel_role.currentTextChanged.connect(self.change_channel_style)
         self.channel_line.currentTextChanged.connect(self.change_channel_style)
         self.channel_fine_eye.toggled.connect(self.change_channel_style)
+        for control in (self.sparam_view,self.sparam_threshold,self.sparam_minimum,self.sparam_marker,self.sparam_marker_freq,self.sparam_marker_style,self.sparam_marker_size,self.sparam_auto_x,self.sparam_x_min,self.sparam_x_max,self.sparam_auto_y,self.sparam_y_min,self.sparam_y_max,self.sparam_zone,self.sparam_zone_start,self.sparam_zone_end,self.sparam_zone_alpha,self.sparam_zone_label,self.sparam_grid,self.sparam_legend):
+            signal=control.currentIndexChanged if isinstance(control,Q.QComboBox) else control.toggled if isinstance(control,Q.QCheckBox) else control.editingFinished if isinstance(control,Q.QLineEdit) else control.valueChanged
+            signal.connect(self.change_channel_style)
         self.channel_eye_heatmap.toggled.connect(self.change_channel_style)
-        self.note=Q.QLabel("Niciun semnal incarcat."); self.note.setWordWrap(True); sl.addWidget(self.note)
+        self.note=Q.QLabel("Niciun semnal incarcat."); self.note.setWordWrap(True); self.note.hide();sl.addWidget(self.note)
         self.settings_search=Q.QLineEdit();self.settings_search.setPlaceholderText('Cauta setari: font, UI, masca, scara...')
+        self.settings_search.addAction(icon('search'), Q.QLineEdit.LeadingPosition)
+        self.settings_search.setToolTip('Caută o setare în toate cele trei tipuri de analiză · Ctrl+K')
         self.settings_search.setClearButtonEnabled(True);self.settings_header_layout.insertWidget(0,self.settings_search)
         tools=Q.QHBoxLayout();self.settings_header_layout.insertLayout(1,tools)
         for label,expanded in (('Extinde',True),('Restrange',False)):
-            button=Q.QPushButton(label);tools.addWidget(button)
+            button=Q.QToolButton();button.setText(label);button.setToolTip('Deschide toate grupurile' if expanded else 'Închide toate grupurile');tools.addWidget(button)
             button.clicked.connect(lambda checked=False,value=expanded:[section.set_expanded(value) for section in self.settings_sections.values()])
-        self.display_settings_button=Q.QPushButton("Vizualizare")
+        tools.addStretch()
+        self.display_settings_button=Q.QPushButton("Extinde panoul")
         self.display_settings_button.setIcon(icon('axes'));self.display_settings_button.clicked.connect(self.show_view_controls)
-        self.reset_display_button=Q.QPushButton("Reset vizualizare")
+        self.reset_display_button=Q.QPushButton("Reset afișare")
         self.reset_display_button.setIcon(icon('reset'));self.reset_display_button.clicked.connect(self.reset_display_settings)
         self.reset_display_button.setToolTip("Revine la afisarea nefiltrata, culori si fonturi standard, scari automate si referinte originale pentru graficul activ. Pastreaza datele, sincronizarea, UI, markerele si masuratorile.")
         quick=Q.QHBoxLayout();quick.addWidget(self.display_settings_button);quick.addWidget(self.reset_display_button)
@@ -388,7 +421,7 @@ class Studio(Q.QMainWindow):
             self.settings_sections[title]=section;sl.addWidget(section)
             return section.form
         view=tab("Vizualizare")
-        self.mode=self.combo(view,"Afisare",["Eye diagram","Semnal in timp"])
+        self.mode=self.combo(view,"Afisare",["Eye diagram","Semnal in timp"],"Semnal in timp")
         self.xunit=self.combo(view,"Unitate X",list(TIME_SCALES),"ns")
         self.yunit=self.combo(view,"Unitate Y",list(VOLT_SCALES),"V")
         self.auto_view=Q.QCheckBox("Incadreaza automat"); self.auto_view.setChecked(True); view.addRow(self.auto_view)
@@ -410,6 +443,7 @@ class Studio(Q.QMainWindow):
         self.binx=self.integer(view,"Binning X",512,32,2048)
         self.biny=self.integer(view,"Binning Y",256,32,2048)
         self.log_density=Q.QCheckBox("Densitate logaritmica"); self.log_density.setChecked(True); view.addRow(self.log_density)
+        self.signal_guides=Q.QCheckBox("Ghidaje niveluri / undershoot"); view.addRow(self.signal_guides)
         self.eye_overlay=Q.QCheckBox("Suprapune alte diagrame eye"); view.addRow(self.eye_overlay)
         self.eye_colors=self.combo(view,"Culori suprapunere eye",EYE_COLORS)
         self.all_density_button=Q.QPushButton("Ambele / bifate: paleta densitate")
@@ -434,6 +468,8 @@ class Studio(Q.QMainWindow):
         self.roi_mode=Q.QPushButton("Evidentiaza o zona prin drag"); self.roi_mode.setCheckable(True); view.addRow(self.roi_mode)
         self.roi_mode.setIcon(icon("region"))
         self.zone_name=Q.QLineEdit("Zona 1"); view.addRow("Nume zona",self.zone_name)
+        self.region_color="#ffb35c";self.region_color_button=Q.QPushButton("Culoare zonă");self.region_color_button.setStyleSheet("background:#ffb35c;color:#07101c;font-weight:600;");self.region_color_button.clicked.connect(self.choose_region_color);view.addRow(self.region_color_button)
+        self.region_alpha=self.spin(view,"Transparență zonă (%)",18,0,100,0)
         clear=Q.QPushButton("Sterge zonele"); clear.clicked.connect(self.clear_regions); view.addRow(clear)
         info=Q.QLabel("Zoom/pan: bara graficului sau rotita mouse-ului. Markerele pot fi mutate prin drag si redenumite in tabel.")
         info.setWordWrap(True); view.addRow(info)
@@ -545,7 +581,7 @@ class Studio(Q.QMainWindow):
         self.clock_model.currentIndexChanged.connect(self.update_clock_controls)
         for w in [self.mode,self.xunit,self.yunit,self.shape,self.cmap,self.clock,self.clock_model,self.render_style,self.eye_colors]:
             w.currentIndexChanged.connect(self.schedule)
-        for w in [self.auto_view,self.auto_y,self.log_density,self.eye_overlay,self.mask_enabled,self.clock_auto,self.sample_points]:
+        for w in [self.auto_view,self.auto_y,self.log_density,self.signal_guides,self.eye_overlay,self.mask_enabled,self.clock_auto,self.sample_points]:
             w.toggled.connect(self.schedule)
         for w in [self.center,self.tdiv,self.binx,self.biny,self.ui,self.divisions,self.clock_threshold,self.clock_hysteresis,self.pll_fn,self.pll_damping,
                   self.vref,self.eye_center,self.occupancy,self.mask_width,self.mask_height,self.mask_cx,self.title_font,self.legend_font,
@@ -556,7 +592,7 @@ class Studio(Q.QMainWindow):
             w.editingFinished.connect(self.schedule)
         self.marker_mode.toggled.connect(self.toggle_marker)
         self.roi_mode.toggled.connect(self.toggle_roi)
-        sl.addStretch();self.settings_search.textChanged.connect(self.search_settings)
+        self.settings_search.textChanged.connect(self.search_settings)
         self.canvas.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(self.plot_context_menu)
         self.canvas.mpl_connect("button_press_event",self.press)
@@ -597,6 +633,7 @@ class Studio(Q.QMainWindow):
             elif self._section_search_state is not None:section.set_expanded(self._section_search_state[name])
         if query:self.display_panel.select_matching_tab(query)
         if not query:self._section_search_state=None
+        self.display_panel.resize_to_page()
 
     def plot_context_menu(self,position):
         menu=Q.QMenu(self)
@@ -909,15 +946,92 @@ class Studio(Q.QMainWindow):
         row=self.list.currentRow()
         return self.signals[row] if 0<=row<len(self.signals) else None
 
+    def save_active_view_state(self):
+        data=self._active_signal
+        if data is None:return
+        data.view_state=dict(
+            mode=self.mode.currentText(),xunit=self.xunit.currentText(),yunit=self.yunit.currentText(),
+            auto_view=self.auto_view.isChecked(),center_ns=self.center.value(),time_div_ns=self.tdiv.value(),
+            auto_y=self.auto_y.isChecked(),ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value(),
+            axis_tick_steps=dict(self.axis_tick_steps),log_density=self.log_density.isChecked(),signal_guides=self.signal_guides.isChecked(),
+            eye_overlay=self.eye_overlay.isChecked(),eye_colors=self.eye_colors.currentText(),
+            eye_time_shift_s=self.eye_time_shift_s,eye_zero_time=self.eye_zero_time.isChecked(),
+            eye_zero_voltage=self.eye_zero_voltage.isChecked(),cmap=self.cmap.currentText(),
+            render_style=self.render_style.currentText(),smoothing=self.smoothing.value(),
+            contrast=self.contrast.value(),sample_points=self.sample_points.isChecked(),
+            ui_ps=self.ui.value(),vref_v=self.vref.value(),eye_center_ps=self.eye_center.value(),
+            clock_ui_divisions=self.divisions.value(),clock_auto=self.clock_auto.isChecked(),
+            clock_threshold_v=self.clock_threshold.value(),clock_hysteresis=self.clock_hysteresis.value())
+
+    def restore_channel_view_state(self,data):
+        state=data.view_state if isinstance(data.view_state,dict) else {}
+        if not state:return
+        self.mode.setCurrentText(state.get("mode",self.mode.currentText()))
+        self.xunit.setCurrentText(state.get("xunit",self.xunit.currentText()))
+        self.yunit.setCurrentText(state.get("yunit",self.yunit.currentText()))
+        self.auto_view.setChecked(bool(state.get("auto_view",self.auto_view.isChecked())))
+        self.center.setValue(float(state.get("center_ns",self.center.value())))
+        self.tdiv.setValue(float(state.get("time_div_ns",self.tdiv.value())))
+        self.auto_y.setChecked(bool(state.get("auto_y",self.auto_y.isChecked())))
+        self.ycenter.setValue(float(state.get("ycenter_v",self.ycenter.value())))
+        self.vdiv.setValue(float(state.get("volts_div",self.vdiv.value())))
+        ticks=state.get("axis_tick_steps",{})
+        if isinstance(ticks,dict):self.axis_tick_steps={k:float(ticks.get(k,0)) for k in ("x_ns","y_v")}
+        self.log_density.setChecked(bool(state.get("log_density",self.log_density.isChecked())))
+        self.signal_guides.setChecked(bool(state.get("signal_guides",self.signal_guides.isChecked())))
+        self.eye_overlay.setChecked(bool(state.get("eye_overlay",self.eye_overlay.isChecked())))
+        self.eye_colors.setCurrentText(state.get("eye_colors",self.eye_colors.currentText()))
+        self.eye_time_shift_s=float(state.get("eye_time_shift_s",self.eye_time_shift_s))
+        self.eye_zero_time.setChecked(bool(state.get("eye_zero_time",self.eye_zero_time.isChecked())))
+        self.eye_zero_voltage.setChecked(bool(state.get("eye_zero_voltage",self.eye_zero_voltage.isChecked())))
+        self.cmap.setCurrentText(state.get("cmap",self.cmap.currentText()))
+        self.render_style.setCurrentText(state.get("render_style",self.render_style.currentText()))
+        self.smoothing.setValue(float(state.get("smoothing",self.smoothing.value())))
+        self.contrast.setValue(float(state.get("contrast",self.contrast.value())))
+        self.sample_points.setChecked(bool(state.get("sample_points",self.sample_points.isChecked())))
+        self.ui.setValue(float(state.get("ui_ps",self.ui.value())))
+        self.vref.setValue(float(state.get("vref_v",self.vref.value())))
+        self.eye_center.setValue(float(state.get("eye_center_ps",self.eye_center.value())))
+        self.divisions.setValue(int(state.get("clock_ui_divisions",self.divisions.value())))
+        self.clock_auto.setChecked(bool(state.get("clock_auto",self.clock_auto.isChecked())))
+        self.clock_threshold.setValue(float(state.get("clock_threshold_v",self.clock_threshold.value())))
+        self.clock_hysteresis.setValue(float(state.get("clock_hysteresis",self.clock_hysteresis.value())))
+
+    def activate_clicked_signal(self,item):
+        row=self.list.row(item)
+        if row>=0 and row!=self.list.currentRow():
+            self.list.setCurrentRow(row)
+
     def reference(self):
         index=self.clock.currentData()
         return self.signals[index] if index is not None and 0<=index<len(self.signals) else None
+
+    @staticmethod
+    def _is_sparameter_path(path):
+        suffix=Path(path).suffix.lower()
+        if suffix.startswith('.s') and suffix.endswith('p'): return True
+        if suffix!='.csv': return False
+        try: load_sparameter_file(path); return True
+        except Exception: return False
+
+    def _load_sparameter_data(self,path):
+        parsed=load_sparameter_file(path)
+        if not parsed.available_parameters: raise ValueError("CSV-ul S-parameter nu are un parametru detectabil.")
+        row,col=parsed.available_parameters[0];values=parsed.values[:,row,col]
+        label=parsed.label(row,col);freq=np.asarray(parsed.frequency_hz,dtype=float)
+        magnitude=20*np.log10(np.maximum(np.abs(values),1e-15))
+        data=SignalData(name=f"{Path(path).stem} — {label}",path=str(Path(path).resolve()),kind="sparameter",
+                        t=freq,v=magnitude,w=np.ones(len(freq)),note=f"S-parameter detectat automat: {label}; domeniu {freq[0]/1e9:g}–{freq[-1]/1e9:g} GHz.",
+                        import_options=dict(kind="sparameter",parameter=label),sparam_values=values,sparam_parameter=label,
+                        sparam_marker_freq_ghz=float(freq[0]/1e9))
+        data.initial_view={"mode":"Semnal in timp"}
+        return data
 
     def load_path(self,path,options=None,restore=None):
         self.loading+=1; self.statusBar().showMessage("Se incarca: "+str(path))
         def work():
             try:
-                data=link_population_source(load_signal(path,**(options or {})))
+                data=self._load_sparameter_data(path) if self._is_sparameter_path(path) else link_population_source(load_signal(path,**(options or {})))
                 self.results.put((data,restore,None))
             except Exception as exc: self.results.put((None,None,str(exc)))
         self.loader.submit(work)
@@ -925,6 +1039,8 @@ class Studio(Q.QMainWindow):
     def import_files(self):
         paths,_=Q.QFileDialog.getOpenFileNames(self,"Importa semnale","","Date (*.csv *.CSV *.tsv *.txt);;Toate (*)")
         for path in paths:
+            if self._is_sparameter_path(path):
+                self.load_path(path);continue
             try: dialog=ImportDialog(path,self)
             except Exception as exc: self.error(exc); continue
             if dialog.exec()==Q.QDialog.Accepted: self.load_path(path,dialog.options())
@@ -964,6 +1080,7 @@ class Studio(Q.QMainWindow):
                         except (TypeError,ValueError):value=default
                         setattr(data,field,max(lo,min(hi,value)) if np.isfinite(value) else default)
                     data.initial_view=dict(restore.get("initial_view",{}),**data.initial_view)
+                    data.view_state=restore.get("view_state",{}) if isinstance(restore.get("view_state",{}),dict) else {}
                 self.add_signal(data)
         except queue.Empty: pass
         if self.pending_session and self.loading==0:
@@ -1011,6 +1128,19 @@ class Studio(Q.QMainWindow):
             self.channel_opacity.setValue(round(data.opacity*100))
             self.channel_role.setCurrentText(data.role)
             self.channel_line.setCurrentText(next((name for name,value in LINE_STYLES.items() if value==data.line_style),"Continua"))
+            self.sparam_view.setCurrentText(getattr(data,"sparam_view","Magnitudine (dB)"))
+            self.sparam_threshold.setValue(float(getattr(data,"sparam_threshold_db",-20.)))
+            self.sparam_minimum.setChecked(bool(getattr(data,"sparam_show_minimum",True)))
+            self.sparam_marker.setChecked(bool(getattr(data,"sparam_marker_enabled",False)))
+            self.sparam_marker_freq.setValue(float(getattr(data,"sparam_marker_freq_ghz",0.)))
+            self.sparam_marker_style.setCurrentText(getattr(data,"sparam_marker_style","o"))
+            self.sparam_marker_size.setValue(float(getattr(data,"sparam_marker_size",5.)))
+            if data.kind=="sparameter":
+                fmin,fmax=float(np.min(data.t)/1e9),float(np.max(data.t)/1e9);ymin,ymax=float(np.min(data.v)),float(np.max(data.v))
+                self.sparam_x_min.setRange(fmin,fmax);self.sparam_x_max.setRange(fmin,fmax);self.sparam_x_min.setValue(float(getattr(data,"sparam_x_min_ghz",fmin) or fmin));self.sparam_x_max.setValue(float(getattr(data,"sparam_x_max_ghz",fmax) or fmax))
+                self.sparam_y_min.setValue(float(getattr(data,"sparam_y_min",min(-50.,ymin))));self.sparam_y_max.setValue(float(getattr(data,"sparam_y_max",max(0.,ymax))))
+                self.sparam_auto_x.setChecked(bool(getattr(data,"sparam_auto_x",True)));self.sparam_auto_y.setChecked(bool(getattr(data,"sparam_auto_y",True)))
+                self.sparam_zone.setChecked(bool(getattr(data,"sparam_zone_enabled",False)));self.sparam_zone_start.setValue(float(getattr(data,"sparam_zone_start_ghz",fmin) or fmin));self.sparam_zone_end.setValue(float(getattr(data,"sparam_zone_end_ghz",fmax) or fmax));self.sparam_zone_alpha.setValue(float(getattr(data,"sparam_zone_alpha",.16))*100);self.sparam_zone_label.setText(getattr(data,"sparam_zone_label","Zonă evidențiată"));self.sparam_grid.setChecked(bool(getattr(data,"sparam_grid_enabled",True)));self.sparam_legend.setChecked(bool(getattr(data,"sparam_legend_enabled",True)));self.sparam_zone_color_button.setStyleSheet(f"background:{getattr(data,'sparam_zone_color','#f5d76e')};color:#07101c;font-weight:600;")
             self.channel_fine_eye.setChecked(data.fine_eye);self.channel_fine_eye.setEnabled(data.kind=="eye")
             self.channel_eye_heatmap.setChecked(data.eye_heatmap);self.channel_eye_heatmap.setEnabled(data.kind=="eye")
             self.channel_cleanup.setChecked(data.eye_cleanup)
@@ -1034,6 +1164,7 @@ class Studio(Q.QMainWindow):
             for field,slider in self.eye_band_sliders.items():slider.setValue(round(getattr(data,field)))
             self.eye_band_gradient.update()
             for control in (self.channel_cleanup,self.channel_cleanup_strength,self.channel_resolution,self.channel_cleanup_mode,self.channel_background,self.channel_clean_preset,self.channel_publication,self.channel_rx_preset):control.setEnabled(data.kind=="eye")
+            self.sparam_group.setEnabled(data.kind=="sparameter")
             self.channel_resolution.setEnabled(data.kind=="eye" and not data.eye_publication_quality)
             self.update_model_controls(data)
         finally:self.refreshing=was_refreshing
@@ -1073,6 +1204,7 @@ class Studio(Q.QMainWindow):
     def select_signal(self,*_):
         data=self.selected()
         if not data: return
+        self.save_active_view_state()
         was_refreshing=self.refreshing;self.refreshing=True
         self.note.setText(f"CH{data.channel} • {data.name}\n{len(data.t):,} puncte • {data.kind}\n{data.note}")
         self.sync_channel_controls(data)
@@ -1089,6 +1221,8 @@ class Studio(Q.QMainWindow):
         self.mask_cx.setValue(midpoint*1e12)
         stats=weighted_stats(data.v,data.w)
         self.vref.setValue((stats.get("min_v",0)+stats.get("max_v",0))/2)
+        self.restore_channel_view_state(data)
+        self._active_signal=data
         self.refreshing=was_refreshing; self.cached_eye=None; self.schedule()
 
     def signal_visibility(self,item):
@@ -1140,6 +1274,12 @@ class Studio(Q.QMainWindow):
         data.opacity=self.channel_opacity.value()/100
         data.role=self.channel_role.currentText()
         data.line_style=LINE_STYLES[self.channel_line.currentText()]
+        if data.kind=="sparameter":
+            data.sparam_view=self.sparam_view.currentText();data.sparam_threshold_db=self.sparam_threshold.value()
+            data.sparam_show_minimum=self.sparam_minimum.isChecked();data.sparam_marker_enabled=self.sparam_marker.isChecked()
+            data.sparam_marker_freq_ghz=self.sparam_marker_freq.value();data.sparam_marker_style=self.sparam_marker_style.currentText();data.sparam_marker_size=self.sparam_marker_size.value()
+            data.sparam_auto_x=self.sparam_auto_x.isChecked();data.sparam_auto_y=self.sparam_auto_y.isChecked();data.sparam_x_min_ghz=self.sparam_x_min.value();data.sparam_x_max_ghz=self.sparam_x_max.value();data.sparam_y_min=self.sparam_y_min.value();data.sparam_y_max=self.sparam_y_max.value()
+            data.sparam_zone_enabled=self.sparam_zone.isChecked();data.sparam_zone_start_ghz=self.sparam_zone_start.value();data.sparam_zone_end_ghz=self.sparam_zone_end.value();data.sparam_zone_alpha=self.sparam_zone_alpha.value()/100;data.sparam_zone_label=self.sparam_zone_label.text();data.sparam_grid_enabled=self.sparam_grid.isChecked();data.sparam_legend_enabled=self.sparam_legend.isChecked()
         data.fine_eye=self.channel_fine_eye.isChecked()
         data.eye_heatmap=self.channel_eye_heatmap.isChecked()
         data.eye_cleanup=self.channel_cleanup.isChecked()
@@ -1298,6 +1438,19 @@ class Studio(Q.QMainWindow):
         if color.isValid():
             data.color=color.name();self.refresh_channel_item(self.list.currentRow());self.schedule()
 
+    def choose_sparam_zone_color(self):
+        data=self.selected();current=QtGui.QColor(getattr(data,"sparam_zone_color","#f5d76e"))
+        color=Q.QColorDialog.getColor(current,self,"Culoare zonă S-parameter")
+        if color.isValid():
+            self.sparam_zone_color_button.setStyleSheet(f"background:{color.name()};color:#07101c;font-weight:600;")
+            if data is not None:data.sparam_zone_color=color.name()
+            self.schedule()
+
+    def choose_region_color(self):
+        color=Q.QColorDialog.getColor(QtGui.QColor(self.region_color),self,"Culoare zonă waveform/eye")
+        if color.isValid():
+            self.region_color=color.name();self.region_color_button.setStyleSheet(f"background:{self.region_color};color:#07101c;font-weight:600;");self.schedule()
+
     def change_offset(self,value):
         data=self.selected()
         if data and not self.refreshing:
@@ -1397,10 +1550,60 @@ class Studio(Q.QMainWindow):
         self.characteristics.tree.clear();self.characteristics.heading.setText("Selecteaza un semnal.")
         self.metrics_changed.emit({})
         ax=self._axes()
-        ax.text(.5,.5,"SIGNAL STUDIO\n"+tr("Importa un CSV sau deschide exemplele"),ha="center",va="center",
-                color="#57d7ec",fontsize=18,transform=ax.transAxes)
+        from .appearance import palette
+        colors=palette(plot=True)
+        ax.set_axis_off()
+        ax.text(.5,.57,tr('Pregătit pentru analiză'),ha='center',va='center',
+                color=colors['text'],fontsize=20,fontweight='normal',transform=ax.transAxes)
+        ax.text(.5,.46,tr('Importa un CSV sau deschide exemplele'),ha='center',va='center',
+                color=colors['muted'],fontsize=11,transform=ax.transAxes)
+        ax.text(.5,.36,'WAVEFORM   /   EYE DIAGRAM   /   S-PARAMETERS',ha='center',va='center',
+                color=colors['accent'],fontsize=8,transform=ax.transAxes)
         style_figure(self.figure)
         self.canvas.draw_idle()
+
+    def render_sparameter(self,data):
+        """Render an S-parameter as a normal channel, reusing common styling."""
+        ax=self.ax;freq=np.asarray(data.t,dtype=float)/1e9;values=np.asarray(data.sparam_values)
+        mode=data.sparam_view;style=data.line_style;lw=data.line_width;alpha=data.opacity
+        marker='o' if data.sparam_marker_enabled else None
+        ms=data.sparam_marker_size
+        if mode=="Magnitudine (dB)":
+            y=20*np.log10(np.maximum(np.abs(values),1e-15));ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label=data.sparam_parameter)
+            ax.set_ylabel("Magnitudine (dB)")
+            if data.sparam_show_minimum:
+                idx=int(np.argmin(y));level=data.sparam_threshold_db
+                ax.axhline(level,color="#ffbd66",ls="--",lw=1,label=f"prag {level:g} dB")
+                ax.axvline(freq[idx],color="#ff6b8a",ls=":",lw=1,label=f"min {freq[idx]:g} GHz / {y[idx]:.3g} dB")
+                ax.scatter([freq[idx]],[y[idx]],color="#ff6b8a",s=max(18,ms*7),zorder=6)
+                self.metrics.update(sparameter_minimum_db=float(y[idx]),sparameter_minimum_frequency_hz=float(freq[idx]*1e9),sparameter_threshold_db=float(level))
+        elif mode=="Fază (°)":
+            y=np.unwrap(np.angle(values))*180/np.pi;ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label=data.sparam_parameter);ax.set_ylabel("Fază (°)")
+        else:
+            y=values.real;ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label="Real")
+            ax.plot(freq,values.imag,color="#ff9d5c",lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label="Imaginar");ax.set_ylabel("Coeficient complex")
+        if data.sparam_marker_enabled:
+            idx=int(np.argmin(np.abs(freq-data.sparam_marker_freq_ghz)));cy=float(y[idx]) if np.ndim(y)==1 else 0.
+            ax.axvline(freq[idx],color="#f5d76e",ls=":",lw=1.1,label=f"marker {freq[idx]:g} GHz")
+            ax.scatter([freq[idx]],[cy],color="#f5d76e",edgecolors="#1a1a1a",s=max(20,ms*8),marker=data.sparam_marker_style,zorder=8)
+            ax.annotate(f"{freq[idx]:g} GHz\n{cy:.3g}",(freq[idx],cy),xytext=(8,8),textcoords="offset points",fontsize=max(7,self.mfont.value()),color="#f5d76e")
+        if data.sparam_zone_enabled:
+            z0,z1=sorted((float(data.sparam_zone_start_ghz),float(data.sparam_zone_end_ghz)))
+            if z1>z0:
+                ax.axvspan(z0,z1,color=data.sparam_zone_color,alpha=float(np.clip(data.sparam_zone_alpha,0,1)),label=data.sparam_zone_label or "Zonă evidențiată",zorder=0)
+        ax.set_xlabel("Frecvență (GHz)",color="#cfdfef",fontsize=self.xfont.value());ax.set_ylabel(ax.get_ylabel(),color="#cfdfef",fontsize=self.yfont.value())
+        ax.tick_params(axis="both",labelsize=self.xfont.value());ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=self.title_font.value())
+        if data.sparam_grid_enabled:ax.grid(True,which="both",alpha=.22)
+        if data.sparam_auto_x: ax.set_xlim(float(freq[0]),float(freq[-1]))
+        else: ax.set_xlim(float(data.sparam_x_min_ghz),float(data.sparam_x_max_ghz))
+        if not data.sparam_auto_y: ax.set_ylim(float(data.sparam_y_min),float(data.sparam_y_max))
+        ax.margins(x=0)
+        if data.sparam_legend_enabled:ax.legend(facecolor="#192435",edgecolor="#34485f",labelcolor="white",loc="best",fontsize=self.legend_font.value())
+        self.validation_banner.setText("S-parameter detectat automat • setările comune de canal se aplică acestui grafic.")
+        self.validation_banner.setStyleSheet("color:#c6dfec;padding:6px;")
+        self.ax._studio_limits=dict(x=tuple(ax.get_xlim()),y=tuple(ax.get_ylim()))
+        self.metrics.update(name=data.name,kind="sparameter",point_count=int(len(freq)),offset_s=0.)
+        self.update_metrics();style_figure(self.figure);self.toolbar.update();self.toolbar.push_current();self.canvas.draw_idle()
 
     def render(self):
         self.render_pending=False
@@ -1414,6 +1617,8 @@ class Studio(Q.QMainWindow):
             xs=TIME_SCALES[self.xunit.currentText()]; ys=VOLT_SCALES[self.yunit.currentText()]
             self.metrics={"name":data.name,"kind":data.kind,"point_count":int(data.t.size),
                           "offset_s":data.offset}
+            if data.kind=="sparameter":
+                self.render_sparameter(data);self.statusBar().showMessage(f"{data.name} | S-parameter | {len(data.t):,} puncte originale");return
             if data.kind!="waveform":self.metrics.update(weighted_stats(data.v,data.w))
             self.update_clock_controls()
             recovery=self.clock_recovery_report()
@@ -1490,6 +1695,14 @@ class Studio(Q.QMainWindow):
                                       glow=self.render_style.currentText()!="Celule exacte",
                                       show_samples=self.sample_points.isChecked() and len(t)<=5000,
                                       opacity=s.opacity,line_style=s.line_style)
+                if self.signal_guides.isChecked():
+                    low,high=np.percentile(data.v,[5,95]); minimum=float(np.min(data.v)); maximum=float(np.max(data.v))
+                    ax.axhline(low/ys,color="#f4c95d",ls="--",lw=1,label="P5 / nivel jos",zorder=1)
+                    ax.axhline(high/ys,color="#67d99b",ls="--",lw=1,label="P95 / nivel sus",zorder=1)
+                    if minimum<low:
+                        ax.axhline(minimum/ys,color="#ff5577",ls=":",lw=1.2,label=f"Undershoot min {minimum/ys:.4g} {self.yunit.currentText()}",zorder=1)
+                    if maximum>high:
+                        ax.axhline(maximum/ys,color="#ff9d5c",ls=":",lw=1.2,label=f"Overshoot max {maximum/ys:.4g} {self.yunit.currentText()}",zorder=1)
                 self.last_points=(data.t if data.offset==0 else data.t+data.offset,data.v,data.w)
                 legend=ax.legend(facecolor="#192435",edgecolor="#34485f",labelcolor="white",
                                  loc="upper right",fontsize=9)
@@ -1707,9 +1920,10 @@ class Studio(Q.QMainWindow):
                             (self.ycenter.value()+5*self.vdiv.value())/ys)
             for region in self.regions:
                 x0,x1,y0,y1=region["bounds"]
+                color=region.get("color",self.region_color);alpha=region.get("alpha",self.region_alpha.value()/100)
                 tag_artist(ax.add_patch(Rectangle(((x0+dx)/xs,(y0+dy)/ys),(x1-x0)/xs,(y1-y0)/ys,
-                                      facecolor="#ffb35c",edgecolor="#ffb35c",alpha=.18)),"region")
-                tag_artist(ax.text((x0+dx)/xs,(y1+dy)/ys,region["name"],color="#ffb35c",fontsize=self.mfont.value()),"region")
+                                      facecolor=color,edgecolor=color,alpha=alpha)),"region")
+                tag_artist(ax.text((x0+dx)/xs,(y1+dy)/ys,region["name"],color=color,fontsize=self.mfont.value()),"region")
             xlimits,ylimits=ax.get_xlim(),ax.get_ylim()
             configure_ticks(ax,self.axis_tick_steps,self.xunit.currentText(),self.yunit.currentText())
             self.selector=RectangleSelector(ax,self.add_region,useblit=True,button=[1],
@@ -1902,7 +2116,7 @@ class Studio(Q.QMainWindow):
         dx,dy=self.eye_display_shift()
         x0,x1=sorted([start.xdata*xs-dx,end.xdata*xs-dx]); y0,y1=sorted([start.ydata*ys-dy,end.ydata*ys-dy])
         self.regions.append(dict(name=self.zone_name.text().strip() or f"Zona {len(self.regions)+1}",
-                                 bounds=[x0,x1,y0,y1]))
+                                 bounds=[x0,x1,y0,y1],color=self.region_color,alpha=self.region_alpha.value()/100))
         self.zone_name.setText(f"Zona {len(self.regions)+1}"); self.schedule()
 
     def clear_regions(self):
@@ -1948,6 +2162,7 @@ class Studio(Q.QMainWindow):
         except Exception as exc:self.error(exc)
 
     def report(self):
+        self.save_active_view_state()
         return dict(tool="Signal Studio",scope="Exploratory analysis; not standards certification",
               metrics=self.metrics,markers=self.markers,regions=self.regions,ber_settings=self.ber_settings,
               sources=[dict(path=s.path,name=s.name,kind=s.kind,offset_s=s.offset,note=s.note,
@@ -1959,7 +2174,7 @@ class Studio(Q.QMainWindow):
                             display_window_info=s.eye_trace_cache.get('direction_grid',{}).get('persistence_info',{}) if s.eye_persistence_ns>0 else {},eye_persistence_ns=s.eye_persistence_ns,eye_persistence_position=s.eye_persistence_position,eye_transition_view=s.eye_transition_view,eye_tone_enabled=s.eye_tone_enabled,eye_tone_preserve=s.eye_tone_preserve,eye_tone_floor=s.eye_tone_floor,eye_tone_gamma=s.eye_tone_gamma,eye_tone_exposure=s.eye_tone_exposure,
                             **{field:getattr(s,field) for field in BAND_FIELDS},
                             eye_noise_action=s.eye_noise_action,eye_signal_threshold=s.eye_signal_threshold,eye_noise_opacity=s.eye_noise_opacity,eye_model_band_percent=s.eye_model_band_percent,classification_info=s.eye_probability_cache.get("info",{}) if s.eye_cleanup_mode=="Model semnal/fundal" else {},
-                            display_voltage_reference_v=s.eye_reference_v if self.eye_zero_voltage.isChecked() else None,initial_view=s.initial_view) for s in self.signals],
+                            display_voltage_reference_v=s.eye_reference_v if self.eye_zero_voltage.isChecked() else None,initial_view=s.initial_view,view_state=s.view_state) for s in self.signals],
               export_settings=asdict(self.export_settings),
               table_preferences=asdict(self.table_preferences),
               display_fonts=dict(x_pt=self.xfont.value(),y_pt=self.yfont.value(),legend_pt=self.legend_font.value(),

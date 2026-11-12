@@ -57,7 +57,11 @@ class LocalizedComboBox(Q.QComboBox):
 
     def paintEvent(self,event):
         painter=Q.QStylePainter(self);option=Q.QStyleOptionComboBox();self.initStyleOption(option)
-        if not self.isEditable():option.currentText=tr(option.currentText)
+        if not self.isEditable():
+            option.currentText=tr(option.currentText)
+            if self.currentIndex()<0 and self.placeholderText():
+                option.currentText=tr(self.placeholderText())
+                option.palette.setColor(QtGui.QPalette.ButtonText, option.palette.color(QtGui.QPalette.PlaceholderText))
         painter.drawComplexControl(Q.QStyle.CC_ComboBox,option)
         painter.drawControl(Q.QStyle.CE_ComboBoxLabel,option)
 
