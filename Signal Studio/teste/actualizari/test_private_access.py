@@ -16,22 +16,27 @@ from teste.actualizari.test_updates import release
 
 class PrivateReleaseTests(unittest.TestCase):
     def test_authentication_headers_and_private_asset_api(self):
-        token='ghp_example_for_test_only_0000';data=b'installer bytes';r=replace(release(data),asset_id=123)
-        payload=dict(tag_name='v9.0.0',assets=[dict(name=r.name,browser_download_url=r.url,
-            digest='sha256:'+r.sha256,size=r.size,id=123)])
-        seen=[]
-        def opener(request,**kwargs):
-            seen.append(request)
-            return io.BytesIO(data if request.full_url.endswith('/123') else json.dumps(payload).encode())
-        result=check_latest('1.0.0',opener,token,private=True)
-        self.assertEqual(seen[0].get_header('Authorization'),'Bearer '+token)
-        self.assertNotIn(token,seen[0].full_url)
-        with TemporaryDirectory() as d:
-            path=download_release(result,d,opener=opener,token=token)
-            self.assertEqual(path.read_bytes(),data)
-            self.assertEqual(seen[-1].full_url,f'https://api.github.com/repos/{REPOSITORY}/releases/assets/123')
-            self.assertEqual(seen[-1].get_header('Accept'),'application/octet-stream')
-        self.assertNotIn(token,json.dumps(result.payload()))
+        token='ghp_example_for_test_only_0000';data=b'installer bytes'
+        for system,machine in [('Windows','AMD64'),('Darwin','x86_64'),('Darwin','arm64')]:
+            with self.subTest(system=system,machine=machine):
+                r=replace(release(data,system,machine),asset_id=123)
+                payload=dict(tag_name='v9.0.0',assets=[dict(name=r.name,browser_download_url=r.url,
+                    digest='sha256:'+r.sha256,size=r.size,id=123)])
+                seen=[]
+                def opener(request,**kwargs):
+                    seen.append(request)
+                    return io.BytesIO(data if request.full_url.endswith('/123') else json.dumps(payload).encode())
+                with patch('signalstudio.update_service.platform.system',return_value=system),patch('signalstudio.update_service.platform.machine',return_value=machine):
+                    result=check_latest('1.0.0',opener,token,private=True)
+                self.assertEqual(result.name,r.name)
+                self.assertEqual(seen[0].get_header('Authorization'),'Bearer '+token)
+                self.assertNotIn(token,seen[0].full_url)
+                with TemporaryDirectory() as d:
+                    path=download_release(result,d,opener=opener,token=token)
+                    self.assertEqual(path.read_bytes(),data)
+                    self.assertEqual(seen[-1].full_url,f'https://api.github.com/repos/{REPOSITORY}/releases/assets/123')
+                    self.assertEqual(seen[-1].get_header('Accept'),'application/octet-stream')
+                self.assertNotIn(token,json.dumps(result.payload()))
 
     def test_private_404_does_not_report_no_update(self):
         def missing(*args,**kwargs):raise HTTPError('url',404,'missing',None,None)

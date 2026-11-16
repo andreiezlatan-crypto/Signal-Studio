@@ -13,6 +13,7 @@
 
 ### Corecții și limite de distribuție
 
+- Corectată verificarea descărcărilor private din pipeline: datele de test includ installerul platformei evaluate, cu verificări explicite pentru Windows x64, macOS Intel și Apple Silicon.
 - Setările nu mai trimit utilizatorul la un fișier Markdown extern pentru istoricul versiunilor.
 - Versiunile vechi păstrează descrierile și datele deja documentate; nu sunt prezentate retroactiv drept release-uri GitHub publicate.
 - La lipsa conexiunii, aplicația continuă să funcționeze. Rularea din surse permite verificare/descărcare; instalarea automată necesită distribuția desktop instalată.
