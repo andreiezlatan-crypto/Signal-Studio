@@ -14,6 +14,7 @@ from .characteristics_panel import GROUPS, format_value
 from .studio_theme import STYLESHEET, setup_native_theme, icon
 from .table_view import style_table, MeasurementTable
 from .eye_measurements import ordered_metric_keys
+from .version import __version__
 
 COMPACT="""
 QToolBar {padding:2px; spacing:2px; border-radius:9px;}
@@ -189,7 +190,7 @@ class ActivationFilter(QtCore.QObject):
 class StudioWorkspaceWindow(Q.QMainWindow):
     def __init__(self,studio_factory,tools_directory=None):
         super().__init__();setup_native_theme();self.setStyleSheet(STYLESHEET+COMPACT)
-        self.setWindowTitle("Signal Studio — Signal Analysis Workspace");self.resize(1540,980)
+        self.setWindowTitle(f"Signal Studio {__version__} — Signal Analysis Workspace");self.resize(1540,980)
         self.syncing=False;self.restoring=False;self.active=None;self.order=[1,2,3];self.maximized=None;self.focus_mode=False
         self.layout_sizes={};self.grid_maximized=False;self.current_grid_mode=LAYOUTS[0]
         self.closed=set()

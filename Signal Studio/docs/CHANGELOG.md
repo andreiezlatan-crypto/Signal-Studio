@@ -1,5 +1,12 @@
 # Version history / Istoric versiuni
 
+## 1.22.2 — 2026-11-16
+
+### Identificarea versiunii active
+
+- Versiunea aplicației este afișată în titlul ferestrei principale, de exemplu Signal Studio 1.22.2, pentru a confirma imediat versiunea pornită după o actualizare.
+- Notele acestei versiuni sunt disponibile în Istoric versiuni și în release-ul GitHub.
+
 ## 1.22.1 — 2026-11-16
 
 ### Conectivitate GitHub și certificate HTTPS
