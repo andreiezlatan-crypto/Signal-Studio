@@ -17,7 +17,7 @@ Deschide fisierul potrivit prin dublu click:
 
 La prima pornire se pregatesc automat Python si dependentele necesare intr-un mediu local. Daca exista deja Python 3.12–3.14 pe 64 de biti, acesta poate fi reutilizat. Altfel se descarca un Python 3.13 privat. Este necesar internet la instalare. Pornirile ulterioare verifica mediul existent si nu reinstaleaza pachetele corecte.
 
-[Instalare si depanare](docs/INSTALL.md) · [English guide](docs/USER_GUIDE.en.md) · [Istoric](docs/CHANGELOG.md) · [Development](docs/CONTRIBUTING.md)
+[Installer Windows/macOS](docs/DESKTOP_INSTALL.md) · [Instalare din surse si depanare](docs/INSTALL.md) · [English guide](docs/USER_GUIDE.en.md) · [Istoric](docs/CHANGELOG.md) · [Developer setup](docs/DEVELOPMENT.md) · [Conventii de dezvoltare](docs/CONTRIBUTING.md)
 
 ## Organizare
 

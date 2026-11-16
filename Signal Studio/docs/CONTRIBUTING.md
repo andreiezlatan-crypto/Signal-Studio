@@ -1,5 +1,7 @@
 # Development
 
+For cloning, environment installation, VS Code debugging and platform-specific commands, start with [Developer setup](DEVELOPMENT.md). This page records engineering conventions for changes to the application.
+
 1. Prepare the local environment using the root Start launcher or [INSTALL.md](INSTALL.md). Use `.venv/bin/python` on macOS/Linux and `.venv\Scripts\python.exe` on Windows.
 2. Production code is the `signalstudio` package. Use relative imports internally and `from signalstudio...` in tests/utilities. Shared resource paths live in `signalstudio/paths.py`; do not depend on the working directory.
 3. Keep numerical processing separate from presentation. Original samples remain float64; do not alter them to improve a picture or fit a reference result. Source samples in the UI are immutable snapshots; reimport replaces them and invalidates cached analysis.

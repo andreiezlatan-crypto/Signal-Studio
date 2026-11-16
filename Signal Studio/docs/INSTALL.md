@@ -1,6 +1,6 @@
 # Instalare si pornire / Installation
 
-Pentru distribuția desktop cu installer Windows/macOS și actualizări GitHub, vezi [Distribuție și actualizări](RELEASING.md). Instrucțiunile de mai jos rămân pentru rularea proiectului din surse.
+Pentru installer Windows/macOS, vezi [Instalare desktop](DESKTOP_INSTALL.md). Pentru clonare, mediu de dezvoltare și VS Code, vezi [Developer setup](DEVELOPMENT.md). [Construirea și publicarea installerelor](RELEASING.md) sunt documentate separat. Instrucțiunile de mai jos rămân pentru rularea proiectului din surse.
 
 ## Pornire obisnuita
 

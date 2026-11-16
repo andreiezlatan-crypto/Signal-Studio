@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Signal Studio",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "signalstudio",
+      "cwd": "${workspaceFolder}/Signal Studio",
+      "justMyCode": true
+    },
+    {
+      "name": "Signal Studio — GUI smoke test",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/Signal Studio/packaging/desktop_entry.py",
+      "args": ["--self-test"],
+      "cwd": "${workspaceFolder}/Signal Studio",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/Signal Studio"
+      },
+      "justMyCode": true
+    }
+  ]
+}
