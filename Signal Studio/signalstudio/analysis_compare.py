@@ -6,6 +6,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolb
 from .appearance import palette
 from .analysis_eye_compare import is_eye_comparison, eye_comparison_figure
 from .localization import LocalizedComboBox
+from .configured_comparison import configured_inputs,snapshot,comparison_from_snapshots
 
 
 def source_series(source, view='Magnitudine (dB)', phase_unwrap=None):
@@ -29,12 +30,13 @@ def source_series(source, view='Magnitudine (dB)', phase_unwrap=None):
     return x, y
 
 
-def compare_sources(a, b, view='Magnitudine (dB)'):
+def compare_sources(a, b, view='Magnitudine (dB)',bounds=None):
     if a.kind != b.kind: raise ValueError('Compară două surse din același domeniu.')
     if a.kind == 'sparameter' and a.sparam_parameter != b.sparam_parameter:
         raise ValueError('Alege același parametru pentru ambele surse, de exemplu S21 cu S21.')
     xa, ya = source_series(a, view,phase_unwrap=True); xb, yb = source_series(b, view,phase_unwrap=True)
     lo, hi = max(xa[0], xb[0]), min(xa[-1], xb[-1])
+    if bounds is not None:lo,hi=max(lo,bounds[0]),min(hi,bounds[1])
     if lo >= hi: raise ValueError('Sursele nu au un interval X comun.')
     grid = np.union1d(xa[(xa >= lo) & (xa <= hi)], xb[(xb >= lo) & (xb <= hi)])
     grid = np.union1d(grid, [lo, hi])
@@ -97,16 +99,23 @@ class ComparisonDialog(Q.QDialog):
         layout = Q.QVBoxLayout(self); row = Q.QHBoxLayout(); layout.addLayout(row)
         self.a, self.b, self.mode, self.view = [LocalizedComboBox() for _ in range(4)]
         self.studio = workspace.active.studio
-        self.sources = [s for s in self.studio.signals if s.kind in ('waveform', 'sparameter', 'eye')]
+        self.contexts=configured_inputs(workspace) if hasattr(workspace,'panels') else []
+        self.snapshots={}
+        self.sources = [entry.source for entry in self.contexts] if self.contexts else [s for s in self.studio.signals if s.kind in ('waveform', 'sparameter', 'eye')]
         for box in (self.a, self.b):
-            for source in self.sources: box.addItem(f'CH{source.channel} · {source.name}')
+            for i,source in enumerate(self.sources): box.addItem(self.contexts[i].label if self.contexts else f'CH{source.channel} · {source.name}')
         for label, box in (('A · măsurat', self.a), ('B · simulat', self.b), ('Afișare', self.mode), ('Mărime', self.view)):
             row.addWidget(Q.QLabel(label)); row.addWidget(box, 1)
         self.mode.addItems(['Suprapus', 'Separat', 'Diferență'])
         self.view.addItems(['Magnitudine (dB)', 'Fază (°)', 'Real', 'Imaginar'])
         self.a.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Masurat'), 0))
         self.b.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Simulat'), min(1,len(self.sources)-1)))
-        options = Q.QHBoxLayout(); layout.addLayout(options)
+        configured_row=Q.QHBoxLayout();layout.addLayout(configured_row)
+        self.keep_settings=Q.QCheckBox('Păstrează setările din aplicație');self.keep_settings.setChecked(bool(self.contexts));self.keep_settings.setEnabled(bool(self.contexts));configured_row.addWidget(self.keep_settings)
+        self.common_axes=Q.QCheckBox('Scări comune după graficul A');configured_row.addWidget(self.common_axes)
+        self.align_windows=Q.QCheckBox('Aliniază începutul ferestrelor');configured_row.addWidget(self.align_windows)
+        self.reload=Q.QPushButton('Preia din nou setările');self.reload.clicked.connect(self.reload_settings);configured_row.addWidget(self.reload)
+        self.raw_options=Q.QWidget();options = Q.QHBoxLayout(self.raw_options);options.setContentsMargins(0,0,0,0);layout.addWidget(self.raw_options)
         self.eye_mode = Q.QCheckBox('Compară ca eye diagram')
         self.eye_mode.setChecked(self.studio.mode.currentText() == 'Eye diagram')
         options.addWidget(self.eye_mode)
@@ -120,7 +129,12 @@ class ComparisonDialog(Q.QDialog):
         layout.addWidget(self.export)
         for box in (self.a, self.b, self.mode, self.view): box.currentIndexChanged.connect(self.refresh)
         self.eye_mode.toggled.connect(self.refresh); self.eye_ui.valueChanged.connect(self.refresh)
+        self.keep_settings.toggled.connect(self.refresh);self.common_axes.toggled.connect(self.refresh)
+        self.align_windows.toggled.connect(self.refresh)
         self.refresh()
+
+    def reload_settings(self):
+        self.snapshots.clear();self.refresh()
 
     def refresh(self, *_):
         try:
@@ -128,21 +142,37 @@ class ComparisonDialog(Q.QDialog):
             a, b = self.sources[self.a.currentIndex()], self.sources[self.b.currentIndex()]
             if a is b: raise ValueError('Alege două canale diferite.')
             native_eye = a.kind == 'eye' or b.kind == 'eye'
+            configured=self.keep_settings.isChecked() and bool(self.contexts)
+            self.raw_options.setVisible(not configured)
+            prepared=[]
+            if configured:
+                for index in (self.a.currentIndex(),self.b.currentIndex()):
+                    if index not in self.snapshots:self.snapshots[index]=snapshot(self.contexts[index])
+                    prepared.append(self.snapshots[index])
+                native_eye=any(record['domain']=='eye' for record in prepared)
             compatible = all(s.kind in ('eye', 'waveform') for s in (a, b))
             if native_eye or not compatible:
                 blocker = QtCore.QSignalBlocker(self.eye_mode)
                 self.eye_mode.setChecked(native_eye and compatible); del blocker
-            self.eye_mode.setEnabled(compatible and not native_eye)
+            self.eye_mode.setEnabled(not configured and compatible and not native_eye)
             eye = self.eye_mode.isChecked() or native_eye
-            self.view.setEnabled(not eye and a.kind == 'sparameter')
-            self.eye_ui.setEnabled(eye and any(s.kind == 'waveform' for s in (a, b)))
+            self.view.setEnabled(not configured and not eye and a.kind == 'sparameter')
+            self.eye_ui.setEnabled(not configured and eye and any(s.kind == 'waveform' for s in (a, b)))
+            self.common_axes.setEnabled(configured);self.reload.setEnabled(configured)
+            self.align_windows.setEnabled(configured and self.mode.currentText()=='Suprapus')
             item = self.mode.model().item(2); item.setEnabled(not eye)
             if eye and self.mode.currentText() == 'Diferență':
                 blocker = QtCore.QSignalBlocker(self.mode); self.mode.setCurrentIndex(0); del blocker
-            figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
-                figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)
+            if configured and self.mode.currentText()!='Diferență':
+                figure,self.result=comparison_from_snapshots(*prepared,self.mode.currentText(),self.canvas.figure,self.common_axes.isChecked(),self.align_windows.isChecked())
+            else:
+                figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
+                    figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)
             self.canvas.draw_idle(); self.export.setEnabled(True)
-            if self.result.get('kind') == 'eye':
+            if self.result.get('domain')=='frequency':
+                error=self.result['rmse']
+                self.summary.setText((f'RMSE: {error:.6g} {self.result["unit"]}\n' if error is not None else '')+self.result['note'])
+            elif self.result.get('kind') in ('eye','configured'):
                 av, bv = [layer['peak_to_peak'] for layer in self.result['layers']]
                 self.summary.setText(f'A: {a.name} · Vpp = {av:.6g} V | B: {b.name} · Vpp = {bv:.6g} V\n{self.result["note"]}')
             else:

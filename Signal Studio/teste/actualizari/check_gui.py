@@ -31,7 +31,7 @@ def check():
             h=controller.history_dialog;assert h is not None and len(h.entries)>35
             assert __version__ in h.text.toPlainText()
             h.grab().save(str(out/'history_all.png'))
-            h.search.setText('1.19.0');assert not h.versions.item(1).isHidden()
+            h.search.setText('1.19.0');index=next(i for i,e in enumerate(h.entries) if e['version']=='1.19.0');assert not h.versions.item(index).isHidden()
             assert h.text.toPlainText().startswith('Signal Studio 1.19.0')
             h.grab().save(str(out/'history.png'));h.accept();app.processEvents()
             assert settings.value('updates/last_seen')==__version__

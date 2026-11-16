@@ -1310,5 +1310,9 @@
   "Token GitHub personal": "Personal GitHub token",
   "Conectează": "Connect",
   "Deconectează": "Disconnect",
-  "Păstrează în Keychain / Windows Credential Manager": "Remember in Keychain / Windows Credential Manager"
+  "Păstrează în Keychain / Windows Credential Manager": "Remember in Keychain / Windows Credential Manager",
+  "Păstrează setările din aplicație": "Keep application settings",
+  "Scări comune după graficul A": "Common scales from graph A",
+  "Aliniază începutul ferestrelor": "Align window starts",
+  "Preia din nou setările": "Refresh settings from graphs"
 }

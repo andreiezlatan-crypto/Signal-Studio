@@ -1,5 +1,15 @@
 # Version history / Istoric versiuni
 
+## 1.21.0 — 2026-11-16
+
+### Comparație cu setările din aplicație
+
+- Măsurat vs. simulat preia implicit afișarea configurată a semnalelor: UI/perioadă, clock/PLL extern, persistență, interval vizibil, deplasări temporale, centrare, unități, paletă, intensitate, grosime, fonturi, markeri și zone. Graficele selectate sunt reutilizate fără reimportul fișierelor sau o nouă pliere cu UI-ul comun al dialogului.
+- Se pot alege grafice G1/G2 configurate separat sau canale pregătite pe rând în același grafic. Setările suplimentare de analiză și redare se păstrează per canal și în sesiune.
+- Separat păstrează intervalele individuale; Scări comune după graficul A aplică explicit limite comune. Suprapus încadrează ferestrele configurate; Aliniază începutul ferestrelor translatează numai afișarea lui B, fără întinderea perioadei sau normalizarea amplitudinii.
+- Preia din nou setările actualizează comparația după modificări în grafice. Debifarea Păstrează setările din aplicație oferă comparația anterioară pe sursele brute.
+- Corectat istoricul cu căutare în verificările de interfață, pentru a nu depinde de poziția unei versiuni în listă.
+
 ## 1.20.0 — 2026-11-16
 
 ### Funcții noi

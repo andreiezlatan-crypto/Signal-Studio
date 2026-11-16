@@ -976,10 +976,15 @@ class Studio(Q.QMainWindow):
             ui_ps=self.ui.value(),vref_v=self.vref.value(),eye_center_ps=self.eye_center.value(),
             clock_ui_divisions=self.divisions.value(),clock_auto=self.clock_auto.isChecked(),
             clock_threshold_v=self.clock_threshold.value(),clock_hysteresis=self.clock_hysteresis.value())
+        from .configured_comparison import capture_channel_state
+        data.view_state['configured']=capture_channel_state(self)
 
     def restore_channel_view_state(self,data):
         state=data.view_state if isinstance(data.view_state,dict) else {}
         if not state:return
+        if state.get('configured'):
+            from .configured_comparison import restore_channel_state
+            restore_channel_state(self,state['configured'])
         self.mode.setCurrentText(state.get("mode",self.mode.currentText()))
         self.xunit.setCurrentText(state.get("xunit",self.xunit.currentText()))
         self.yunit.setCurrentText(state.get("yunit",self.yunit.currentText()))

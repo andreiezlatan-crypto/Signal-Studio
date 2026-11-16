@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.20.0** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
+**1.21.0** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
 
 Distribuție desktop: Windows Setup.exe și macOS DMG, construite de [workflow-ul de release](../.github/workflows/release.yml). Descărcări: [GitHub Releases](https://github.com/andreiezlatan-crypto/Signal-Studio/releases). Disponibilitatea installerelor este determinată de release-urile publicate, nu de existența codului din repository.
 
@@ -48,7 +48,7 @@ Signal Studio/
 - Waveform si eye diagram, cele 13 caracteristici in ordinea Ansys, interpolare liniara/PCHIP si legarea originalului verificat la Population.
 - Convertor Ansys, creare Population si export integral pentru AEDT Windows.
 - Export PNG/JPG/SVG/PDF, legenda si tabele externe, fonturi si continut selectabile.
-- Instrumente → Masurat vs. simulat: eye suprapus sau separat cu scari comune si tensiuni originale; accepta Population si waveform pliat la UI explicit. Etichetele X/Y personalizate raman valabile inclusiv dupa deplasarea referintei eye.
+- Instrumente → Masurat vs. simulat: preia implicit semnalele cu setarile facute in grafice (UI, clock/PLL, persistenta, intervale, referinte, unitati si redare). Functioneaza si cu mai multe canale pregatite pe rand in acelasi grafic. Separat pastreaza limitele individuale; sunt disponibile scari comune si alinierea vizuala a inceputului ferestrelor, fara scalarea duratei sau amplitudinii.
 - Teme, limbi RO/EN, ajutor cu cautare si sesiuni salvabile.
 
 ## Memorie si raspuns
