@@ -4,6 +4,8 @@ from PySide6 import QtCore, QtWidgets as Q
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from .appearance import palette
+from .analysis_eye_compare import is_eye_comparison, eye_comparison_figure
+from .localization import LocalizedComboBox
 
 
 def source_series(source, view='Magnitudine (dB)', phase_unwrap=None):
@@ -45,7 +47,11 @@ def compare_sources(a, b, view='Magnitudine (dB)'):
                 note='Diferență A − B; interpolare liniară numai în intervalul comun; fără extrapolare sau fit temporal.')
 
 
-def comparison_figure(a, b, mode='Suprapus', view='Magnitudine (dB)', result=None, figure=None):
+def comparison_figure(a, b, mode='Suprapus', view='Magnitudine (dB)', result=None, figure=None,
+                      eye=False, ui_s=125e-12):
+    if eye or is_eye_comparison(a, b):
+        if figure is None: figure = Figure(figsize=(10, 6), dpi=120, layout='constrained')
+        return eye_comparison_figure(a, b, mode, figure, ui_s)
     r = compare_sources(a, b, view) if result is None else result
     if figure is None:figure = Figure(figsize=(10, 6), dpi=120, layout='constrained')
     else:figure.clear();figure.set_layout_engine('constrained')
@@ -89,8 +95,9 @@ class ComparisonDialog(Q.QDialog):
         super().__init__(workspace); self.workspace = workspace
         self.setWindowTitle('Măsurat vs. simulat'); self.resize(1080, 800)
         layout = Q.QVBoxLayout(self); row = Q.QHBoxLayout(); layout.addLayout(row)
-        self.a, self.b, self.mode, self.view = [Q.QComboBox() for _ in range(4)]
-        self.sources = [s for s in workspace.active.studio.signals if s.kind in ('waveform', 'sparameter')]
+        self.a, self.b, self.mode, self.view = [LocalizedComboBox() for _ in range(4)]
+        self.studio = workspace.active.studio
+        self.sources = [s for s in self.studio.signals if s.kind in ('waveform', 'sparameter', 'eye')]
         for box in (self.a, self.b):
             for source in self.sources: box.addItem(f'CH{source.channel} · {source.name}')
         for label, box in (('A · măsurat', self.a), ('B · simulat', self.b), ('Afișare', self.mode), ('Mărime', self.view)):
@@ -99,11 +106,20 @@ class ComparisonDialog(Q.QDialog):
         self.view.addItems(['Magnitudine (dB)', 'Fază (°)', 'Real', 'Imaginar'])
         self.a.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Masurat'), 0))
         self.b.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Simulat'), min(1,len(self.sources)-1)))
+        options = Q.QHBoxLayout(); layout.addLayout(options)
+        self.eye_mode = Q.QCheckBox('Compară ca eye diagram')
+        self.eye_mode.setChecked(self.studio.mode.currentText() == 'Eye diagram')
+        options.addWidget(self.eye_mode)
+        options.addWidget(Q.QLabel('UI pentru waveform (ps)'))
+        self.eye_ui = Q.QDoubleSpinBox(); self.eye_ui.setDecimals(4); self.eye_ui.setRange(.0001, 1e9)
+        self.eye_ui.setValue(self.studio.ui.value()); self.eye_ui.setKeyboardTracking(False)
+        options.addWidget(self.eye_ui); options.addStretch()
         self.canvas = FigureCanvasQTAgg(Figure()); layout.addWidget(NavigationToolbar2QT(self.canvas, self)); layout.addWidget(self.canvas, 1)
         self.summary = Q.QLabel(); self.summary.setWordWrap(True); layout.addWidget(self.summary)
         self.export = Q.QPushButton('Exportă această comparație…'); self.export.clicked.connect(self.save)
         layout.addWidget(self.export)
         for box in (self.a, self.b, self.mode, self.view): box.currentIndexChanged.connect(self.refresh)
+        self.eye_mode.toggled.connect(self.refresh); self.eye_ui.valueChanged.connect(self.refresh)
         self.refresh()
 
     def refresh(self, *_):
@@ -111,11 +127,28 @@ class ComparisonDialog(Q.QDialog):
             if min(self.a.currentIndex(), self.b.currentIndex()) < 0: raise ValueError('Încarcă două surse pentru comparație.')
             a, b = self.sources[self.a.currentIndex()], self.sources[self.b.currentIndex()]
             if a is b: raise ValueError('Alege două canale diferite.')
-            self.view.setEnabled(a.kind == 'sparameter')
-            figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),figure=self.canvas.figure)
+            native_eye = a.kind == 'eye' or b.kind == 'eye'
+            compatible = all(s.kind in ('eye', 'waveform') for s in (a, b))
+            if native_eye or not compatible:
+                blocker = QtCore.QSignalBlocker(self.eye_mode)
+                self.eye_mode.setChecked(native_eye and compatible); del blocker
+            self.eye_mode.setEnabled(compatible and not native_eye)
+            eye = self.eye_mode.isChecked() or native_eye
+            self.view.setEnabled(not eye and a.kind == 'sparameter')
+            self.eye_ui.setEnabled(eye and any(s.kind == 'waveform' for s in (a, b)))
+            item = self.mode.model().item(2); item.setEnabled(not eye)
+            if eye and self.mode.currentText() == 'Diferență':
+                blocker = QtCore.QSignalBlocker(self.mode); self.mode.setCurrentIndex(0); del blocker
+            figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
+                figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)
             self.canvas.draw_idle(); self.export.setEnabled(True)
-            self.summary.setText(f"RMSE: {self.result['rmse']:.6g} {self.result['unit']} · |Δ|max: {self.result['maximum']:.6g} {self.result['unit']}\n{self.result['note']}")
+            if self.result.get('kind') == 'eye':
+                av, bv = [layer['peak_to_peak'] for layer in self.result['layers']]
+                self.summary.setText(f'A: {a.name} · Vpp = {av:.6g} V | B: {b.name} · Vpp = {bv:.6g} V\n{self.result["note"]}')
+            else:
+                self.summary.setText(f"RMSE: {self.result['rmse']:.6g} {self.result['unit']} · |Δ|max: {self.result['maximum']:.6g} {self.result['unit']}\n{self.result['note']}")
         except ValueError as exc:
+            self.canvas.figure.clear(); self.canvas.draw_idle(); self.result = None
             self.summary.setText(str(exc)); self.export.setEnabled(False)
 
     def save(self):

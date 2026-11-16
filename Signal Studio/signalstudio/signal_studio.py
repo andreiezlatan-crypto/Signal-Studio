@@ -1890,9 +1890,8 @@ class Studio(Q.QMainWindow):
                         tag_artist(ax.scatter((t[idx]+display_dx)/xs,(v[idx]+display_dy)/ys,s=8,c="#ff4565",alpha=.7,label="Mask hits"),"mask")
             ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=self.title_font.value(),pad=8 if self.embedded else 12)
             dx,dy=self.eye_display_shift(data)
-            referenced=self.mode.currentText()=="Eye diagram" and self.render_style.currentText()!="Celule exacte"
-            ax.set_xlabel(tr("Timp cu referinta deplasata" if self.mode.currentText()=="Eye diagram" and self.eye_time_shift_s else "Timp fata de centrul eye" if referenced and self.eye_zero_time.isChecked() else self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
-            ax.set_ylabel(tr("Tensiune fata de mijlocul nivelurilor" if referenced and self.eye_zero_voltage.isChecked() else self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
+            ax.set_xlabel(tr(self.xlabel.text())+" ["+self.xunit.currentText()+"]",color="#cfdfef",fontsize=self.xfont.value())
+            ax.set_ylabel(tr(self.ylabel.text())+" ["+self.yunit.currentText()+"]",color="#cfdfef",fontsize=self.yfont.value())
             ax.tick_params(axis="x",labelsize=self.xfont.value()); ax.tick_params(axis="y",labelsize=self.yfont.value())
             if not self.auto_view.isChecked():
                 ax.set_xlim((self.center.value()-5*self.tdiv.value())*1e-9/xs,

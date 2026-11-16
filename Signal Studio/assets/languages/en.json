@@ -1281,5 +1281,10 @@
   "vizibilitate pe densitati": "visibility by density",
   "Vizibilitate pe densitati modificata | masuratori complete": "Density visibility modified | full measurements",
   "Afiseaza nota despre estompare": "Show density fading note",
-  "Arata sau ascunde textul Vizibilitate pe densitati modificata | masuratori complete, inclusiv la export.": "Show or hide the density visibility notice, including in exports."
+  "Arata sau ascunde textul Vizibilitate pe densitati modificata | masuratori complete, inclusiv la export.": "Show or hide the density visibility notice, including in exports.",
+  "Compară ca eye diagram": "Compare as eye diagram",
+  "UI pentru waveform (ps)": "Waveform UI (ps)",
+  "Pentru eye se exportă comparația suprapusă și separată, fără diferență numerică de waveform.": "For eyes, export overlay and separate views without a numerical waveform difference.",
+  "Distribuții eye complete, aceleași scări X/Y; fără fit, deplasare automată sau normalizare de tensiune. Intensitatea este relativă fiecărui canal. Histogramele importate își păstrează coordonatele.": "Complete eye distributions with common X/Y scales; no fitting, automatic shifts or voltage normalization. Intensity is relative to each channel. Imported histograms retain their coordinates.",
+  "Waveform pliat cu UI = {ui:g} ps și referință ideală, fără clock extern/PLL.": "Waveform folded with UI = {ui:g} ps and an ideal reference, without external clock/PLL."
 }

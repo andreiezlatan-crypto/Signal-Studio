@@ -1,5 +1,11 @@
 # Version history / Istoric versiuni
 
+## 1.19.0 — 2026-11-16
+
+- Masurat vs. simulat include canalele eye Population, anterior excluse din lista. Suprapus si Separat folosesc aceleasi scari X/Y si tensiunile originale, cu Vpp pentru fiecare canal. Intensitatea relativa de desen nu normalizeaza tensiunea. Diferenta numerica/RMSE de waveform nu este aplicata histogramelor 2D.
+- Waveform poate fi comparat ca eye cu un UI explicit si referinta ideala, semnalate in fereastra; histogramele importate nu sunt repliate sau rescalate. Export PNG/PDF/SVG si exportul in lot accepta ochii suprapusi/separati.
+- Etichetele X/Y introduse in setari sunt respectate si cand referinta temporala eye este deplasata sau nivelurile sunt centrate. Nu mai sunt inlocuite cu Timp cu referinta deplasata / Tensiune fata de mijlocul nivelurilor. Deplasarile si metadatele raman intacte.
+
 ## 1.18.1 — 2026-10-30
 
 - Claritate eye: bifa Afiseaza nota despre estompare ascunde sau afiseaza textul Vizibilitate pe densitati modificata | masuratori complete. Se aplica si exportului, se salveaza per grafic in sesiune. Nu modifica estomparea sau masuratorile.

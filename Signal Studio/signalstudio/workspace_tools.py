@@ -9,6 +9,7 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from matplotlib.backends.backend_pdf import PdfPages
 from .studio_theme import icon
 from .analysis_compare import ComparisonDialog, comparison_figure
+from .analysis_eye_compare import is_eye_comparison
 from .style_presets import StyleDialog
 from .export_settings import ExportSettings, export_figure, export_appearance
 
@@ -30,8 +31,10 @@ def export_batch(workspace, parent, panels, *, png=True, pdf=True, common_axes=F
     # Validate comparisons before creating an output directory.
     comparisons=[]
     if pair is not None:
-        for mode in ('Suprapus','Separat','Diferență'):
-            comparisons.append((mode,*comparison_figure(*pair,mode,view)))
+        eye=is_eye_comparison(*pair,workspace.active.studio)
+        for mode in (('Suprapus','Separat') if eye else ('Suprapus','Separat','Diferență')):
+            comparisons.append((mode,*comparison_figure(*pair,mode,view,eye=eye,
+                ui_s=workspace.active.studio.ui.value()*1e-12)))
     folder=Path(tempfile.mkdtemp(prefix='SignalStudio_'+datetime.now().strftime('%Y%m%d_%H%M%S')+'_',dir=str(parent)))
     states={p.number:p.tools.history.snapshot() for p in panels}
     previous_busy={p.number:p.tools.history.busy for p in panels}
@@ -71,7 +74,7 @@ def export_batch(workspace, parent, panels, *, png=True, pdf=True, common_axes=F
                     with export_appearance(figure,replace(settings,format='pdf')):pages.savefig(figure,dpi=dpi)
             if comparisons:
                 result=comparisons[0][2]
-                manifest['comparison']=dict(a=pair[0].name,b=pair[1].name,view=view if pair[0].kind=='sparameter' else 'Tensiune (V)',unit=result['unit'],rmse=result['rmse'],maximum=result['maximum'],bounds=result['bounds'],note=result['note'])
+                manifest['comparison']=dict(a=pair[0].name,b=pair[1].name,view='Eye diagram' if result.get('kind')=='eye' else view if pair[0].kind=='sparameter' else 'Tensiune (V)',unit=result['unit'],rmse=result['rmse'],maximum=result['maximum'],bounds=result['bounds'],note=result['note'])
         if pdf:manifest['files'].append('raport.pdf')
         atomic_json(folder/'manifest.json',manifest)
         return folder
@@ -95,7 +98,8 @@ class BatchDialog(Q.QDialog):
         self.pdf=Q.QCheckBox('Raport PDF cu toate paginile');self.pdf.setChecked(True);layout.addWidget(self.pdf)
         self.common=Q.QCheckBox('Aceleași scări X/Y pentru graficele compatibile');layout.addWidget(self.common)
         self.compare=Q.QCheckBox('Include comparația suprapusă, separată și diferența');layout.addWidget(self.compare)
-        self.sources=[s for s in workspace.active.studio.signals if s.kind in ('waveform','sparameter')]
+        self.compare.setToolTip('Pentru eye se exportă comparația suprapusă și separată, fără diferență numerică de waveform.')
+        self.sources=[s for s in workspace.active.studio.signals if s.kind in ('waveform','sparameter','eye')]
         form=Q.QFormLayout();layout.addLayout(form);self.a=Q.QComboBox();self.b=Q.QComboBox()
         for box in (self.a,self.b):
             for s in self.sources:box.addItem(s.name)
