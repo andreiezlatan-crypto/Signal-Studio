@@ -100,6 +100,8 @@ class GraphPanel(Q.QWidget):
         self.studio.metrics_changed.connect(self.update_metrics)
         self.studio.eye_overlay.toggled.connect(self.sync_eye_overlay)
         self.details_dialog=None
+        from .plot_tools import PlotTools
+        self.tools=PlotTools(self);self.studio.quick_tools=self.tools
 
     def refresh_channels(self):
         selected=self.studio.selected();channel=selected.channel if selected else None
@@ -112,7 +114,12 @@ class GraphPanel(Q.QWidget):
         self.refresh_channels();self.sync_mode()
 
     def sync_mode(self,*_):
-        self.mode.blockSignals(True);self.mode.setCurrentText("Eye" if self.studio.mode.currentText()=="Eye diagram" else "Timp")
+        self.mode.blockSignals(True)
+        source=self.studio.selected();sp=source is not None and source.kind=='sparameter'
+        items=['S-param'] if sp else ['Timp','Eye']
+        if [self.mode.itemText(i) for i in range(self.mode.count())]!=items:self.mode.clear();self.mode.addItems(items)
+        self.mode.setCurrentText('S-param' if sp else "Eye" if self.studio.mode.currentText()=="Eye diagram" else "Timp")
+        self.mode.setEnabled(not sp)
         self.mode.blockSignals(False)
 
     def change_channel(self,*_):
@@ -180,7 +187,7 @@ class ActivationFilter(QtCore.QObject):
 
 
 class StudioWorkspaceWindow(Q.QMainWindow):
-    def __init__(self,studio_factory):
+    def __init__(self,studio_factory,tools_directory=None):
         super().__init__();setup_native_theme();self.setStyleSheet(STYLESHEET+COMPACT)
         self.setWindowTitle("Signal Studio — Signal Analysis Workspace");self.resize(1540,980)
         self.syncing=False;self.restoring=False;self.active=None;self.order=[1,2,3];self.maximized=None;self.focus_mode=False
@@ -218,9 +225,18 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         for action in (self.settings_action,self.tables_action,self.focus_action):
             self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.toolbar.addAction(icon("help",size=16),"Ajutor",self.context_help)
-        self.preferences_action=self.toolbar.addAction(icon("preferences",size=16),'Setari aplicatie',self.show_preferences)
-        self.preferences_action.setToolTip('Limba interfetei, versiune, instalare si istoric')
+        self.preferences_action=QtGui.QAction(icon('preferences',size=16),'Setări aplicație',self)
+        self.preferences_action.triggered.connect(self.show_preferences)
+        preference_keys=[QtGui.QKeySequence(QtGui.QKeySequence.Preferences),QtGui.QKeySequence('Ctrl+,')]
+        self.preferences_action.setShortcuts(list({key.toString():key for key in preference_keys if not key.isEmpty()}.values()))
+        self.preferences_action.setToolTip('Setări aplicație · temă, fonturi, limbă și versiune · Cmd/Ctrl+,')
+        self.addAction(self.preferences_action)
         self.tabs=Q.QTabWidget();self.tabs.setObjectName('workspaceTabs');self.setCentralWidget(self.tabs)
+        self.preferences_button=Q.QToolButton();self.preferences_button.setObjectName('applicationPreferencesButton')
+        self.preferences_button.setDefaultAction(self.preferences_action)
+        self.preferences_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self.preferences_button.setCursor(QtCore.Qt.PointingHandCursor)
+        self.tabs.setCornerWidget(self.preferences_button,QtCore.Qt.TopRightCorner)
         self.analysis=Q.QWidget();analysis_layout=Q.QVBoxLayout(self.analysis);analysis_layout.setContentsMargins(0,0,0,0)
         self.analysis_stack=Q.QStackedWidget();analysis_layout.addWidget(self.analysis_stack)
         self.graph_page=Q.QWidget();self.grid_layout=Q.QVBoxLayout(self.graph_page);self.grid_layout.setContentsMargins(10,6,10,8);self.analysis_stack.addWidget(self.graph_page)
@@ -264,6 +280,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.rebuild_grid();self.activate(self.panels[0]);self.resizeDocks([self.settings_dock],[500],QtCore.Qt.Horizontal)
         self.restore_timer=QtCore.QTimer(self);self.restore_timer.timeout.connect(self.finish_restore)
         self.status_timer=QtCore.QTimer(self);self.status_timer.timeout.connect(self.update_status);self.status_timer.start(300)
+        from .workspace_tools import WorkspaceTools
+        self.productivity=WorkspaceTools(self,tools_directory)
 
     def analysis_mode_changed(self,index):
         sparameters=index==1
@@ -303,6 +321,7 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         for p in (previous,panel):
             if p is not None:
                 p.setProperty("active",p is panel);p.style().unpolish(p);p.style().polish(p)
+        if hasattr(self,'productivity'):self.productivity.update_actions()
 
     def sync_settings_action(self,visible):
         if self.tabs.currentIndex()==0 and not self.focus_mode:
@@ -454,7 +473,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
                 if any(s.channel==source.channel for s in panel.studio.signals):continue
                 old=panel.studio.list.currentRow()
                 previous=panel.studio.session_payload() if old>=0 and (panel.user_selected or panel.initial_channel_assigned) else None
-                panel.studio.add_signal(replace(source,import_options=source.import_options.copy()))
+                panel.studio.add_signal(replace(source,import_options=source.import_options.copy(),view_state=copy.deepcopy(source.view_state),ab_cursors=copy.deepcopy(source.ab_cursors),
+                    sparam_markers=copy.deepcopy(source.sparam_markers),sparam_zones=copy.deepcopy(source.sparam_zones),sparam_guides=copy.deepcopy(source.sparam_guides),sparam_texts=copy.deepcopy(source.sparam_texts)))
                 if previous:
                     panel.studio.restore_controls(previous)
                     panel.studio.applied_import_views.discard(source.channel)
@@ -538,12 +558,17 @@ class StudioWorkspaceWindow(Q.QMainWindow):
 
     def save_session(self):
         path,_=Q.QFileDialog.getSaveFileName(self,"Salveaza spatiul de lucru","workspace.json","JSON (*.json)")
-        if path:self.active.studio.write_json(path,self.session_payload())
+        if path:
+            try:
+                from .workspace_tools import atomic_json
+                from .signal_studio import safe_json
+                atomic_json(path,safe_json(self.session_payload()));self.productivity.record_recent(path)
+            except Exception as exc:self.active.studio.error(exc)
 
     def load_session(self):
         path,_=Q.QFileDialog.getOpenFileName(self,"Deschide sesiune / spatiu de lucru","","JSON (*.json)")
         if not path:return
-        try:self.load_payload(json.loads(Path(path).read_text()))
+        try:self.load_payload(json.loads(Path(path).read_text()));self.productivity.record_recent(path)
         except Exception as exc:self.active.studio.error(exc)
 
     def load_payload(self,payload):
@@ -617,6 +642,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
                 panel.studio.render_timer.stop();panel.studio.render()
 
     def closeEvent(self,event):
+        if hasattr(self,'productivity'):self.productivity.shutdown()
+        for p in self.panels:p.tools.history.timer.stop()
         self.restore_timer.stop();self.status_timer.stop();self.converter.shutdown();self.population.shutdown();self.lossless.shutdown()
         Q.QApplication.instance().removeEventFilter(self.activation_filter)
         for panel in self.panels:

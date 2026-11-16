@@ -1,0 +1,125 @@
+"""Comparison on a common domain, retaining original samples in the plots."""
+import numpy as np
+from PySide6 import QtCore, QtWidgets as Q
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from .appearance import palette
+
+
+def source_series(source, view='Magnitudine (dB)', phase_unwrap=None):
+    if source.kind == 'sparameter':
+        x = np.asarray(source.t, dtype=float)
+        z = np.asarray(source.sparam_values)
+        if view == 'Fază (°)':
+            unwrap=getattr(source,'sparam_phase_unwrap',True) if phase_unwrap is None else phase_unwrap
+            y=(np.unwrap(np.angle(z)) if unwrap else np.angle(z))*180/np.pi
+        elif view == 'Real': y = z.real
+        elif view == 'Imaginar': y = z.imag
+        else: y = 20 * np.log10(np.maximum(np.abs(z), 1e-15))
+    elif source.kind == 'waveform':
+        x, y = np.asarray(source.t, dtype=float) + source.offset, np.asarray(source.v, dtype=float)
+    else:
+        raise ValueError('Diferența numerică necesită waveform sau S-parameters; o histogramă eye este bidimensională.')
+    good = np.isfinite(x) & np.isfinite(y)
+    x, y = x[good], y[good]
+    if len(x) < 2 or np.any(np.diff(x) <= 0):
+        raise ValueError('Sunt necesare cel puțin două puncte finite, cu X strict crescător.')
+    return x, y
+
+
+def compare_sources(a, b, view='Magnitudine (dB)'):
+    if a.kind != b.kind: raise ValueError('Compară două surse din același domeniu.')
+    if a.kind == 'sparameter' and a.sparam_parameter != b.sparam_parameter:
+        raise ValueError('Alege același parametru pentru ambele surse, de exemplu S21 cu S21.')
+    xa, ya = source_series(a, view,phase_unwrap=True); xb, yb = source_series(b, view,phase_unwrap=True)
+    lo, hi = max(xa[0], xb[0]), min(xa[-1], xb[-1])
+    if lo >= hi: raise ValueError('Sursele nu au un interval X comun.')
+    grid = np.union1d(xa[(xa >= lo) & (xa <= hi)], xb[(xb >= lo) & (xb <= hi)])
+    grid = np.union1d(grid, [lo, hi])
+    diff = np.interp(grid, xa, ya) - np.interp(grid, xb, yb)
+    if a.kind == 'sparameter' and view == 'Fază (°)': diff = (diff + 180) % 360 - 180
+    return dict(xa=xa, ya=ya, xb=xb, yb=yb, x=grid, difference=diff,
+                bounds=(float(lo), float(hi)), rmse=float(np.sqrt(np.mean(diff**2))),
+                maximum=float(np.max(np.abs(diff))), view=view,
+                unit='V' if a.kind=='waveform' else ('dB' if view=='Magnitudine (dB)' else '°' if view=='Fază (°)' else 'coef.'),
+                note='Diferență A − B; interpolare liniară numai în intervalul comun; fără extrapolare sau fit temporal.')
+
+
+def comparison_figure(a, b, mode='Suprapus', view='Magnitudine (dB)', result=None, figure=None):
+    r = compare_sources(a, b, view) if result is None else result
+    if figure is None:figure = Figure(figsize=(10, 6), dpi=120, layout='constrained')
+    else:figure.clear();figure.set_layout_engine('constrained')
+    colors = palette(plot=True); figure.set_facecolor(colors['plot'])
+    scale, xlabel = (1e9, 'Frecvență (GHz)') if a.kind == 'sparameter' else (1e-9, 'Timp (ns)')
+    ylabel = ('Fază (°)' if view == 'Fază (°)' else ('Magnitudine (dB)' if view == 'Magnitudine (dB)' else view)) if a.kind == 'sparameter' else 'Tensiune (V)'
+    if mode == 'Separat':
+        axes = figure.subplots(2, 1, sharex=True, sharey=True)
+        pairs = zip(axes, ('xa', 'xb'), ('ya', 'yb'), (a, b), (0, 1))
+        for ax, xkey, ykey, source, i in pairs:
+            ax.plot(r[xkey] / scale, r[ykey], color=('#22a5bf', '#e68a35')[i],
+                    lw=source.line_width, ls=source.line_style, label=source.name)
+            ax.set_ylabel(ylabel); ax.legend()
+    else:
+        ax = figure.add_subplot(111); axes = [ax]
+        if mode == 'Diferență':
+            ax.plot(r['x'] / scale, r['difference'], color='#a277d7', lw=1.3)
+            ax.axhline(0, color=colors['muted'], lw=.8, ls='--')
+            ax.set_ylabel('Δ ' + ylabel); ax.set_title('A − B · interval comun')
+        else:
+            for xkey, ykey, source, color in (('xa', 'ya', a, '#22a5bf'), ('xb', 'yb', b, '#e68a35')):
+                ax.plot(r[xkey] / scale, r[ykey], color=color, lw=source.line_width,
+                        ls=source.line_style, label=source.name)
+            ax.set_ylabel(ylabel); ax.legend()
+    for ax in axes:
+        ax.set_facecolor(colors['plot']); ax.tick_params(colors=colors['text'])
+        ax.xaxis.label.set_color(colors['text']); ax.yaxis.label.set_color(colors['text']); ax.title.set_color(colors['text'])
+        ax.set_xlim(r['bounds'][0] / scale, r['bounds'][1] / scale)
+        ax.grid(alpha=.16, color=colors['grid'])
+        for spine in ax.spines.values(): spine.set_color(colors['border'])
+        legend = ax.get_legend()
+        if legend:
+            legend.get_frame().set_facecolor(colors['surface'])
+            for text in legend.get_texts(): text.set_color(colors['text'])
+    axes[-1].set_xlabel(xlabel)
+    return figure, r
+
+
+class ComparisonDialog(Q.QDialog):
+    def __init__(self, workspace):
+        super().__init__(workspace); self.workspace = workspace
+        self.setWindowTitle('Măsurat vs. simulat'); self.resize(1080, 800)
+        layout = Q.QVBoxLayout(self); row = Q.QHBoxLayout(); layout.addLayout(row)
+        self.a, self.b, self.mode, self.view = [Q.QComboBox() for _ in range(4)]
+        self.sources = [s for s in workspace.active.studio.signals if s.kind in ('waveform', 'sparameter')]
+        for box in (self.a, self.b):
+            for source in self.sources: box.addItem(f'CH{source.channel} · {source.name}')
+        for label, box in (('A · măsurat', self.a), ('B · simulat', self.b), ('Afișare', self.mode), ('Mărime', self.view)):
+            row.addWidget(Q.QLabel(label)); row.addWidget(box, 1)
+        self.mode.addItems(['Suprapus', 'Separat', 'Diferență'])
+        self.view.addItems(['Magnitudine (dB)', 'Fază (°)', 'Real', 'Imaginar'])
+        self.a.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Masurat'), 0))
+        self.b.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Simulat'), min(1,len(self.sources)-1)))
+        self.canvas = FigureCanvasQTAgg(Figure()); layout.addWidget(NavigationToolbar2QT(self.canvas, self)); layout.addWidget(self.canvas, 1)
+        self.summary = Q.QLabel(); self.summary.setWordWrap(True); layout.addWidget(self.summary)
+        self.export = Q.QPushButton('Exportă această comparație…'); self.export.clicked.connect(self.save)
+        layout.addWidget(self.export)
+        for box in (self.a, self.b, self.mode, self.view): box.currentIndexChanged.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self, *_):
+        try:
+            if min(self.a.currentIndex(), self.b.currentIndex()) < 0: raise ValueError('Încarcă două surse pentru comparație.')
+            a, b = self.sources[self.a.currentIndex()], self.sources[self.b.currentIndex()]
+            if a is b: raise ValueError('Alege două canale diferite.')
+            self.view.setEnabled(a.kind == 'sparameter')
+            figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),figure=self.canvas.figure)
+            self.canvas.draw_idle(); self.export.setEnabled(True)
+            self.summary.setText(f"RMSE: {self.result['rmse']:.6g} {self.result['unit']} · |Δ|max: {self.result['maximum']:.6g} {self.result['unit']}\n{self.result['note']}")
+        except ValueError as exc:
+            self.summary.setText(str(exc)); self.export.setEnabled(False)
+
+    def save(self):
+        path, _ = Q.QFileDialog.getSaveFileName(self, 'Exportă comparația', 'comparatie.png', 'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')
+        if path:
+            try: self.canvas.figure.savefig(path, dpi=300)
+            except Exception as exc: Q.QMessageBox.warning(self, 'Export', str(exc))

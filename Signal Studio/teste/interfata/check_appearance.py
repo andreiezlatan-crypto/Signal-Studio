@@ -23,6 +23,11 @@ def check():
         manager.store=QtCore.QSettings(str(Path(folder)/'preferences.ini'),QtCore.QSettings.IniFormat)
         try:
             manager.set_values(AppearanceSettings(),persist=False);w.resize(1480,980);w.show();app.processEvents()
+            assert w.tabs.cornerWidget(QtCore.Qt.TopRightCorner) is w.preferences_button
+            assert w.preferences_button.isVisible() and w.preferences_button.text()=='Setări aplicație'
+            assert w.preferences_action in w.productivity.menu.actions()
+            with patch.object(AppSettingsDialog,'exec',return_value=Q.QDialog.Rejected) as opened:
+                w.preferences_button.click();opened.assert_called_once()
             s=w.panel(1).studio;s.add_signal(load_signal(root/'examples/eye_grid.csv',kind='eye'));s.render_timer.stop();s.render()
             s.ax.set_xlim(-.1,.6);s.ax.set_ylim(-.5,.5)
             limits=s.ax.get_xlim(),s.ax.get_ylim();t=s.selected().t.copy();v=s.selected().v.copy();stats=s.metrics.copy()

@@ -370,7 +370,7 @@ class Studio(Q.QMainWindow):
         sp=Q.QFormLayout(sparam_group)
         self.sparam_view=self.combo(sp,"Afișare",["Magnitudine (dB)","Fază (°)","Real / Imaginare"],"Magnitudine (dB)")
         self.sparam_threshold=self.spin(sp,"Prag ghidaj (dB)",-20,-300,100,2)
-        self.sparam_minimum=Q.QCheckBox("Arată minimul și pragul");self.sparam_minimum.setChecked(True);sp.addRow(self.sparam_minimum)
+        self.sparam_minimum=Q.QCheckBox("Arată punctul minim");self.sparam_minimum.setChecked(True);sp.addRow(self.sparam_minimum)
         self.sparam_marker=Q.QCheckBox("Marker custom pe frecvență");sp.addRow(self.sparam_marker)
         self.sparam_marker_freq=self.spin(sp,"Frecvență marker (GHz)",0,0,1e6,4)
         self.sparam_marker_style=self.combo(sp,"Tip marker",["o","s","^","x","."],"o")
@@ -386,6 +386,8 @@ class Studio(Q.QMainWindow):
         self.sparam_zone_color_button=Q.QPushButton("Culoare zonă");self.sparam_zone_color_button.clicked.connect(self.choose_sparam_zone_color);sp.addRow(self.sparam_zone_color_button)
         self.sparam_grid=Q.QCheckBox("Grilă");self.sparam_grid.setChecked(True);sp.addRow(self.sparam_grid)
         self.sparam_legend=Q.QCheckBox("Legendă");self.sparam_legend.setChecked(True);sp.addRow(self.sparam_legend)
+        from .sparameter_customization import build_controls
+        build_controls(self,sp)
         sparam_page=Q.QWidget();sparam_page_layout=Q.QVBoxLayout(sparam_page);sparam_page_layout.setContentsMargins(0,0,0,0);sparam_page_layout.addWidget(sparam_group);sparam_page_layout.addStretch();self.sparam_page=sparam_page;self.sparam_group=sparam_group
         self.channel_opacity.valueChanged.connect(self.opacity_value.setValue)
         self.opacity_value.valueChanged.connect(self.channel_opacity.setValue)
@@ -601,6 +603,8 @@ class Studio(Q.QMainWindow):
         self.canvas.mpl_connect("scroll_event",self.scroll)
         from .view_controls import build_display_panel
         build_display_panel(self,sl,channel_group)
+        from .sparameter_customization import CanvasInteractions
+        self.sparam_interactions=CanvasInteractions(self)
         if self.embedded:
             header.hide()
             for i in range(actions.count()):actions.itemAt(i).widget().hide()
@@ -661,6 +665,14 @@ class Studio(Q.QMainWindow):
         limits=getattr(changed_axes,'get_'+axis+'lim')()
         previous=getattr(changed_axes,'_studio_limits',{}).get(axis)
         if previous is not None and tuple(limits)==previous:return
+        if self.selected().kind=='sparameter':
+            low,high=map(float,limits)
+            if math.isfinite(low) and math.isfinite(high) and low<high:
+                data=self.selected();setattr(data,'sparam_auto_'+axis,False)
+                setattr(data,'sparam_'+axis+'_min'+('_ghz' if axis=='x' else ''),low)
+                setattr(data,'sparam_'+axis+'_max'+('_ghz' if axis=='x' else ''),high)
+                self.sync_channel_controls(data)
+            return
         unit=TIME_SCALES[self.xunit.currentText()]/1e-9 if axis=='x' else VOLT_SCALES[self.yunit.currentText()]
         low,high=(float(value)*unit for value in limits)
         if not math.isfinite(low) or not math.isfinite(high) or low>=high:return
@@ -720,6 +732,8 @@ class Studio(Q.QMainWindow):
     def show_axis_scales(self):
         if not self.selected():
             self.statusBar().showMessage("Selecteaza un semnal pentru configurarea scarilor.");return
+        if self.selected().kind=='sparameter' and hasattr(self,'quick_tools'):
+            self.quick_tools.show_limits();return
         sources=self.axis_sources_provider() if self.axis_sources_provider else ()
         AxisScalesDialog(self,sources=sources,title=self.axis_scales_title).exec()
 
@@ -1081,6 +1095,9 @@ class Studio(Q.QMainWindow):
                         setattr(data,field,max(lo,min(hi,value)) if np.isfinite(value) else default)
                     data.initial_view=dict(restore.get("initial_view",{}),**data.initial_view)
                     data.view_state=restore.get("view_state",{}) if isinstance(restore.get("view_state",{}),dict) else {}
+                    data.ab_cursors=restore.get('ab_cursors',{}) if isinstance(restore.get('ab_cursors',{}),dict) else {}
+                    for key,value in restore.items():
+                        if key.startswith('sparam_') and key!='sparam_values' and hasattr(data,key):setattr(data,key,value)
                 self.add_signal(data)
         except queue.Empty: pass
         if self.pending_session and self.loading==0:
@@ -1124,6 +1141,8 @@ class Studio(Q.QMainWindow):
         """Refresh appearance widgets without changing measurement controls."""
         was_refreshing=self.refreshing;self.refreshing=True
         try:
+            from .sparameter_customization import sync_controls
+            sync_controls(self,data)
             self.line_width.setValue(data.line_width)
             self.channel_opacity.setValue(round(data.opacity*100))
             self.channel_role.setCurrentText(data.role)
@@ -1137,7 +1156,7 @@ class Studio(Q.QMainWindow):
             self.sparam_marker_size.setValue(float(getattr(data,"sparam_marker_size",5.)))
             if data.kind=="sparameter":
                 fmin,fmax=float(np.min(data.t)/1e9),float(np.max(data.t)/1e9);ymin,ymax=float(np.min(data.v)),float(np.max(data.v))
-                self.sparam_x_min.setRange(fmin,fmax);self.sparam_x_max.setRange(fmin,fmax);self.sparam_x_min.setValue(float(getattr(data,"sparam_x_min_ghz",fmin) or fmin));self.sparam_x_max.setValue(float(getattr(data,"sparam_x_max_ghz",fmax) or fmax))
+                self.sparam_x_min.setRange(0,1e6);self.sparam_x_max.setRange(0,1e6);self.sparam_x_min.setValue(float(getattr(data,"sparam_x_min_ghz",fmin)));self.sparam_x_max.setValue(float(getattr(data,"sparam_x_max_ghz",fmax) or fmax))
                 self.sparam_y_min.setValue(float(getattr(data,"sparam_y_min",min(-50.,ymin))));self.sparam_y_max.setValue(float(getattr(data,"sparam_y_max",max(0.,ymax))))
                 self.sparam_auto_x.setChecked(bool(getattr(data,"sparam_auto_x",True)));self.sparam_auto_y.setChecked(bool(getattr(data,"sparam_auto_y",True)))
                 self.sparam_zone.setChecked(bool(getattr(data,"sparam_zone_enabled",False)));self.sparam_zone_start.setValue(float(getattr(data,"sparam_zone_start_ghz",fmin) or fmin));self.sparam_zone_end.setValue(float(getattr(data,"sparam_zone_end_ghz",fmax) or fmax));self.sparam_zone_alpha.setValue(float(getattr(data,"sparam_zone_alpha",.16))*100);self.sparam_zone_label.setText(getattr(data,"sparam_zone_label","Zonă evidențiată"));self.sparam_grid.setChecked(bool(getattr(data,"sparam_grid_enabled",True)));self.sparam_legend.setChecked(bool(getattr(data,"sparam_legend_enabled",True)));self.sparam_zone_color_button.setStyleSheet(f"background:{getattr(data,'sparam_zone_color','#f5d76e')};color:#07101c;font-weight:600;")
@@ -1275,6 +1294,8 @@ class Studio(Q.QMainWindow):
         data.role=self.channel_role.currentText()
         data.line_style=LINE_STYLES[self.channel_line.currentText()]
         if data.kind=="sparameter":
+            from .sparameter_customization import read_controls
+            read_controls(self,data)
             data.sparam_view=self.sparam_view.currentText();data.sparam_threshold_db=self.sparam_threshold.value()
             data.sparam_show_minimum=self.sparam_minimum.isChecked();data.sparam_marker_enabled=self.sparam_marker.isChecked()
             data.sparam_marker_freq_ghz=self.sparam_marker_freq.value();data.sparam_marker_style=self.sparam_marker_style.currentText();data.sparam_marker_size=self.sparam_marker_size.value()
@@ -1563,47 +1584,8 @@ class Studio(Q.QMainWindow):
         self.canvas.draw_idle()
 
     def render_sparameter(self,data):
-        """Render an S-parameter as a normal channel, reusing common styling."""
-        ax=self.ax;freq=np.asarray(data.t,dtype=float)/1e9;values=np.asarray(data.sparam_values)
-        mode=data.sparam_view;style=data.line_style;lw=data.line_width;alpha=data.opacity
-        marker='o' if data.sparam_marker_enabled else None
-        ms=data.sparam_marker_size
-        if mode=="Magnitudine (dB)":
-            y=20*np.log10(np.maximum(np.abs(values),1e-15));ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label=data.sparam_parameter)
-            ax.set_ylabel("Magnitudine (dB)")
-            if data.sparam_show_minimum:
-                idx=int(np.argmin(y));level=data.sparam_threshold_db
-                ax.axhline(level,color="#ffbd66",ls="--",lw=1,label=f"prag {level:g} dB")
-                ax.axvline(freq[idx],color="#ff6b8a",ls=":",lw=1,label=f"min {freq[idx]:g} GHz / {y[idx]:.3g} dB")
-                ax.scatter([freq[idx]],[y[idx]],color="#ff6b8a",s=max(18,ms*7),zorder=6)
-                self.metrics.update(sparameter_minimum_db=float(y[idx]),sparameter_minimum_frequency_hz=float(freq[idx]*1e9),sparameter_threshold_db=float(level))
-        elif mode=="Fază (°)":
-            y=np.unwrap(np.angle(values))*180/np.pi;ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label=data.sparam_parameter);ax.set_ylabel("Fază (°)")
-        else:
-            y=values.real;ax.plot(freq,y,color=data.color,lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label="Real")
-            ax.plot(freq,values.imag,color="#ff9d5c",lw=lw,ls=style,alpha=alpha,marker=marker,markersize=ms,markevery=max(1,len(freq)//45),label="Imaginar");ax.set_ylabel("Coeficient complex")
-        if data.sparam_marker_enabled:
-            idx=int(np.argmin(np.abs(freq-data.sparam_marker_freq_ghz)));cy=float(y[idx]) if np.ndim(y)==1 else 0.
-            ax.axvline(freq[idx],color="#f5d76e",ls=":",lw=1.1,label=f"marker {freq[idx]:g} GHz")
-            ax.scatter([freq[idx]],[cy],color="#f5d76e",edgecolors="#1a1a1a",s=max(20,ms*8),marker=data.sparam_marker_style,zorder=8)
-            ax.annotate(f"{freq[idx]:g} GHz\n{cy:.3g}",(freq[idx],cy),xytext=(8,8),textcoords="offset points",fontsize=max(7,self.mfont.value()),color="#f5d76e")
-        if data.sparam_zone_enabled:
-            z0,z1=sorted((float(data.sparam_zone_start_ghz),float(data.sparam_zone_end_ghz)))
-            if z1>z0:
-                ax.axvspan(z0,z1,color=data.sparam_zone_color,alpha=float(np.clip(data.sparam_zone_alpha,0,1)),label=data.sparam_zone_label or "Zonă evidențiată",zorder=0)
-        ax.set_xlabel("Frecvență (GHz)",color="#cfdfef",fontsize=self.xfont.value());ax.set_ylabel(ax.get_ylabel(),color="#cfdfef",fontsize=self.yfont.value())
-        ax.tick_params(axis="both",labelsize=self.xfont.value());ax.set_title(self.title.text()+" — "+data.name,color="#e7f3ff",fontsize=self.title_font.value())
-        if data.sparam_grid_enabled:ax.grid(True,which="both",alpha=.22)
-        if data.sparam_auto_x: ax.set_xlim(float(freq[0]),float(freq[-1]))
-        else: ax.set_xlim(float(data.sparam_x_min_ghz),float(data.sparam_x_max_ghz))
-        if not data.sparam_auto_y: ax.set_ylim(float(data.sparam_y_min),float(data.sparam_y_max))
-        ax.margins(x=0)
-        if data.sparam_legend_enabled:ax.legend(facecolor="#192435",edgecolor="#34485f",labelcolor="white",loc="best",fontsize=self.legend_font.value())
-        self.validation_banner.setText("S-parameter detectat automat • setările comune de canal se aplică acestui grafic.")
-        self.validation_banner.setStyleSheet("color:#c6dfec;padding:6px;")
-        self.ax._studio_limits=dict(x=tuple(ax.get_xlim()),y=tuple(ax.get_ylim()))
-        self.metrics.update(name=data.name,kind="sparameter",point_count=int(len(freq)),offset_s=0.)
-        self.update_metrics();style_figure(self.figure);self.toolbar.update();self.toolbar.push_current();self.canvas.draw_idle()
+        from .sparameter_customization import render
+        render(self,data)
 
     def render(self):
         self.render_pending=False
@@ -2077,6 +2059,8 @@ class Studio(Q.QMainWindow):
         if hasattr(self,"selector"):self.selector.set_active(on)
 
     def press(self,event):
+        if hasattr(self,'quick_tools') and (self.quick_tools.armed or self.quick_tools.drag):return
+        if self.selected() is not None and self.selected().kind=='sparameter':return
         if event.inaxes is not getattr(self,"ax",None) or event.button!=1 or self.toolbar.mode:return
         if self.roi_mode.isChecked():return
         if event.xdata is None:return
@@ -2230,6 +2214,9 @@ class Studio(Q.QMainWindow):
                         eye_time_shift_s=self.eye_time_shift_s,eye_colors=self.eye_colors.currentText(),eye_zero_time=self.eye_zero_time.isChecked(),eye_zero_voltage=self.eye_zero_voltage.isChecked(),auto_y=self.auto_y.isChecked(),
                         ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value(),axis_tick_steps=self.axis_tick_steps.copy())
         obj["overlay_channels"]=self.overlay_channels
+        for record,source in zip(obj['sources'],self.signals):
+            record.update({key:value for key,value in vars(source).items() if key.startswith('sparam_') and key!='sparam_values'})
+            record['ab_cursors']=source.ab_cursors.copy()
         return obj
 
     def load_session(self):
@@ -2264,7 +2251,7 @@ class Studio(Q.QMainWindow):
         for i,source in enumerate(obj.get("sources",[])):
             source=dict(source);source["visible"]=obj.get("visibility",[True]*len(obj["sources"]))[i]
             source.setdefault("line_width",obj.get("display_rendering",{}).get("waveform_width",1.25))
-            self.load_path(source["path"],dict(kind=source["kind"],**source.get("import_options",{})),source)
+            self.load_path(source["path"],{**source.get("import_options",{}),'kind':source['kind']},source)
         self.update_marker_table()
 
     def restore_controls(self,obj):

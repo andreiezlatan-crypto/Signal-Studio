@@ -95,6 +95,46 @@ class SignalData:
     sparam_zone_label: str = "Zonă evidențiată"
     sparam_grid_enabled: bool = True
     sparam_legend_enabled: bool = True
+    sparam_x_step_ghz: float = 0.
+    sparam_y_step: float = 0.
+    sparam_minor_divisions: int = 2
+    sparam_x_decimals: int = -1
+    sparam_y_decimals: int = -1
+    sparam_phase_unwrap: bool = True
+    sparam_minimum_vertical: bool = True
+    sparam_minimum_horizontal: bool = False
+    sparam_minimum_annotation: bool = False
+    sparam_minimum_legend: bool = True
+    sparam_minimum_color: str = '#ff6b8a'
+    sparam_threshold_enabled: bool = True
+    sparam_threshold_legend: bool = True
+    sparam_threshold_color: str = '#ffbd66'
+    sparam_guide_width: float = 1.
+    sparam_guide_style: str = '--'
+    sparam_sample_markers: bool = False
+    sparam_marker_stride: int = 1
+    sparam_auto_label_layout: bool = True
+    sparam_grid_minor: bool = False
+    sparam_grid_alpha: float = .18
+    sparam_grid_axes: str = 'Ambele'
+    sparam_grid_style: str = '-'
+    sparam_legend_position: str = 'Automat'
+    sparam_legend_frame: bool = True
+    sparam_legend_alpha: float = .9
+    sparam_legend_columns: int = 1
+    sparam_xlabel: str = ''
+    sparam_curve_label: str = ''
+    sparam_curve_legend: bool = True
+    sparam_minimum_label: str = 'Minimum {frequency} GHz / {value} dB'
+    sparam_threshold_label: str = 'Threshold {value} dB'
+    sparam_imaginary_label: str = 'Imaginary'
+    sparam_ylabel: str = ''
+    sparam_title_source: bool = True
+    sparam_markers: list = field(default_factory=list)
+    sparam_zones: list = field(default_factory=list)
+    sparam_guides: list = field(default_factory=list)
+    sparam_texts: list = field(default_factory=list)
+    ab_cursors: dict = field(default_factory=dict, repr=False)
 
 
 

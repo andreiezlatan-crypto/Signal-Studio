@@ -132,7 +132,7 @@ def export_appearance(figure,settings):
                     change(legend.get_frame(),"edgecolor",gridcolor)
         for text in figure.findobj(match=Text):
             if settings.background!="screen":
-                change(text,"color",foreground)
+                if not getattr(text,'_ss_preserve_color',False):change(text,"color",foreground)
                 bbox=text.get_bbox_patch()
                 if bbox is not None:
                     change(bbox,"facecolor",background)
