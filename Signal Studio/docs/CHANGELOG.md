@@ -1,5 +1,12 @@
 # Version history / Istoric versiuni
 
+## 1.22.5 — 2026-11-16
+
+### Afișarea opțională a istoricului la pornire
+
+- Bifă Nu mai afișa automat la pornire în fereastra Ce este nou / Istoric versiuni. Alegerea se salvează imediat și se aplică și versiunilor viitoare.
+- Istoricul poate fi deschis oricând din Instrumente → Istoric versiuni; debifarea opțiunii reactivează afișarea automată pentru versiunile nevizualizate. Verificarea și notificările de actualizare au în continuare setările lor separate.
+
 ## 1.22.4 — 2026-11-16
 
 ### Pictograma aplicației pe Windows și macOS

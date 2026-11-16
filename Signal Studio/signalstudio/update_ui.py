@@ -17,8 +17,9 @@ from .localization import LocalizedComboBox
 
 
 class HistoryDialog(Q.QDialog):
-    def __init__(self, parent=None, since=None):
+    def __init__(self, parent=None, since=None, settings=None):
         super().__init__(parent); self.setWindowTitle('Ce este nou / Istoric versiuni'); self.resize(980, 680)
+        self.settings=settings if settings is not None else QtCore.QSettings('SignalStudio','SignalStudio')
         layout=Q.QVBoxLayout(self)
         heading=Q.QLabel('Signal Studio '+__version__); heading.setObjectName('brandTitle'); layout.addWidget(heading)
         layout.addWidget(Q.QLabel('Funcții, îmbunătățiri și corecții documentate pentru fiecare versiune.'))
@@ -34,7 +35,16 @@ class HistoryDialog(Q.QDialog):
         self.versions.currentRowChanged.connect(self.show_entry)
         self.search.textChanged.connect(self.filter)
         if not since and self.entries:self.versions.setCurrentRow(0)
+        self.hide_at_start=Q.QCheckBox('Nu mai afișa automat la pornire')
+        self.hide_at_start.setChecked(not self.settings.value('updates/show_history',True,type=bool))
+        self.hide_at_start.setToolTip('Se aplică și versiunilor viitoare. Poți redeschide istoricul din Instrumente și debifa această opțiune.')
+        self.hide_at_start.toggled.connect(self.set_hide_at_start)
+        layout.addWidget(self.hide_at_start)
         close=Q.QPushButton('Continuă'); close.clicked.connect(self.accept); layout.addWidget(close)
+
+    def set_hide_at_start(self,hidden):
+        self.settings.setValue('updates/show_history',not hidden)
+        self.settings.sync()
 
     def show_entry(self,index):
         if index>=0:self.text.setMarkdown(release_notes(self.entries[index]['version']))
@@ -87,14 +97,14 @@ class UpdateController(QtCore.QObject):
         last=self.settings.value('updates/last_seen','')
         try: newer=not last or version_tuple(__version__)>version_tuple(last)
         except ValueError:newer=True; last=''
-        if newer:
-            self.history_dialog=HistoryDialog(self.workspace,since=last or None)
+        if newer and self.settings.value('updates/show_history',True,type=bool):
+            self.history_dialog=HistoryDialog(self.workspace,since=last or None,settings=self.settings)
             self.history_dialog.accepted.connect(lambda:self.settings.setValue('updates/last_seen',__version__))
             self.history_dialog.show()
         if self.settings.value('updates/check_start',True,type=bool):self.check()
 
     def show_history(self):
-        self.history_dialog=HistoryDialog(self.workspace); self.history_dialog.show()
+        self.history_dialog=HistoryDialog(self.workspace,settings=self.settings); self.history_dialog.show()
 
     def show(self):
         if self.dialog is None:self.dialog=UpdateDialog(self,self.workspace)

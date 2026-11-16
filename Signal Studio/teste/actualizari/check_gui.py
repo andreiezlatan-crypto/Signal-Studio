@@ -38,6 +38,34 @@ def check():
             h.grab().save(str(out/'history.png'));h.accept();app.processEvents()
             assert settings.value('updates/last_seen')==__version__
             controller.history_dialog=None;controller.startup();assert controller.history_dialog is None
+            # Persist popup suppression even when closing with X/reject, then
+            # restore a new controller as on a later launch/new version.
+            controller.show_history();h=controller.history_dialog;app.processEvents()
+            assert not h.hide_at_start.isChecked()
+            h.hide_at_start.setChecked(True)
+            h.grab().save(str(out/'history_startup_preference.png'))
+            h.reject()
+            settings.setValue('updates/last_seen','0.0.0');settings.sync()
+            reopened=QtCore.QSettings(str(root/'updates.ini'),QtCore.QSettings.IniFormat)
+            assert not reopened.value('updates/show_history',True,type=bool)
+            reopened.setValue('updates/check_start',True)
+            restarted=UpdateController(w,reopened,root/'restart-cache')
+            try:
+                with patch.object(restarted,'check') as check_updates:
+                    restarted.startup();check_updates.assert_called_once()
+                assert restarted.history_dialog is None
+                restarted.show_history();app.processEvents()
+                assert restarted.history_dialog.isVisible()
+                assert restarted.history_dialog.hide_at_start.isChecked()
+                restarted.history_dialog.hide_at_start.setChecked(False)
+                restarted.history_dialog.reject();restarted.history_dialog=None
+                with patch.object(restarted,'check') as check_updates:
+                    restarted.startup();check_updates.assert_called_once()
+                assert restarted.history_dialog is not None and restarted.history_dialog.isVisible()
+                restarted.history_dialog.accept()
+            finally:
+                restarted.shutdown()
+                if restarted.history_dialog:restarted.history_dialog.close()
             controller.show();app.processEvents()
             with patch('signalstudio.update_ui.check_latest',side_effect=OSError('offline')):
                 controller.check();settle(controller)

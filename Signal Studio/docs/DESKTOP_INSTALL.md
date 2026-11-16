@@ -57,6 +57,8 @@ Choose the update behavior:
 
 Downloads are checked against the release's SHA-256 information. Save your session before updating; the application also creates a recovery snapshot during the update flow. **Tools → Version history** and the [changelog](CHANGELOG.md) describe each version.
 
+In the version-history popup, select **Don't show automatically at startup** to suppress it for subsequent launches and future versions. The choice is saved immediately, including when you close the window with its close button. You can still open **Tools → Version history** manually and uncheck the option to restore automatic display for unseen versions. Update checking and update notifications use their own settings.
+
 ## Troubleshooting
 
 | Symptom | Check |

@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.22.4** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
+**1.22.5** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
 
 Distribuție desktop: Windows Setup.exe și macOS DMG, construite de [workflow-ul de release](../.github/workflows/release.yml). Descărcări: [GitHub Releases](https://github.com/andreiezlatan-crypto/Signal-Studio/releases). Disponibilitatea installerelor este determinată de release-urile publicate, nu de existența codului din repository.
 
