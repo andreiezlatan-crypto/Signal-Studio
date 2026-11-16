@@ -39,7 +39,30 @@ raise RuntimeError('diagnostic test failure')
             self.assertTrue((folder/'logs/fatal-crash.log').is_file())
 
     def test_empty_workspace_import_does_not_load_full_scipy_signal(self):
-        result=subprocess.run([sys.executable,'-c',"import sys;from signalstudio.signal_studio import Studio;assert 'scipy.signal' not in sys.modules"],capture_output=True,text=True,timeout=30)
+        # Exercise the real startup environment before scientific/GUI imports.
+        # Fresh hosted runners may need a first-time font scan and native-library
+        # loading. This checks deferred imports, not a 30-second speed budget.
+        code="""
+import faulthandler
+import sys
+from signalstudio.runtime_diagnostics import start
+start()
+faulthandler.dump_traceback_later(60, repeat=True)
+try:
+    from signalstudio.signal_studio import Studio
+    assert 'scipy.signal' not in sys.modules, 'scipy.signal loaded before PLL/eye analysis'
+finally:
+    faulthandler.cancel_dump_traceback_later()
+"""
+        with TemporaryDirectory() as directory:
+            env=dict(os.environ,SIGNAL_STUDIO_LOG_DIR=str(Path(directory)/'logs'),
+                     MPLCONFIGDIR=str(Path(directory)/'matplotlib'),QT_QPA_PLATFORM='offscreen')
+            try:
+                result=subprocess.run([sys.executable,'-c',code],env=env,capture_output=True,text=True,timeout=180)
+            except subprocess.TimeoutExpired as exc:
+                trace=exc.stderr or b''
+                if isinstance(trace,bytes):trace=trace.decode('utf-8',errors='replace')
+                self.fail(f'Workspace import stalled for 180 seconds. Child stacks:\n{trace}')
         self.assertEqual(result.returncode,0,result.stderr)
 
 

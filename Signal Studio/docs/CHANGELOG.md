@@ -9,6 +9,7 @@
 - Stilurile identice sunt reutilizate, iar controalele deja stilizate nu mai declanșează reaplicarea globală a aspectului numai pentru că sunt afișate din nou. Fontul interfeței pornește de la fontul sistemului.
 - Cache Matplotlib într-un director local stabil al utilizatorului. Loguri pentru etapele pornirii, excepții Python și urme de erori fatale, plus Instrumente → Deschide logurile aplicației. Erorile de import sunt înregistrate; lipsa memoriei primește un mesaj explicit.
 - Măsurători locale separate pentru detectarea CSV și pornirea din surse; acestea nu sunt prezentate drept măsurători native ale installerului Windows. Build-urile native exportă timpii de pornire în verificarea smoke-test.
+- Verificarea importurilor amânate folosește inițializarea reală a aplicației și un cache Matplotlib temporar gol. Timeout de 180 s pentru prima încărcare pe runner-ele CI, cu urme ale stivei dacă importul se blochează; verificarea că scipy.signal rămâne neîncărcat este păstrată.
 
 ## 1.22.5 — 2026-11-16
 
