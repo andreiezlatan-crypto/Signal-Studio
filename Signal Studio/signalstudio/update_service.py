@@ -101,9 +101,10 @@ def check_latest(current, opener=github_open, token=None, private=False):
         with opener(request, timeout=12, context=tls_context()) as response: raw = response.read(2*1024*1024+1)
     except HTTPError as error:
         if error.code == 404:
-            if private:raise ValueError('Repository privat: autentifică un cont care are acces. Un răspuns 404 poate indica și lipsa unui release.') from None
+            if private:raise ValueError('Release inaccesibil în repository-ul privat (HTTP 404). Verifică existența unui release publicat și accesul contului / GitHub App la repository.') from None
             return None
-        if error.code in (401,403):raise ValueError('GitHub a refuzat accesul. Verifică tokenul și accesul contului la repository.') from None
+        if error.code==401:raise ValueError('GitHub nu mai acceptă autentificarea (HTTP 401). Conectează-te din nou dacă eroarea persistă.') from None
+        if error.code==403:raise ValueError('GitHub a refuzat accesul la release (HTTP 403). Verifică permisiunile GitHub App și eventualele limite de acces API.') from None
         raise
     if len(raw) > 2*1024*1024: raise ValueError('Răspuns GitHub prea mare.')
     return parse_release(json.loads(raw), current)

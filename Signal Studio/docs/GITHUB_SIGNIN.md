@@ -36,6 +36,8 @@ The bundled public Client ID is `Iv23liESAO71t3Rhuxzi`, supplied by the reposito
 
 The UI offers code copying, reopening the browser and cancellation. Denied or expired codes require a fresh connection attempt. If secure storage fails, sign-in continues for the current process and reports that limitation. Expiring access tokens are refreshed before checks/downloads; revoked or expired refresh tokens require sign-in again.
 
+Checking releases does not sign the user out. If saving a rotated token to the OS credential store fails, the new token pair remains in memory and checking/downloading can continue. A warning explains that the latest credentials may last only for this process; another check retries storage. An HTTP 403/404 release error does not itself clear the local account or start a new device-code flow.
+
 **Disconnect** removes locally stored GitHub credentials. To revoke authorization on GitHub too, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Disconnecting locally does not revoke other installations or other users.
 
 ## Troubleshooting

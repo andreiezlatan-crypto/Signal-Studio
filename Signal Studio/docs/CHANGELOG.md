@@ -1,5 +1,14 @@
 # Version history / Istoric versiuni
 
+## 1.22.3 — 2026-11-16
+
+### Păstrarea autentificării la verificarea actualizărilor
+
+- Tokenurile reînnoite sunt păstrate în memorie înainte de salvarea în Keychain / Windows Credential Manager. O eroare de salvare nu mai abandonează perechea nouă de tokenuri și nu blochează verificarea sau descărcarea; contul rămâne disponibil în sesiunea curentă, cu avertizare și reîncercarea salvării la verificarea următoare.
+- Autentificarea restaurată este păstrată și când verificarea release-ului eșuează. Verifică acum nu șterge credentialele și nu pornește o nouă autorizare cu cod.
+- Acțiunea explicită de ieșire din cont are un handler separat, fără suprascrierea metodei Qt QObject.disconnect. Mesajele pentru HTTP 401, 403 și 404 disting autentificarea refuzată de permisiuni sau lipsa unui release.
+- Verificări GUI cu apăsări repetate pe Verifică, erori de rețea, refresh cu salvare eșuată și restaurarea contului. Pipeline-ul Windows include și citirea/scrierea unui record OAuth de test în Credential Manager; verificarea nativă Windows este separată de rulările locale macOS.
+
 ## 1.22.2 — 2026-11-16
 
 ### Identificarea versiunii active

@@ -112,11 +112,24 @@ class UpdateController(QtCore.QObject):
             login=oauth_credential('read')
             self.login_remember=login is not None
         if login is not None:
-            fresh=github_signin.refresh(login)
-            if fresh is not login and self.login_remember:oauth_credential('write',fresh)
-            self.login=fresh;token=fresh.access_token
+            token=self.refresh_login(login)
         else:token=self.token or (None if self.ignore_stored else read_token())
+        self.token=token
         return check_latest(__version__,token=token,private=True),token
+
+    def refresh_login(self,login):
+        # GitHub invalidates old credentials when rotating refresh tokens.
+        # Adopt the new pair BEFORE touching the OS store or fetching releases;
+        # a failed vault write must not discard the only valid pair.
+        self.login=login;self.token=login.access_token
+        fresh=github_signin.refresh(login)
+        self.login=fresh;self.token=fresh.access_token
+        if self.login_remember and (fresh is not login or self.auth_warning):
+            try:
+                oauth_credential('write',fresh);self.auth_warning=''
+            except Exception:
+                self.auth_warning=' · Autentificarea nouă este păstrată în sesiunea curentă; salvarea în Keychain / Credential Manager a eșuat. Reîncearcă verificarea înainte de închiderea aplicației.'
+        return self.token
 
     def github_signin(self,remember=True):
         if self.busy:return
@@ -161,7 +174,7 @@ class UpdateController(QtCore.QObject):
             return self.authenticated_check()
         self.future=self.executor.submit(work);self.timer.start();self.changed.emit()
 
-    def disconnect(self):
+    def sign_out(self):
         if self.busy:return
         self.operation='disconnect';self.token=None;self.login=None;self.ignore_stored=True
         self.status='Se șterge autentificarea locală…'
@@ -176,9 +189,7 @@ class UpdateController(QtCore.QObject):
         def progress(done,total):self.events.put(f'Descărcare: {done*100/total:.0f}%')
         def work():
             if self.login is not None:
-                fresh=github_signin.refresh(self.login)
-                if fresh is not self.login and self.login_remember:oauth_credential('write',fresh)
-                self.login=fresh;self.token=fresh.access_token
+                self.refresh_login(self.login)
             return download_release(self.release,self.cache,progress=progress,cancelled=self.cancelled,token=self.token)
         self.future=self.executor.submit(work)
         self.timer.start(); self.changed.emit()
@@ -281,7 +292,7 @@ class UpdateDialog(Q.QDialog):
         self.token=Q.QLineEdit();self.token.setEchoMode(Q.QLineEdit.Password);self.token.setPlaceholderText('Token GitHub personal');auth_row.addWidget(self.token,1)
         self.connect=Q.QPushButton('Conectează');auth_row.addWidget(self.connect)
         self.remember=Q.QCheckBox('Păstrează în Keychain / Windows Credential Manager');self.remember.setChecked(True);form.addWidget(self.remember)
-        self.connect.clicked.connect(self.authorize);self.disconnect.clicked.connect(controller.disconnect)
+        self.connect.clicked.connect(self.authorize);self.disconnect.clicked.connect(controller.sign_out)
         self.start=Q.QCheckBox('Verifică actualizările la pornire')
         self.start.setChecked(controller.settings.value('updates/check_start',True,type=bool)); layout.addWidget(self.start)
         self.start.toggled.connect(lambda on:controller.settings.setValue('updates/check_start',on))

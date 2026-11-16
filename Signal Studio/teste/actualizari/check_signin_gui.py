@@ -66,7 +66,7 @@ def check():
             # Neither access token nor refresh token goes into normal settings.
             settings.sync();text=(root/'updates.ini').read_text() if (root/'updates.ini').exists() else ''
             assert TOKEN not in text and REFRESH not in text
-            controller.disconnect();wait(lambda:not controller.busy)
+            controller.sign_out();wait(lambda:not controller.busy)
             assert controller.login is None and controller.token is None
             store.assert_any_call('delete');pat.assert_any_call('delete')
             assert dialog.github_connect.isEnabled()

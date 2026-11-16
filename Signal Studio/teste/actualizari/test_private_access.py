@@ -70,5 +70,20 @@ class PrivateReleaseTests(unittest.TestCase):
         finally:_windows('delete',service=service)
         self.assertIsNone(_windows('read',service=service))
 
+    @unittest.skipUnless(sys.platform=='win32','Windows Credential Manager requires native Windows')
+    def test_windows_native_oauth_record_roundtrip(self):
+        import uuid
+        from signalstudio.github_signin import Login
+        from .test_signin import CLIENT,TOKEN,REFRESH
+        service='SignalStudio.Test.OAuth.'+uuid.uuid4().hex
+        login=Login(CLIENT,TOKEN,REFRESH,1800000000,'invited-user')
+        record='sslogin_'+login.serialize().encode('utf-8').hex()
+        try:
+            _windows('write',record,service)
+            restored=_windows('read',service=service)
+            self.assertEqual(Login.parse(bytes.fromhex(restored[8:]).decode('utf-8')),login)
+        finally:_windows('delete',service=service)
+        self.assertIsNone(_windows('read',service=service))
+
 
 if __name__=='__main__':unittest.main()
