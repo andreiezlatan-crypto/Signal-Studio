@@ -52,7 +52,11 @@ class AppSettingsDialog(Q.QDialog):
             button.clicked.connect(lambda checked=False,s=size,i=icons,c=compact:self.appearance_preset(s,i,c))
         reset=Q.QPushButton('Reseteaza aspectul');form.addRow(reset);reset.clicked.connect(self.reset_appearance)
         docs=Q.QGroupBox('Documentatie si versiuni');rows=Q.QVBoxLayout(docs);outer.addWidget(docs)
-        for label,glyph,filename in [('Ghid de instalare','import','docs/INSTALL.md'),('Istoric versiuni','report','docs/CHANGELOG.md'),
+        updates=getattr(Q.QApplication.instance(),'studio_updates',None)
+        if updates is not None:
+            for label,callback in [('Actualizări aplicație',updates.show),('Istoric versiuni / Ce este nou',updates.show_history)]:
+                button=Q.QPushButton(label);rows.addWidget(button);button.clicked.connect(callback)
+        for label,glyph,filename in [('Ghid de instalare','import','docs/INSTALL.md'),
                                     ('Ghid de utilizare (English)','help','docs/USER_GUIDE.en.md')]:
             button=Q.QPushButton(label);button.setIcon(icon(glyph));rows.addWidget(button)
             button.clicked.connect(lambda checked=False,name=filename:QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(PROJECT_ROOT/name))))

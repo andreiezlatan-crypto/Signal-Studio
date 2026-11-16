@@ -1,5 +1,22 @@
 # Version history / Istoric versiuni
 
+## 1.20.0 — 2026-11-16
+
+### Funcții noi
+
+- Installer desktop Windows pentru utilizatorul curent, cu scurtături și dezinstalare, și aplicație macOS în DMG. Build-urile native includ Python și bibliotecile; nu necesită Python instalat separat.
+- Verificare GitHub Releases în fundal și setări pentru notificare, descărcare automată sau instalare la următoarea pornire. Installerul este verificat SHA-256 și este ales după sistem și arhitectură.
+- Istoric integrat cu căutare, bazat pe toate versiunile deja documentate. La prima deschidere a unei versiuni apare Ce este nou; după un salt de versiuni sunt disponibile și schimbările intermediare.
+- Export și instalare păstrează sesiunile/datele separat de aplicație. Instalarea update-ului salvează recuperarea sesiunii încărcate înainte de închidere; macOS păstrează copia aplicației precedente.
+- Workflow GitHub Actions: build și verificări native Windows/macOS ARM64/Intel, apoi publicarea unui release complet cu note și checksum-uri. O versiune deja publicată nu se suprascrie.
+
+### Corecții și limite de distribuție
+
+- Setările nu mai trimit utilizatorul la un fișier Markdown extern pentru istoricul versiunilor.
+- Versiunile vechi păstrează descrierile și datele deja documentate; nu sunt prezentate retroactiv drept release-uri GitHub publicate.
+- La lipsa conexiunii, aplicația continuă să funcționeze. Rularea din surse permite verificare/descărcare; instalarea automată necesită distribuția desktop instalată.
+- Publicarea release-ului, semnarea/notarizarea și rezultatele verificărilor native sunt evidențe separate de implementarea workflow-ului. Pachetul macOS bootstrap opțional necesită Internet la prima pornire și este etichetat separat de build-ul nativ autonom.
+
 ## 1.19.0 — 2026-11-16
 
 - Masurat vs. simulat include canalele eye Population, anterior excluse din lista. Suprapus si Separat folosesc aceleasi scari X/Y si tensiunile originale, cu Vpp pentru fiecare canal. Intensitatea relativa de desen nu normalizeaza tensiunea. Diferenta numerica/RMSE de waveform nu este aplicata histogramelor 2D.

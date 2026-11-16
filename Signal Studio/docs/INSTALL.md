@@ -1,5 +1,7 @@
 # Instalare si pornire / Installation
 
+Pentru distribuția desktop cu installer Windows/macOS și actualizări GitHub, vezi [Distribuție și actualizări](RELEASING.md). Instrucțiunile de mai jos rămân pentru rularea proiectului din surse.
+
 ## Pornire obisnuita
 
 1. Copiaza sau extrage **intregul proiect** intr-un folder in care ai drept de scriere, de exemplu Desktop sau Documents.

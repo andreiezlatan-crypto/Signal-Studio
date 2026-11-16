@@ -1,0 +1,117 @@
+name: Build and release Signal Studio
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['Signal Studio/**', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: signalstudio-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: Signal Studio
+        shell: bash
+        run: |
+          version=$(python scripts/release_metadata.py)
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then python scripts/release_metadata.py --tag "${GITHUB_REF#refs/tags/}"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            echo "Release v$version exists. Bump version.py and CHANGELOG.md for the next update."
+          else
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: Signal Studio
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: Signal Studio/requirements-lock.txt
+      - run: python -m pip install -r requirements-lock.txt pyinstaller==6.22.3
+      - run: python -m unittest discover -s teste/actualizari -p "test_*.py"
+      - run: python -m teste.actualizari.check_gui
+      - run: python scripts/build_desktop.py
+      - name: Smoke-test installed-format executable
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then binary='dist/native/SignalStudio/SignalStudio.exe'; else binary='dist/native/Signal Studio.app/Contents/MacOS/SignalStudio'; fi
+          "$binary" --self-test --result "$PWD/dist/smoke.json"
+          python -c "import json,pathlib; p=json.loads(pathlib.Path('dist/smoke.json').read_text()); assert p['docs'] and p['languages'] and p['history']>0; print(p)"
+      - name: Windows installer roundtrip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*-setup.exe | Select-Object -First 1
+          $target = Join-Path $env:RUNNER_TEMP 'Signal Studio install test'
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$target+'"') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Installer failed' }
+          $p = Start-Process (Join-Path $target 'SignalStudio.exe') -ArgumentList '--self-test','--result',('"'+$target+'\smoke.json"') -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path (Join-Path $target 'smoke.json'))) { throw 'Installed executable failed' }
+          $p = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Uninstaller failed' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.runner }}
+          path: |
+            Signal Studio/dist/*.exe
+            Signal Studio/dist/*.dmg
+            Signal Studio/dist/*.pkg
+            Signal Studio/dist/*.zip
+            Signal Studio/dist/smoke.json
+          if-no-files-found: error
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Assemble release
+        working-directory: Signal Studio
+        run: |
+          python scripts/build_desktop.py --source-only --output ../release-assets
+          python scripts/release_metadata.py --notes ../release-notes.md
+      - name: Publish complete release
+        shell: bash
+        run: |
+          gh release create "v$VERSION" release-assets/*.exe release-assets/*.dmg release-assets/*.pkg release-assets/*.zip release-assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Signal Studio $VERSION" --notes-file release-notes.md --draft
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -2357,6 +2357,12 @@ def main(smoke_test=False):
     app.setOrganizationName('SignalStudio');app.setWindowIcon(icon('signal','#64dce4',64))
     from .studio_workspace import StudioWorkspaceWindow
     studio=StudioWorkspaceWindow(Studio);studio.show()
+    if not smoke_test:
+        from .update_ui import UpdateController
+        app.studio_updates=UpdateController(studio)
+        QtCore.QTimer.singleShot(1000,app.studio_updates.startup)
+        studio.productivity.menu.addAction('Actualizări aplicație…',app.studio_updates.show)
+        studio.productivity.menu.addAction('Istoric versiuni / Ce este nou…',app.studio_updates.show_history)
     if smoke_test:QtCore.QTimer.singleShot(1500,app.quit)
     return app.exec()
 
