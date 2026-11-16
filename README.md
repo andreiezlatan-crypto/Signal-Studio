@@ -52,7 +52,7 @@ Measurements and estimation limits are documented in the [user guide](Signal%20S
 
 ## Updates and version history
 
-Use **Tools → Application updates** to check for releases and select notification, automatic download or installation at the next launch. Private-repository updates require your own GitHub read access; credentials can be stored in the operating system credential manager.
+Use **Tools → Application updates** to check for releases and select notification, automatic download or installation at the next launch. **Connect with GitHub** authorizes your invited account through a short code in the browser; credentials can be stored in the operating system credential manager. The repository owner must complete the [one-time GitHub App setup](Signal%20Studio/docs/GITHUB_SIGNIN.md) before distributing a build with browser sign-in enabled.
 
 **Tools → Version history** shows changes inside the app. The same release notes are maintained in the [changelog](Signal%20Studio/docs/CHANGELOG.md).
 

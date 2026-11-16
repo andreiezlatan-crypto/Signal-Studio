@@ -115,6 +115,7 @@ For example, on macOS:
 ```sh
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.comparatie_eye.check_configured
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.actualizari.check_gui
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m teste.actualizari.check_signin_gui
 ```
 
 On Windows, set `QT_QPA_PLATFORM` as above and invoke the same modules with `.venv\Scripts\python.exe`. Remove the offscreen setting when checking actual window behavior. Offscreen checks do not establish that native installers, platform dialogs or AEDT integration work on the target system.
@@ -141,3 +142,5 @@ Keep checks in `teste/<category>/`, generated results in `teste/rezultate/<categ
 Native installers must be built on the target operating system. The release workflow uses Python 3.13 and PyInstaller 6.22.3; the Windows installer additionally uses Inno Setup 6. You do not need these packaging tools to run or develop the source application.
 
 Follow [RELEASING.md](RELEASING.md) for local build commands, signing limitations, artifact names, GitHub Actions and publication. For a new application version, update `signalstudio/version.py`, `docs/CHANGELOG.md`, the application README and the relevant guides together. A successful source run does not establish a successful native Windows or macOS installer test.
+
+Browser sign-in uses a registered GitHub App. Follow [one-time GitHub sign-in setup](GITHUB_SIGNIN.md) and configure its public Client ID in `assets/github_app.json` before distributing a release with this feature. Local protocol/UI checks mock GitHub and the OS credential store; they do not prove real account authorization.

@@ -1,12 +1,12 @@
 # Signal Studio
 
-**1.21.0** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
+**1.22.0** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
 
 Distribuție desktop: Windows Setup.exe și macOS DMG, construite de [workflow-ul de release](../.github/workflows/release.yml). Descărcări: [GitHub Releases](https://github.com/andreiezlatan-crypto/Signal-Studio/releases). Disponibilitatea installerelor este determinată de release-urile publicate, nu de existența codului din repository.
 
 Actualizări și istoric: **Instrumente → Actualizări aplicație** / **Istoric versiuni**, disponibile și în Setări aplicație. Verificarea la pornire este activă implicit; poți alege notificare, descărcare automată sau instalare la următoarea pornire. [Construire și publicare](docs/RELEASING.md).
 
-Repository-ul rămâne privat. Utilizatorii invitați descarcă installerul după autentificarea în GitHub și configurează în aplicație propriul acces de citire pentru update-uri. Credentialul poate fi păstrat în Keychain / Windows Credential Manager; nu este inclus în installer sau sesiuni.
+Repository-ul rămâne privat. Utilizatorii invitați pot folosi **Conectează-te cu GitHub** din fereastra de actualizări: confirmă codul în browser, fără crearea manuală a unui token. Autentificarea și reînnoirea ei pot fi păstrate în Keychain / Windows Credential Manager. Proprietarul trebuie să înregistreze o dată GitHub App și să configureze Client ID-ul public înainte de distribuție: [Configurare conectare GitHub](docs/GITHUB_SIGNIN.md).
 
 Deschide fisierul potrivit prin dublu click:
 

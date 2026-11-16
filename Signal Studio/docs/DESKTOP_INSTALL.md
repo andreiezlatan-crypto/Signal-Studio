@@ -45,9 +45,9 @@ Import a CSV or Touchstone file, select a channel, then choose its view and sett
 
 ## Updates for a private repository
 
-Open **Tools → Application updates**. Configure your own GitHub token with permission to read this repository's releases and assets. Where supported for your account and collaborator relationship, limit a fine-grained token to this repository with read access to contents. GitHub restricts fine-grained tokens for some outside-collaborator access; see the [private-access guidance](RELEASING.md) for token selection. Organization policies may require additional authorization.
+Open **Tools → Application updates → Connect with GitHub**. Copy the short code shown by Signal Studio, enter it in the GitHub page opened in your browser, and authorize with the account invited to this repository. No manually created token is needed. The owner must first complete the [one-time GitHub App setup](GITHUB_SIGNIN.md); an unconfigured build shows a setup message.
 
-Credentials can be kept in memory or stored using macOS Keychain / Windows Credential Manager. They are not embedded in the installer or saved sessions. Do not share a token with other users.
+Credentials can be kept in memory or stored using macOS Keychain / Windows Credential Manager. Expiring device-flow credentials are refreshed automatically. They are not embedded in the installer or saved sessions. The advanced personal-token option remains available for managed installations. See [private-access guidance](RELEASING.md) for token selection.
 
 Choose the update behavior:
 

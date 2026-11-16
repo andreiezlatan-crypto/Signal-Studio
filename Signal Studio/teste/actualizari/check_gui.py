@@ -26,6 +26,8 @@ def check():
         settings.setValue('updates/check_start',False)
         controller=UpdateController(w,settings,root/'cache')
         token_reader=patch('signalstudio.update_ui.read_token',return_value=None);token_reader.start()
+        oauth_store=patch('signalstudio.update_ui.oauth_credential',return_value=None);oauth_store.start()
+        token_store=patch('signalstudio.update_ui.credential');token_store.start()
         try:
             controller.startup();app.processEvents()
             h=controller.history_dialog;assert h is not None and len(h.entries)>35
@@ -70,6 +72,7 @@ def check():
         finally:
             controller.shutdown()
             token_reader.stop()
+            oauth_store.stop();token_store.stop()
             if controller.dialog:controller.dialog.close()
             if controller.history_dialog:controller.history_dialog.close()
             w.close();app.processEvents()

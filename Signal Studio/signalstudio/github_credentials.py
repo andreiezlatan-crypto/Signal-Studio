@@ -16,6 +16,14 @@ def validate_token(token):
     return token
 
 
+def validate_secret(value):
+    if isinstance(value,str) and value.startswith('sslogin_') and len(value)<16384:
+        from .github_signin import Login
+        Login.parse(bytes.fromhex(value[8:]).decode('utf-8'))
+        return value
+    return validate_token(value)
+
+
 def _mac(action,token=None,service=SERVICE):
     if action=='read':
         result=subprocess.run(['/usr/bin/security','find-generic-password','-s',service,'-a','GitHub','-w'],capture_output=True,text=True,timeout=20)
@@ -27,7 +35,7 @@ def _mac(action,token=None,service=SERVICE):
         if result.returncode not in (0,44):raise RuntimeError('Keychain nu a permis ștergerea credentialului GitHub.')
         return
     # The secret is passed on stdin, never in process arguments or a shell.
-    token=validate_token(token)
+    token=validate_secret(token)
     result=subprocess.run(['/usr/bin/security','-i'],input=f'add-generic-password -U -s {service} -a GitHub -w {token}\nquit\n',
                           capture_output=True,text=True,timeout=30)
     if result.returncode or _mac('read',service=service)!=token:
@@ -55,7 +63,7 @@ def _windows(action,token=None,service=SERVICE):
     if action=='delete':
         if not api.CredDeleteW(service,1,0) and ctypes.get_last_error()!=1168:raise RuntimeError('Credential Manager nu a permis ștergerea tokenului.')
         return
-    value=validate_token(token).encode('utf-8');buffer=(ctypes.c_ubyte*len(value)).from_buffer_copy(value)
+    value=validate_secret(token).encode('utf-8');buffer=(ctypes.c_ubyte*len(value)).from_buffer_copy(value)
     item=Credential();item.Type=1;item.TargetName=service;item.UserName='GitHub'
     item.CredentialBlobSize=len(value);item.CredentialBlob=buffer;item.Persist=2
     if not api.CredWriteW(ctypes.byref(item),0):raise RuntimeError('Tokenul nu a putut fi păstrat în Credential Manager.')
@@ -71,3 +79,17 @@ def credential(action,token=None):
 def read_token():
     value=os.environ.get('SIGNAL_STUDIO_GITHUB_TOKEN')
     return validate_token(value) if value else credential('read')
+
+
+def oauth_credential(action,login=None):
+    """Atomic token + refresh token record in a separate OS credential entry."""
+    from .github_signin import Login
+    # An encoded record remains one argument in macOS security's interactive
+    # command parser. JSON quotes/spaces must never be interpreted as commands.
+    value='sslogin_'+login.serialize().encode('utf-8').hex() if login is not None else None
+    service=SERVICE+'.DeviceLogin'
+    if sys.platform=='darwin':result=_mac(action,value,service)
+    elif sys.platform=='win32':result=_windows(action,value,service)
+    elif action=='read':return None
+    else:raise RuntimeError('Stocarea securizată este disponibilă pe Windows și macOS.')
+    return Login.parse(bytes.fromhex(result[8:]).decode('utf-8')) if action=='read' and result else None

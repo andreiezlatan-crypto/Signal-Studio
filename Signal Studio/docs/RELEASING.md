@@ -11,6 +11,10 @@ Repository: https://github.com/andreiezlatan-crypto/Signal-Studio
 
 ## În aplicație
 
+Din versiunea 1.22, **Conectează-te cu GitHub** folosește un cod scurt confirmat în browser. Înainte de distribuție, proprietarul înregistrează o GitHub App cu Device Flow, Contents read-only, instalată numai pe Signal-Studio, și adaugă Client ID-ul public în `assets/github_app.json`. [Configurarea completă](GITHUB_SIGNIN.md). Identificatorul nu este un secret; nu se distribuie client secret sau chei private. Configurația goală arată explicit că înregistrarea nu a fost încă finalizată.
+
+Credentialele de acces și refresh sunt păstrate opțional în Keychain / Credential Manager. Reînnoirea tokenurilor emise prin device flow nu necesită client secret. Anularea și expirarea codului permit o nouă încercare. Deconectează șterge credentialele locale; revocarea din GitHub se face separat în Authorized GitHub Apps. Opțiunea de token personal de mai jos rămâne în secțiunea Avansat.
+
 Instrumente → Actualizări aplicație și Setări aplicație → Documentație și versiuni deschid aceeași fereastră. Modurile sunt:
 
 1. Doar notificare: verifică versiunea stabilă publicată; alegi descărcarea și instalarea.

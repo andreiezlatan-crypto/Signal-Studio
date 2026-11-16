@@ -1314,5 +1314,11 @@
   "Păstrează setările din aplicație": "Keep application settings",
   "Scări comune după graficul A": "Common scales from graph A",
   "Aliniază începutul ferestrelor": "Align window starts",
-  "Preia din nou setările": "Refresh settings from graphs"
+  "Preia din nou setările": "Refresh settings from graphs",
+  "Conectează-te cu GitHub": "Connect with GitHub",
+  "Anulează conectarea": "Cancel sign-in",
+  "Copiază codul": "Copy code",
+  "Deschide GitHub": "Open GitHub",
+  "Avansat: token personal": "Advanced: personal token",
+  "Conectează-te în browser cu contul GitHub invitat în repository. Introdu codul afișat aici și confirmă accesul; nu trebuie să creezi un token personal.": "Sign in through your browser with the GitHub account invited to the repository. Enter the code shown here and approve access; you do not need to create a personal token."
 }

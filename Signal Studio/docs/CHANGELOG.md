@@ -1,5 +1,15 @@
 # Version history / Istoric versiuni
 
+## 1.22.0 — 2026-11-16
+
+### Conectare GitHub pentru actualizări private
+
+- Buton Conectează-te cu GitHub: afișează un cod scurt și deschide browserul pentru autorizarea contului invitat. Utilizatorii nu mai trebuie să creeze și să copieze manual un token personal.
+- GitHub App cu Contents read-only, instalată pe repository-ul selectat. Device Flow nu include client secret sau chei private în aplicație. Proprietarul configurează o singură dată Client ID-ul public; fără acesta, interfața afișează cerința de configurare.
+- Autentificarea și tokenul de refresh sunt păstrate opțional în Keychain / Windows Credential Manager. Tokenurile expirabile se reînnoiesc înainte de verificarea și descărcarea actualizărilor.
+- Copiere cod, redeschidere browser, anulare, reîncercare și afișarea contului conectat. Contul și accesul la repository sunt verificate înaintea adoptării autentificării. Tokenul personal rămâne disponibil în secțiunea Avansat.
+- Testele transportului și interfeței folosesc răspunsuri simulate și nu accesează credentialele reale. Autorizarea reală și release-urile private necesită verificare cu înregistrarea GitHub App finalizată.
+
 ## 1.21.0 — 2026-11-16
 
 ### Comparație cu setările din aplicație
