@@ -17,10 +17,12 @@ a=Analysis([str(root/'packaging/desktop_entry.py')],pathex=[str(root)],binaries=
     excludes=['tkinter','PyQt5','PyQt6','PySide2','pytest'],noarchive=False)
 pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='SignalStudio',debug=False,
+    icon=str(root/'assets/icons/signalstudio.ico') if sys.platform=='win32' else None,
     bootloader_ignore_signals=False,strip=False,upx=False,console=False,
     codesign_identity=os.environ.get('SIGNAL_STUDIO_CODESIGN_IDENTITY') or None)
 coll=COLLECT(exe,a.binaries,a.datas,strip=False,upx=False,name='SignalStudio')
 if sys.platform=='darwin':
     app=BUNDLE(coll,name='Signal Studio.app',bundle_identifier='com.signalstudio.desktop',version=version,
+        icon=str(root/'assets/icons/signalstudio.icns'),
         info_plist={'CFBundleName':'Signal Studio','CFBundleShortVersionString':version,'CFBundleVersion':version,
             'NSHighResolutionCapable':True})

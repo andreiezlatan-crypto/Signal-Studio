@@ -2356,10 +2356,12 @@ class Studio(Q.QMainWindow):
 
 
 def main(smoke_test=False):
+    from .desktop_identity import configure_desktop_identity,application_icon
+    configure_desktop_identity()
     app=Q.QApplication(sys.argv)
     from .version import __version__
     app.setApplicationName('Signal Studio');app.setApplicationVersion(__version__)
-    app.setOrganizationName('SignalStudio');app.setWindowIcon(icon('signal','#64dce4',64))
+    app.setOrganizationName('SignalStudio');app.setWindowIcon(application_icon())
     from .studio_workspace import StudioWorkspaceWindow
     studio=StudioWorkspaceWindow(Studio);studio.show()
     if not smoke_test:

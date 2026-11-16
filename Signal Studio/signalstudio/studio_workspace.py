@@ -191,6 +191,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
     def __init__(self,studio_factory,tools_directory=None):
         super().__init__();setup_native_theme();self.setStyleSheet(STYLESHEET+COMPACT)
         self.setWindowTitle(f"Signal Studio {__version__} — Signal Analysis Workspace");self.resize(1540,980)
+        from .desktop_identity import application_icon
+        self.setWindowIcon(application_icon())
         self.syncing=False;self.restoring=False;self.active=None;self.order=[1,2,3];self.maximized=None;self.focus_mode=False
         self.layout_sizes={};self.grid_maximized=False;self.current_grid_mode=LAYOUTS[0]
         self.closed=set()

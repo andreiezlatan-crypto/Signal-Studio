@@ -47,6 +47,8 @@ Istoricul din aplicație și notele GitHub sunt citite din același CHANGELOG. D
 
 ## Construire locală
 
+Pictograma nativă este în `assets/icons/`: SVG editabil, PNG pentru Qt, ICO pentru executabilul/installerul Windows și ICNS pentru bundle-ul macOS. După modificarea SVG, regenerează exporturile cu `.venv/bin/python scripts/build_icons.py` (Windows: `.venv\Scripts\python.exe scripts\build_icons.py`) și include-le în commit. Scările multiple sunt deja incluse în ICO/ICNS; nu este necesară regenerarea la fiecare build. Pictograma fișierului `.command` din Finder aparține lansatorului Terminal; aplicația `.app` construită are pictograma proprie. La verificarea unui update, relansează aplicația instalată; scurtăturile fixate anterior pot păstra pictograma veche până sunt eliminate și fixate din nou.
+
 Din folderul Signal Studio, cu Python 3.13 și dependențele proiectului:
 
 ```sh

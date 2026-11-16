@@ -17,6 +17,7 @@ OutputBaseFilename=SignalStudio-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assets\icons\signalstudio.ico
 UninstallDisplayIcon={app}\SignalStudio.exe
 CloseApplications=yes
 RestartApplications=no
@@ -28,8 +29,8 @@ Source: "{#BuildRoot}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
 [Icons]
-Name: "{group}\Signal Studio"; Filename: "{app}\SignalStudio.exe"
-Name: "{autodesktop}\Signal Studio"; Filename: "{app}\SignalStudio.exe"; Tasks: desktopicon
+Name: "{group}\Signal Studio"; Filename: "{app}\SignalStudio.exe"; IconFilename: "{app}\SignalStudio.exe"; AppUserModelID: "com.signalstudio.desktop"
+Name: "{autodesktop}\Signal Studio"; Filename: "{app}\SignalStudio.exe"; IconFilename: "{app}\SignalStudio.exe"; AppUserModelID: "com.signalstudio.desktop"; Tasks: desktopicon
 [Run]
 Filename: "{app}\SignalStudio.exe"; Description: "Launch Signal Studio"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\SignalStudio.exe"; Flags: nowait; Check: RestartAfterUpdate

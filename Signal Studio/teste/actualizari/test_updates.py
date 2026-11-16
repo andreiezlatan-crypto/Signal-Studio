@@ -50,6 +50,10 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(Path(lines[0]).resolve(),app.resolve())
             self.assertEqual(lines[1:],['-m','signalstudio'])
             self.assertTrue((target/'docs/CHANGELOG.md').is_file())
+            import plistlib
+            info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
+            self.assertEqual(info['CFBundleIconFile'],'signalstudio.icns')
+            self.assertTrue((app/'Contents/Resources'/info['CFBundleIconFile']).is_file())
 
     def test_release_platform_digest_and_downgrade_policy(self):
         r=release();payload=dict(tag_name='v9.0.0',body='Notes',assets=[dict(name=r.name,

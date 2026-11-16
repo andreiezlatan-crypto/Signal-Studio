@@ -68,7 +68,7 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then binary='dist/native/SignalStudio/SignalStudio.exe'; else binary='dist/native/Signal Studio.app/Contents/MacOS/SignalStudio'; fi
           "$binary" --self-test --result "$PWD/dist/smoke.json"
-          python -c "import json,pathlib; p=json.loads(pathlib.Path('dist/smoke.json').read_text()); assert p['docs'] and p['languages'] and p['history']>0; print(p)"
+          python -c "import json,pathlib; p=json.loads(pathlib.Path('dist/smoke.json').read_text()); assert p['docs'] and p['languages'] and p['icons'] and p['history']>0; print(p)"
       - name: Windows installer roundtrip
         if: runner.os == 'Windows'
         shell: pwsh

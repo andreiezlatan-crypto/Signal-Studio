@@ -1,5 +1,14 @@
 # Version history / Istoric versiuni
 
+## 1.22.4 — 2026-11-16
+
+### Pictograma aplicației pe Windows și macOS
+
+- Pictogramă Signal Studio proprie, cu sursă SVG și exporturi PNG 1024 px, ICO cu rezoluții multiple pentru Windows și ICNS pentru macOS.
+- Pictograma este configurată în executabilul Windows, installer și scurtăturile Start/Desktop, precum și în bundle-ul macOS, inclusiv varianta bootstrap. Aplicația Qt și fereastra principală folosesc aceeași resursă.
+- Identificator AppUserModelID stabil, comun procesului Windows și scurtăturilor instalate, pentru asocierea corectă în taskbar.
+- Verificarea installerelor include prezența resurselor de pictogramă. Aspectul în Explorer, Finder și Dock trebuie confirmat pe aplicațiile construite și instalate pe sistemele țintă.
+
 ## 1.22.3 — 2026-11-16
 
 ### Păstrarea autentificării la verificarea actualizărilor

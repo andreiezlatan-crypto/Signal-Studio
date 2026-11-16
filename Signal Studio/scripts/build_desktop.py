@@ -69,6 +69,8 @@ chmod +x "$launch"
     info={'CFBundleExecutable':'SignalStudio','CFBundleIdentifier':'com.signalstudio.desktop',
           'CFBundleName':'Signal Studio','CFBundlePackageType':'APPL','CFBundleShortVersionString':VERSION,
           'CFBundleVersion':VERSION,'NSHighResolutionCapable':True}
+    shutil.copy2(ROOT/'assets/icons/signalstudio.icns',app/'Contents/Resources/signalstudio.icns')
+    info['CFBundleIconFile']='signalstudio.icns'
     (app/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
     return app
 

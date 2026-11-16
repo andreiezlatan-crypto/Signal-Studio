@@ -19,7 +19,8 @@ if __name__=='__main__':
         import importlib.metadata
         payload=dict(version=__version__,history=len(history()),
             docs=(DOCS_DIR/'CHANGELOG.md').is_file(),languages=(ASSETS_DIR/'languages/en.json').is_file(),
+            icons=all((ASSETS_DIR/'icons'/name).is_file() for name in ('signalstudio.png','signalstudio.ico','signalstudio.icns')),
             dependencies={name:importlib.metadata.version(name) for name in ('numpy','scipy','matplotlib','pillow','PySide6')})
         Path(sys.argv[sys.argv.index('--result')+1]).write_text(json.dumps(payload,indent=2),encoding='utf-8')
-        assert payload['docs'] and payload['languages'] and payload['history']>0
+        assert payload['docs'] and payload['languages'] and payload['icons'] and payload['history']>0
     raise SystemExit(result)
