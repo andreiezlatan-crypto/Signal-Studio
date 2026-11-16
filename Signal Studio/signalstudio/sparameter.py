@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import csv
+from array import array
 import numpy as np
 
 
@@ -74,26 +75,58 @@ def load_touchstone(path):
                       tuple((row,col) for row in range(ports) for col in range(ports)), {})
 
 
+def _csv_header(handle,limit=65536):
+    """Bound detection reads even for files with an oversized/blank first line."""
+    remaining=limit
+    while remaining>0:
+        line=handle.readline(remaining+1)
+        if not line:break
+        remaining-=len(line)
+        if remaining<0:raise ValueError('Antetul CSV depășește limita de 64 KiB.')
+        if line.strip():return line
+    raise ValueError('CSV-ul nu are un antet valid în primii 64 KiB.')
+
+
+def _header_columns(line):
+    safe=re.sub(r"(S\s*\(\s*[^,\)]+)\s*,\s*([^\)]+\))",r"\1;\2",line,flags=re.I)
+    return [cell.replace(';',',') for cell in next(csv.reader([safe]))]
+
+
+def _sparameter_header(header):
+    frequency=any(re.search(r'freq|[kmgt]?hz',cell,re.I) for cell in header)
+    parameter=any(re.search(r'\bs\s*(?:[1-9]\d*\s*[1-9]\d*|\(\s*(?:[1-9]\d*|diff[^,)]*)\s*,\s*(?:[1-9]\d*|diff[^)]*)\s*\))',cell,re.I) for cell in header)
+    return frequency and parameter
+
+
+def is_sparameter_file(path):
+    """Inspect extension/header only; never parse numeric rows on the UI thread."""
+    path=Path(path)
+    if re.fullmatch(r'\.s\d+p',path.suffix,re.I):return True
+    if path.suffix.lower()!='.csv':return False
+    try:
+        with path.open('r',encoding='utf-8-sig',errors='replace') as handle:
+            return _sparameter_header(_header_columns(_csv_header(handle)))
+    except (OSError,ValueError,csv.Error):return False
+
+
 def load_sparameter_csv(path):
     """Load common VNA CSV exports containing frequency and Sij columns."""
     path=Path(path)
-    raw_lines=[line for line in path.read_text(encoding="utf-8-sig",errors="replace").splitlines() if line.strip()]
-    if not raw_lines:raise ValueError("CSV-ul S-parameter este gol.")
-    # Some Ansys exports leave the comma inside S(2,1) unquoted. Protect it
-    # while parsing only the header; numeric rows keep their normal delimiter.
-    safe_header=re.sub(r"(S\s*\(\s*[^,\)]+)\s*,\s*([^\)]+\))", r"\1;\2", raw_lines[0], flags=re.I)
-    header=next(csv.reader([safe_header]))
-    header=[cell.replace(";",",") for cell in header]
-    rows=[header]+list(csv.reader(raw_lines[1:]))
-    rows=[row for row in rows if any(cell.strip() for cell in row)]
-    if not rows:raise ValueError("CSV-ul S-parameter este gol.")
-    header=rows[0]
+    # Reject waveform/eye CSVs before allocating arrays. Stream accepted rows
+    # into a numeric buffer instead of retaining text + row lists + floats.
+    numeric=array('d')
+    with path.open('r',encoding='utf-8-sig',errors='replace') as handle:
+        header=_header_columns(_csv_header(handle))
+        if not _sparameter_header(header):raise ValueError('CSV-ul nu conține frecvență și coloane S11/S21 etc. în antet.')
+        for row in csv.reader(handle):
+            if not any(cell.strip() for cell in row):continue
+            if len(row)!=len(header):raise ValueError('Număr de coloane inconsistent în CSV-ul S-parameter.')
+            for cell in row:
+                try:numeric.append(float(cell.strip().replace(',','.')))
+                except ValueError:numeric.append(np.nan)
     def norm(text):return re.sub(r"[^a-z0-9]+","",text.lower())
     freq_col=next((i for i,h in enumerate(header) if any(k in norm(h) for k in ("frequency","freq","hz","ghz","mhz"))),0)
-    def number(text):
-        try:return float(text.strip().replace(",","."))
-        except (ValueError,AttributeError):return np.nan
-    values=np.asarray([[number(cell) for cell in row] for row in rows[1:]],dtype=float)
+    values=np.frombuffer(numeric,dtype=np.float64).reshape(-1,len(header))
     values=values[np.isfinite(values[:,freq_col])]
     if not len(values):raise ValueError("CSV-ul nu conține frecvențe numerice.")
     freq_header=norm(header[freq_col]); scale=1e9 if "ghz" in freq_header else 1e6 if "mhz" in freq_header else 1e3 if "khz" in freq_header else 1.
@@ -117,7 +150,9 @@ def load_sparameter_csv(path):
         kind="db" if "db" in label or "logmag" in label else "phase" if any(k in label for k in ("phase","angle","deg")) else "real" if "real" in label else "imag" if any(k in label for k in ("imag","imaginary")) else "db"
         groups.setdefault(key,{})[kind]=i
     if not groups:raise ValueError("CSV-ul nu conține coloane S11/S21 etc. în antet.")
-    ports=max(max(row,col) for row,col in groups)+1; matrix=np.zeros((len(values),ports,ports),dtype=complex)
+    ports=max(max(row,col) for row,col in groups)+1
+    if not 1<=ports<=32:raise ValueError('Numărul de porturi S-parameter trebuie să fie între 1 și 32.')
+    matrix=np.zeros((len(values),ports,ports),dtype=complex)
     for (row,col),parts in groups.items():
         if "real" in parts or "imag" in parts:
             real=values[:,parts["real"]] if "real" in parts else np.zeros(len(values)); imag=values[:,parts["imag"]] if "imag" in parts else np.zeros(len(values)); matrix[:,row,col]=real+1j*imag

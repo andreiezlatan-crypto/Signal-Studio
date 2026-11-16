@@ -5,7 +5,6 @@ from pathlib import Path
 import math
 import sys
 import numpy as np
-from scipy.signal import find_peaks
 
 from .convert_eye_csv_for_ansys import prepare_source
 from .ansys_eye_import import load_ansys_columns

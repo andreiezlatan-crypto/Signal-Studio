@@ -1321,6 +1321,7 @@
   "Deschide GitHub": "Open GitHub",
   "Avansat: token personal": "Advanced: personal token",
   "Diagnostic conexiune": "Connection diagnostics",
+  "Deschide logurile aplicației": "Open application logs",
   "Nu mai afișa automat la pornire": "Don't show automatically at startup",
   "Se aplică și versiunilor viitoare. Poți redeschide istoricul din Instrumente și debifa această opțiune.": "Applies to future versions too. Reopen version history from Tools and uncheck this option to enable it again.",
   "Conectează-te în browser cu contul GitHub invitat în repository. Introdu codul afișat aici și confirmă accesul; nu trebuie să creezi un token personal.": "Sign in through your browser with the GitHub account invited to the repository. Enter the code shown here and approve access; you do not need to create a personal token."

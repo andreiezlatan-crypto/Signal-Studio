@@ -6,7 +6,6 @@ only the external median period and its first edge; no C1 timing is consulted.
 This is a custom software reference, not an instrument or PCIe compliance model.
 """
 import numpy as np
-from scipy.signal import cont2discrete,lfilter
 
 RAW_CLOCK='Fronturi externe (fara PLL)'
 PLL_CLOCK='PLL extern ordin II (Type II)'
@@ -32,6 +31,7 @@ def recover_external_clock(edges, config=None):
     if len(edges)<8 or np.any((intervals<.5*period)|(intervals>1.5*period)):
         raise ValueError('PLL: clock extern cu fronturi lipsa/duble sau captura prea scurta. Verifica pragul si histerezisul; nu se inventeaza cicluri.')
     wn=2*np.pi*fn
+    from scipy.signal import cont2discrete,lfilter
     b,a,_=cont2discrete(([2*zeta*wn,wn*wn],[1,2*zeta*wn,wn*wn]),period,method='bilinear')
     # Subtract the linear carrier for numerical precision. Only phase residuals
     # pass through the PLL; raw edge arrays remain untouched.

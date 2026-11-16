@@ -1,6 +1,6 @@
 # Signal Studio
 
-**1.22.5** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
+**1.22.6** · Analiza waveform/eye, comparatie masurat–simulat si pregatire date Ansys.
 
 Distribuție desktop: Windows Setup.exe și macOS DMG, construite de [workflow-ul de release](../.github/workflows/release.yml). Descărcări: [GitHub Releases](https://github.com/andreiezlatan-crypto/Signal-Studio/releases). Disponibilitatea installerelor este determinată de release-urile publicate, nu de existența codului din repository.
 
@@ -58,6 +58,8 @@ Punctele originale raman float64. Statisticile sunt calculate pe blocuri, ponder
 Pe exportul WRITE de 8.388.576 de puncte, verificarea separata a importului + statisticilor a redus peak RSS de la aproximativ **704 MiB la 251 MiB**. Aceasta masuratoare nu reprezinta RAM-ul total al interfetei. [Raportul si metoda](teste/rezultate/performanta/RAPORT_MEMORIE.txt).
 
 ## Diagnosticare
+
+[Optimizări, măsurători și loguri de crash](docs/PERFORMANCE.md). În aplicație: **Instrumente → Deschide logurile aplicației**. Pe Windows, logurile desktop sunt în `%LOCALAPPDATA%\SignalStudio\logs`; pe macOS, în `~/Library/Logs/SignalStudio`.
 
 Din folderul proiectului:
 

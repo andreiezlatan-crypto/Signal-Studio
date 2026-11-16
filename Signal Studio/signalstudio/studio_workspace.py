@@ -455,8 +455,8 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         from .signal_studio import ImportDialog
         for path in paths:
             try:
-                from .sparameter import load_sparameter_file
-                if Path(path).suffix.lower().startswith('.s') or (Path(path).suffix.lower()=='.csv' and load_sparameter_file(path)):
+                from .sparameter import is_sparameter_file
+                if is_sparameter_file(path):
                     self.show_waveform_analysis();self.tabs.setCurrentIndex(0);self.active.studio.load_path(path);continue
             except Exception:
                 pass

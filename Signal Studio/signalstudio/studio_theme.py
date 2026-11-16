@@ -72,7 +72,7 @@ def setup_native_theme():
     if getattr(app,"studio_theme_ready",False):return
     app.studio_theme_ready=True
     app.setStyle("Fusion")
-    font=QtGui.QFont("Helvetica Neue",10);app.setFont(font)
+    font=QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.GeneralFont);font.setPointSize(10);app.setFont(font)
     install_appearance().apply_palette()
 
 

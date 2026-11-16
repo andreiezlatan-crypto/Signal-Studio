@@ -162,6 +162,7 @@ class WorkspaceTools(QtCore.QObject):
         self.quick.toggled.connect(lambda on:[p.tools.bar.setVisible(on) for p in workspace.panels])
         self.menu.addSeparator()
         self.menu.addAction(workspace.preferences_action)
+        self.menu.addAction('Deschide logurile aplicației',self.open_logs)
         self.recover_action=self.menu.addAction('Reia ultima sesiune salvată automat…',self.recover)
         self.recent=self.menu.addMenu('Sesiuni recente');self.recent.aboutToShow.connect(self.fill_recent)
         self.status=Q.QLabel('Salvare automată · 45 s');self.status.setObjectName('muted');workspace.statusBar().addPermanentWidget(self.status)
@@ -176,6 +177,13 @@ class WorkspaceTools(QtCore.QObject):
     def show(self,dialog):
         dialog.setAttribute(QtCore.Qt.WA_DeleteOnClose);self.dialogs.append(dialog)
         dialog.destroyed.connect(lambda *_:self.dialogs.remove(dialog) if dialog in self.dialogs else None);dialog.show()
+
+    def open_logs(self):
+        from .runtime_diagnostics import log_directory
+        try:
+            folder=log_directory();folder.mkdir(parents=True,exist_ok=True)
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder)))
+        except OSError as error:Q.QMessageBox.warning(self.workspace,'Loguri aplicație',str(error))
 
     def update_actions(self):
         panel=self.workspace.active

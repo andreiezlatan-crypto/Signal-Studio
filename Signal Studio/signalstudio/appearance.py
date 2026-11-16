@@ -1,7 +1,9 @@
 """Persistent application appearance, separate from signal data and export styling."""
 from dataclasses import dataclass, asdict, fields
+from functools import lru_cache
 import re
 from PySide6 import QtCore,QtGui,QtWidgets as Q
+from shiboken6 import isValid
 
 THEMES={
     'blue':dict(window='#101722',surface='#152131',input='#192637',border='#34485f',text='#dce7f5',muted='#8da3bc',accent='#45cbd8',plot='#09131f',grid='#91aec8',icon='#b7c9df'),
@@ -63,6 +65,13 @@ def themed_color(color,theme):
 
 
 def stylesheet(source,settings):
+    if not source:return ''
+    return _cached_stylesheet(source,settings.theme,settings.font_px,settings.compact)
+
+
+@lru_cache(maxsize=256)
+def _cached_stylesheet(source,theme,font_px,compact):
+    settings=AppearanceSettings(theme=theme,font_px=font_px,compact=compact)
     result=re.sub(r'#[0-9a-fA-F]{6}\b',lambda m:themed_color(m.group(),settings.theme),source)
     result=re.sub(r'font-size:\s*([\d.]+)px',lambda m:f'font-size:{float(m[1])*settings.font_px/12:g}px',result)
     if settings.compact:
@@ -85,6 +94,7 @@ class AppearanceManager(QtCore.QObject):
     changed=QtCore.Signal()
     def __init__(self,app):
         super().__init__(app);self.store=QtCore.QSettings('SignalStudio','SignalStudio');self.pending=False;self.busy=False
+        self.generation=0
         import json
         try:self.values=AppearanceSettings.from_dict(json.loads(self.store.value('interface/appearance','{}')))
         except (ValueError,TypeError):self.values=AppearanceSettings()
@@ -92,12 +102,14 @@ class AppearanceManager(QtCore.QObject):
 
     def set_values(self,values,persist=True):
         import json
-        values.validate();self.values=values
+        values.validate();self.values=values;self.generation+=1
         if persist:self.store.setValue('interface/appearance',json.dumps(asdict(values)));self.store.sync()
         self.apply_all();self.changed.emit()
 
     def eventFilter(self,obj,event):
-        if not self.busy and event.type() in (QtCore.QEvent.Show,QtCore.QEvent.Polish):
+        if not self.busy and event.type() in (QtCore.QEvent.Show,QtCore.QEvent.Polish) and isinstance(obj,Q.QWidget):
+            state=getattr(obj,'_studio_theme_css',None)
+            if getattr(obj,'_studio_appearance_generation',-1)==self.generation and state and obj.styleSheet()==state[1]:return False
             if not self.pending:self.pending=True;QtCore.QTimer.singleShot(0,self.apply_all)
         return False
 
@@ -121,7 +133,10 @@ class AppearanceManager(QtCore.QObject):
         try:
             self.apply_palette()
             for window in Q.QApplication.topLevelWidgets():
-                for obj in [window,*window.findChildren(QtCore.QObject)]:
+                try:objects=[window,*window.findChildren(QtCore.QObject)]
+                except RuntimeError:continue
+                for obj in objects:
+                    if not isValid(obj):continue
                     if isinstance(obj,Q.QWidget):
                         state=getattr(obj,'_studio_theme_css',None);actual=obj.styleSheet()
                         source,previous=state if state else (actual,actual)
@@ -131,6 +146,7 @@ class AppearanceManager(QtCore.QObject):
                         if fixed_font:transformed=re.sub(r'font-size:\s*[\d.]+px',f'font-size:{fixed_font}px',transformed)
                         obj._studio_theme_css=(source,transformed)
                         if actual!=transformed:obj.setStyleSheet(transformed)
+                        obj._studio_appearance_generation=self.generation
                     if isinstance(obj,(Q.QAbstractButton,QtGui.QAction)):
                         metadata=ICON_REGISTRY.get(obj.icon().cacheKey())
                         if metadata:

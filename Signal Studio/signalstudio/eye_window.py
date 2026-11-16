@@ -7,7 +7,6 @@ import os
 import tempfile
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-from scipy.signal import find_peaks,correlate
 from .population_metadata import csv_digest
 from .eye_appearance import snapshot
 
@@ -22,6 +21,7 @@ def grid(data):
 
 
 def suggest_window(data):
+    from scipy.signal import find_peaks,correlate
     x,y,h=grid(data);dx=float(np.median(np.diff(x)))
     if not np.allclose(np.diff(x),dx,rtol=1e-6,atol=1e-24):raise ValueError('Grila X nu este uniforma. Introdu manual limitele decupajului.')
     support=np.flatnonzero(h.sum(axis=0)>0)

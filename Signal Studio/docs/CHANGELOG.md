@@ -1,5 +1,15 @@
 # Version history / Istoric versiuni
 
+## 1.22.6 — 2026-11-16
+
+### Pornire, import și stabilitate
+
+- Detectarea tipului de CSV citește un antet limitat, fără încărcarea întregului waveform ca S-parametri. Eliminată această citire completă din selecția de fișiere și din detectarea înaintea importului; fișierele waveform sunt respinse imediat de cititorul S-parameter. CSV-urile S-parameter sunt parcurse într-un buffer numeric, fără păstrarea tuturor liniilor și rândurilor text în memorie.
+- Încărcarea scipy.signal pentru PLL și corelații este amânată până la utilizare. Eliminat un import nefolosit al aceleiași biblioteci. Algoritmii, eșantioanele și precizia datelor rămân aceleași.
+- Stilurile identice sunt reutilizate, iar controalele deja stilizate nu mai declanșează reaplicarea globală a aspectului numai pentru că sunt afișate din nou. Fontul interfeței pornește de la fontul sistemului.
+- Cache Matplotlib într-un director local stabil al utilizatorului. Loguri pentru etapele pornirii, excepții Python și urme de erori fatale, plus Instrumente → Deschide logurile aplicației. Erorile de import sunt înregistrate; lipsa memoriei primește un mesaj explicit.
+- Măsurători locale separate pentru detectarea CSV și pornirea din surse; acestea nu sunt prezentate drept măsurători native ale installerului Windows. Build-urile native exportă timpii de pornire în verificarea smoke-test.
+
 ## 1.22.5 — 2026-11-16
 
 ### Afișarea opțională a istoricului la pornire

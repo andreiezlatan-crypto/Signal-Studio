@@ -54,7 +54,7 @@ from .eye_waveform import WaveformEyeSource
 from .characteristics_panel import CharacteristicsPanel
 from .ansys_eye_import import ansys_header
 from .convert_eye_csv_for_ansys import open_text, detect_delimiter, _kind, TIME_UNITS, VOLT_UNITS
-from .sparameter import load_sparameter_file
+from .sparameter import load_sparameter_file,is_sparameter_file
 
 TIME_SCALES={"s":1.0,"ms":1e-3,"us":1e-6,"ns":1e-9,"ps":1e-12}
 VOLT_SCALES={"V":1.0,"mV":1e-3}
@@ -1027,11 +1027,7 @@ class Studio(Q.QMainWindow):
 
     @staticmethod
     def _is_sparameter_path(path):
-        suffix=Path(path).suffix.lower()
-        if suffix.startswith('.s') and suffix.endswith('p'): return True
-        if suffix!='.csv': return False
-        try: load_sparameter_file(path); return True
-        except Exception: return False
+        return is_sparameter_file(path)
 
     def _load_sparameter_data(self,path):
         parsed=load_sparameter_file(path)
@@ -1052,7 +1048,11 @@ class Studio(Q.QMainWindow):
             try:
                 data=self._load_sparameter_data(path) if self._is_sparameter_path(path) else link_population_source(load_signal(path,**(options or {})))
                 self.results.put((data,restore,None))
-            except Exception as exc: self.results.put((None,None,str(exc)))
+            except Exception as exc:
+                from .runtime_diagnostics import import_error
+                import_error()
+                message='Memorie insuficientă pentru import. Închide canalele nefolosite și reîncearcă.' if isinstance(exc,MemoryError) else str(exc)
+                self.results.put((None,None,message))
         self.loader.submit(work)
 
     def import_files(self):
@@ -2356,6 +2356,8 @@ class Studio(Q.QMainWindow):
 
 
 def main(smoke_test=False):
+    from .runtime_diagnostics import start,mark
+    start()
     from .desktop_identity import configure_desktop_identity,application_icon
     configure_desktop_identity()
     app=Q.QApplication(sys.argv)
@@ -2363,7 +2365,9 @@ def main(smoke_test=False):
     app.setApplicationName('Signal Studio');app.setApplicationVersion(__version__)
     app.setOrganizationName('SignalStudio');app.setWindowIcon(application_icon())
     from .studio_workspace import StudioWorkspaceWindow
-    studio=StudioWorkspaceWindow(Studio);studio.show()
+    mark('building workspace')
+    studio=StudioWorkspaceWindow(Studio);mark('workspace built');studio.show()
+    QtCore.QTimer.singleShot(0,lambda:mark('window event loop ready'))
     if not smoke_test:
         from .update_ui import UpdateController
         app.studio_updates=UpdateController(studio)
