@@ -11,7 +11,8 @@ import ssl
 import subprocess
 import sys
 import tempfile
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
+from urllib.parse import urlparse
 from urllib.error import HTTPError
 import zipfile
 from .release_history import version_tuple
@@ -28,6 +29,21 @@ def tls_context():
     return ssl.create_default_context(cafile=str(bundled) if bundled.is_file() else None)
 
 
+class GitHubRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        parsed=urlparse(newurl)
+        if parsed.scheme!='https' or not (parsed.hostname in ('github.com','api.github.com') or
+                parsed.hostname and parsed.hostname.endswith('.githubusercontent.com')):
+            raise ValueError('Redirecționare în afara serverelor GitHub.')
+        redirected=super().redirect_request(req,fp,code,msg,headers,newurl)
+        if redirected is not None and parsed.hostname!='api.github.com':redirected.remove_header('Authorization')
+        return redirected
+
+
+def github_open(request,timeout,context=None):
+    return build_opener(HTTPSHandler(context=context or tls_context()),GitHubRedirect()).open(request,timeout=timeout)
+
+
 @dataclass(frozen=True)
 class Release:
     version: str
@@ -37,6 +53,7 @@ class Release:
     url: str = ''
     sha256: str = ''
     size: int = 0
+    asset_id: int = 0
 
     def payload(self): return asdict(self)
 
@@ -72,17 +89,22 @@ def parse_release(payload, current, system=None, machine=None):
             if type(size) is not int or not 0 < size <= MAX_DOWNLOAD:
                 raise ValueError('Dimensiune installer invalidă.')
             return Release(version, str(payload.get('body') or ''), page, expected,
-                           asset['browser_download_url'], digest[7:].lower(), size)
+                           asset['browser_download_url'], digest[7:].lower(), size,
+                           asset.get('id') if type(asset.get('id')) is int and asset['id']>0 else 0)
     return Release(version, str(payload.get('body') or ''), page)
 
 
-def check_latest(current, opener=urlopen):
+def check_latest(current, opener=github_open, token=None, private=False):
     request = Request(API_URL, headers={'Accept':'application/vnd.github+json',
         'User-Agent':'SignalStudio/'+current, 'X-GitHub-Api-Version':'2022-11-28'})
+    if token:request.add_header('Authorization','Bearer '+token)
     try:
         with opener(request, timeout=12, context=tls_context()) as response: raw = response.read(2*1024*1024+1)
     except HTTPError as error:
-        if error.code == 404: return None
+        if error.code == 404:
+            if private:raise ValueError('Repository privat: autentifică un cont care are acces. Un răspuns 404 poate indica și lipsa unui release.') from None
+            return None
+        if error.code in (401,403):raise ValueError('GitHub a refuzat accesul. Verifică tokenul și accesul contului la repository.') from None
         raise
     if len(raw) > 2*1024*1024: raise ValueError('Răspuns GitHub prea mare.')
     return parse_release(json.loads(raw), current)
@@ -98,7 +120,7 @@ def verify_download(path, release):
     return path
 
 
-def download_release(release, cache, opener=urlopen, progress=None, cancelled=None):
+def download_release(release, cache, opener=github_open, progress=None, cancelled=None, token=None):
     if not release.name or not trusted_download_url(release.url, release.version):
         raise ValueError('Nu există installer verificabil pentru acest sistem.')
     if Path(release.name).name != release.name or not re.fullmatch(r'[\w.\-]+', release.name):
@@ -106,7 +128,13 @@ def download_release(release, cache, opener=urlopen, progress=None, cancelled=No
     folder = Path(cache)/release.version; folder.mkdir(parents=True, exist_ok=True)
     target = folder/release.name; temporary = target.with_suffix(target.suffix+'.part')
     try:
-        request = Request(release.url, headers={'User-Agent':'SignalStudio-Updater'})
+        url=release.url
+        headers={'User-Agent':'SignalStudio-Updater'}
+        if token:
+            if not release.asset_id:raise ValueError('Lipsește identificatorul GitHub al installerului privat. Verifică din nou actualizările.')
+            url=f'https://api.github.com/repos/{REPOSITORY}/releases/assets/{release.asset_id}'
+            headers.update(Authorization='Bearer '+token,Accept='application/octet-stream')
+        request = Request(url, headers=headers)
         with opener(request, timeout=20, context=tls_context()) as response, temporary.open('wb') as output:
             count = 0
             while True:

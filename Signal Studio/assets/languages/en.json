@@ -1304,5 +1304,11 @@
   "Descarcă": "Download",
   "Instalează și repornește": "Install and restart",
   "Istoric complet": "Full history",
-  "Închide": "Close"
+  "Închide": "Close",
+  "Acces la repository privat": "Private repository access",
+  "Fiecare utilizator folosește propriul cont autorizat și un token cu acces de citire la repository. Tokenul nu este inclus în installer și nu se salvează în sesiuni.": "Each user uses their own authorized account and a token with read access to the repository. The token is not included in the installer or saved in sessions.",
+  "Token GitHub personal": "Personal GitHub token",
+  "Conectează": "Connect",
+  "Deconectează": "Disconnect",
+  "Păstrează în Keychain / Windows Credential Manager": "Remember in Keychain / Windows Credential Manager"
 }

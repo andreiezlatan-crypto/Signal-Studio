@@ -6,6 +6,8 @@ Distribuție desktop: Windows Setup.exe și macOS DMG, construite de [workflow-u
 
 Actualizări și istoric: **Instrumente → Actualizări aplicație** / **Istoric versiuni**, disponibile și în Setări aplicație. Verificarea la pornire este activă implicit; poți alege notificare, descărcare automată sau instalare la următoarea pornire. [Construire și publicare](docs/RELEASING.md).
 
+Repository-ul rămâne privat. Utilizatorii invitați descarcă installerul după autentificarea în GitHub și configurează în aplicație propriul acces de citire pentru update-uri. Credentialul poate fi păstrat în Keychain / Windows Credential Manager; nu este inclus în installer sau sesiuni.
+
 Deschide fisierul potrivit prin dublu click:
 
 | Sistem | Pornire |

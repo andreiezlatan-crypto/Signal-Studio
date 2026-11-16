@@ -25,6 +25,7 @@ def check():
         settings=QtCore.QSettings(str(root/'updates.ini'),QtCore.QSettings.IniFormat)
         settings.setValue('updates/check_start',False)
         controller=UpdateController(w,settings,root/'cache')
+        token_reader=patch('signalstudio.update_ui.read_token',return_value=None);token_reader.start()
         try:
             controller.startup();app.processEvents()
             h=controller.history_dialog;assert h is not None and len(h.entries)>35
@@ -50,6 +51,12 @@ def check():
             assert controller.dialog.install.isEnabled()
             assert settings.value('updates/pending')
             controller.dialog.resize(880,650);app.processEvents();controller.dialog.grab().save(str(out/'update.png'))
+            secret='ghp_example_for_test_only_000000'
+            controller.dialog.token.setText(secret);controller.dialog.remember.setChecked(False)
+            with patch('signalstudio.update_ui.check_latest',return_value=r):controller.dialog.authorize();settle(controller)
+            assert controller.token==secret and controller.dialog.token.text()==''
+            settings.sync();assert secret not in (root/'updates.ini').read_text()
+            assert secret not in str(w.session_payload())
             controller.dialog.mode.setCurrentIndex(controller.dialog.mode.findData('install'))
             assert controller.mode()=='install'
             # Recovery succeeds before handing off or closing the workspace.
@@ -62,6 +69,7 @@ def check():
             print('UPDATE GUI OK: version history/search, first-run notes once, offline handling, update notes, pending package, preferences, recovery-before-install and safe handoff. No real installer was executed.')
         finally:
             controller.shutdown()
+            token_reader.stop()
             if controller.dialog:controller.dialog.close()
             if controller.history_dialog:controller.history_dialog.close()
             w.close();app.processEvents()

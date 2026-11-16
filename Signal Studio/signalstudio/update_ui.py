@@ -10,6 +10,8 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from .release_history import history, version_tuple, release_notes
 from .update_service import Release, RELEASES_URL, check_latest, download_release, verify_download, install_command
 from .version import __version__
+from .github_credentials import read_token,credential,validate_token
+from .localization import LocalizedComboBox
 
 
 class HistoryDialog(Q.QDialog):
@@ -56,6 +58,7 @@ class UpdateController(QtCore.QObject):
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='SignalStudioUpdates')
         self.cancelled=threading.Event(); self.events=queue.Queue(); self.future=None; self.operation=''
         self.release=None; self.downloaded=None; self.status='Signal Studio '+__version__; self.dialog=None; self.history_dialog=None
+        self.token=None
         self.timer=QtCore.QTimer(self); self.timer.setInterval(250); self.timer.timeout.connect(self.poll)
         Q.QApplication.instance().aboutToQuit.connect(self.shutdown)
 
@@ -97,13 +100,32 @@ class UpdateController(QtCore.QObject):
     def check(self):
         if self.busy:return
         self.operation='check'; self.status='Se verifică GitHub Releases…'
-        self.future=self.executor.submit(check_latest,__version__); self.timer.start(); self.changed.emit()
+        self.future=self.executor.submit(self.authenticated_check); self.timer.start(); self.changed.emit()
+
+    def authenticated_check(self):
+        token=self.token or read_token()
+        return check_latest(__version__,token=token,private=True),token
+
+    def authorize(self,token,remember=True):
+        if self.busy:return
+        try:self.token=validate_token(token)
+        except ValueError as error:self.status=str(error);self.changed.emit();return
+        self.operation='check';self.status='Se verifică accesul la repository-ul privat…'
+        def work():
+            if remember:credential('write',self.token)
+            return self.authenticated_check()
+        self.future=self.executor.submit(work);self.timer.start();self.changed.emit()
+
+    def disconnect(self):
+        if self.busy:return
+        self.operation='disconnect';self.token=None;self.status='Se șterge autentificarea locală…'
+        self.future=self.executor.submit(credential,'delete');self.timer.start();self.changed.emit()
 
     def download(self):
         if self.busy or self.release is None:return
         self.operation='download'; self.status='Se descarcă actualizarea…'
         def progress(done,total):self.events.put(f'Descărcare: {done*100/total:.0f}%')
-        self.future=self.executor.submit(download_release,self.release,self.cache,progress=progress,cancelled=self.cancelled)
+        self.future=self.executor.submit(download_release,self.release,self.cache,progress=progress,cancelled=self.cancelled,token=self.token)
         self.timer.start(); self.changed.emit()
 
     def poll(self):
@@ -112,7 +134,11 @@ class UpdateController(QtCore.QObject):
         future=self.future; self.future=None; self.timer.stop()
         try:
             value=future.result()
-            if self.operation=='check':
+            if self.operation=='disconnect':
+                self.status='Autentificarea GitHub a fost eliminată de pe acest calculator.'
+                self.release=None;self.downloaded=None;self.settings.remove('updates/pending')
+            elif self.operation=='check':
+                value,self.token=value
                 if self.release is None or value is None or value.version!=self.release.version:self.downloaded=None
                 self.release=value
                 if value is None:
@@ -155,10 +181,19 @@ class UpdateDialog(Q.QDialog):
         super().__init__(parent); self.controller=controller; self.setWindowTitle('Actualizări Signal Studio'); self.resize(760,610)
         layout=Q.QVBoxLayout(self); layout.addWidget(Q.QLabel('Versiune instalată: '+__version__))
         self.status=Q.QLabel(); self.status.setWordWrap(True); layout.addWidget(self.status)
+        auth=Q.QGroupBox('Acces la repository privat');form=Q.QVBoxLayout(auth);layout.addWidget(auth)
+        help_text=Q.QLabel('Fiecare utilizator folosește propriul cont autorizat și un token cu acces de citire la repository. Tokenul nu este inclus în installer și nu se salvează în sesiuni.')
+        help_text.setWordWrap(True);form.addWidget(help_text)
+        auth_row=Q.QHBoxLayout();form.addLayout(auth_row)
+        self.token=Q.QLineEdit();self.token.setEchoMode(Q.QLineEdit.Password);self.token.setPlaceholderText('Token GitHub personal');auth_row.addWidget(self.token,1)
+        self.connect=Q.QPushButton('Conectează');auth_row.addWidget(self.connect)
+        self.disconnect=Q.QPushButton('Deconectează');auth_row.addWidget(self.disconnect)
+        self.remember=Q.QCheckBox('Păstrează în Keychain / Windows Credential Manager');self.remember.setChecked(True);form.addWidget(self.remember)
+        self.connect.clicked.connect(self.authorize);self.disconnect.clicked.connect(controller.disconnect)
         self.start=Q.QCheckBox('Verifică actualizările la pornire')
         self.start.setChecked(controller.settings.value('updates/check_start',True,type=bool)); layout.addWidget(self.start)
         self.start.toggled.connect(lambda on:controller.settings.setValue('updates/check_start',on))
-        self.mode=Q.QComboBox()
+        self.mode=LocalizedComboBox()
         for label,value in [('Doar notificare','notify'),('Descarcă automat','download'),('Descarcă și instalează la următoarea pornire','install')]:self.mode.addItem(label,value)
         self.mode.setCurrentIndex(max(0,self.mode.findData(controller.mode()))); layout.addWidget(self.mode)
         self.mode.currentIndexChanged.connect(lambda:controller.settings.setValue('updates/mode',self.mode.currentData()))
@@ -174,6 +209,11 @@ class UpdateDialog(Q.QDialog):
 
     def refresh(self):
         c=self.controller; self.status.setText(c.status); self.check.setEnabled(not c.busy)
+        self.connect.setEnabled(not c.busy);self.disconnect.setEnabled(not c.busy)
         self.download.setEnabled(not c.busy and c.release is not None and bool(c.release.name))
         self.install.setEnabled(not c.busy and c.downloaded is not None and c.release is not None)
-        self.notes.setMarkdown(c.release.notes if c.release else 'Actualizările sunt preluate din release-urile stabile ale proiectului. Nu este necesar un cont GitHub pentru un repository public.')
+        self.notes.setMarkdown(c.release.notes if c.release else 'Actualizările sunt preluate din release-urile stabile ale repository-ului privat. Accesul este acordat de proprietar conturilor GitHub invitate.')
+
+    def authorize(self):
+        token=self.token.text();self.token.clear()
+        self.controller.authorize(token,self.remember.isChecked())

@@ -6,6 +6,7 @@
 
 - Installer desktop Windows pentru utilizatorul curent, cu scurtături și dezinstalare, și aplicație macOS în DMG. Build-urile native includ Python și bibliotecile; nu necesită Python instalat separat.
 - Verificare GitHub Releases în fundal și setări pentru notificare, descărcare automată sau instalare la următoarea pornire. Installerul este verificat SHA-256 și este ales după sistem și arhitectură.
+- Release-uri private pentru conturile invitate: autentificare individuală, păstrare opțională în Keychain / Windows Credential Manager și descărcare prin API-ul GitHub. Nu se distribuie un token comun în installer și nu se schimbă vizibilitatea repository-ului.
 - Istoric integrat cu căutare, bazat pe toate versiunile deja documentate. La prima deschidere a unei versiuni apare Ce este nou; după un salt de versiuni sunt disponibile și schimbările intermediare.
 - Export și instalare păstrează sesiunile/datele separat de aplicație. Instalarea update-ului salvează recuperarea sesiunii încărcate înainte de închidere; macOS păstrează copia aplicației precedente.
 - Workflow GitHub Actions: build și verificări native Windows/macOS ARM64/Intel, apoi publicarea unui release complet cu note și checksum-uri. O versiune deja publicată nu se suprascrie.

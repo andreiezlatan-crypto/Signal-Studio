@@ -17,7 +17,13 @@ Instrumente → Actualizări aplicație și Setări aplicație → Documentație
 2. Descarcă automat: descarcă și verifică pachetul, apoi continui lucrul până alegi repornirea.
 3. Descarcă și instalează la următoarea pornire: pachetul pregătit este aplicat la următoarea deschidere. O instalare nouă arată apoi versiunea și schimbările.
 
-Se folosește API-ul public GitHub Releases. Nu se stochează token GitHub în aplicație. Descărcarea automată fără autentificare presupune un repository/release public. Nu schimba vizibilitatea unui repository fără acordul proprietarului. Release-urile draft/prerelease și versiunile egale/mai vechi sunt ignorate. Pachetele fără digest SHA-256 publicat de GitHub nu se instalează automat.
+Repository-ul rămâne privat. Proprietarul invită conturile care au voie să descarce aplicația; installerul inițial se descarcă din GitHub Releases după autentificarea în browser. Aplicația folosește API-ul GitHub Releases cu autentificarea individuală a utilizatorului.
+
+În Actualizări aplicație → Acces la repository privat, introdu propriul token GitHub cu acces de citire la repository. Nu trimite tokenul prin chat și nu folosi un token comun pentru toate persoanele. Dacă tipul tokenului și relația contului cu repository-ul permit, limitează-l la acest repository și `Contents: read`. Tokenurile fine-grained au limitări pentru outside/repository collaborators; folosește un tip acceptat de GitHub pentru contul respectiv. Vezi [documentația GitHub despre tokenuri](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+
+Păstrarea tokenului este opțională: Keychain pe macOS / Credential Manager pe Windows, separat de installer, sesiuni și setările aplicației. Dacă nu bifezi păstrarea, tokenul este folosit numai în procesul curent. Deconectează șterge credentialul local. Descărcarea privată folosește identificatorul asset-ului și API-ul autentificat; antetul Authorization nu este trimis către CDN după redirecționare. `SIGNAL_STUDIO_GITHUB_TOKEN` poate fi folosit pentru un mediu administrat, fără a fi copiat în setări.
+
+Release-urile draft/prerelease și versiunile egale/mai vechi sunt ignorate. Pachetele fără digest SHA-256 publicat de GitHub nu se instalează automat. Un 404 la repository-ul privat nu este prezentat drept confirmare că aplicația este actualizată: poate însemna acces lipsă sau lipsa unui release. Vizibilitatea repository-ului nu este modificată de aplicație sau workflow.
 
 Sesiunea încărcată este salvată în recuperarea locală înaintea instalării. La revenire folosește Reia sesiunea din notificarea de recuperare. În macOS, helper-ul așteaptă închiderea procesului, păstrează aplicația veche și schimbă bundle-ul prin redenumire. La eșecul înlocuirii, revine la aplicația veche. Windows folosește installerul per utilizator și pornește aplicația după instalare.
 
@@ -61,4 +67,4 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s teste/actualizari -p 't
 QT_QPA_PLATFORM=offscreen python -m teste.actualizari.check_gui
 ```
 
-Testele locale verifică transportul și verificarea pachetelor cu răspunsuri simulate, politica versiunilor, istoricul, dialogurile și handoff-ul. Aceste teste nu demonstrează publicarea sau instalarea pe Windows. Workflow-ul include smoke-test al executabilului înghețat și instalare/dezinstalare nativă Windows; rezultatele sunt valide numai după rularea sa efectivă.
+Testele locale verifică transportul public/privat și integritatea pachetelor cu răspunsuri simulate, antetele de autentificare, eliminarea credentialului la redirect, politica versiunilor, istoricul, dialogurile și handoff-ul. Stocarea macOS este verificată printr-un backend simulat; testul Credential Manager rulează numai pe Windows. Aceste teste nu demonstrează publicarea sau instalarea pe Windows. Workflow-ul include smoke-test al executabilului înghețat și instalare/dezinstalare nativă Windows; rezultatele sunt valide numai după rularea sa efectivă.
