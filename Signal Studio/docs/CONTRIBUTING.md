@@ -14,3 +14,5 @@ For cloning, environment installation, VS Code debugging and platform-specific c
 The clean-start integration check downloads real packages into a temporary sandbox: `.venv/bin/python -m teste.pornire.check_clean_start`. It is separate from unit tests. The real-data memory profile is `.venv/bin/python -m teste.performanta.profile_memory` and requires the optional local WRITE data.
 
 Document macOS, native Windows and native AEDT validation separately; mocks and prepared packages do not establish a successful native Windows/AEDT run.
+
+For updater or packaging changes, also run the exact discovery scope used by GitHub Actions from the application directory: `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s teste/actualizari -p "test_*.py"` (on Windows, set `QT_QPA_PLATFORM` and use `.venv\Scripts\python.exe`). This loads test modules differently from full-suite discovery. Use absolute `teste.actualizari...` imports for shared test helpers so both entry points work.

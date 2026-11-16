@@ -74,7 +74,7 @@ class PrivateReleaseTests(unittest.TestCase):
     def test_windows_native_oauth_record_roundtrip(self):
         import uuid
         from signalstudio.github_signin import Login
-        from .test_signin import CLIENT,TOKEN,REFRESH
+        from teste.actualizari.test_signin import CLIENT,TOKEN,REFRESH
         service='SignalStudio.Test.OAuth.'+uuid.uuid4().hex
         login=Login(CLIENT,TOKEN,REFRESH,1800000000,'invited-user')
         record='sslogin_'+login.serialize().encode('utf-8').hex()

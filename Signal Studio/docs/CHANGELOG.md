@@ -8,6 +8,7 @@
 - Pictograma este configurată în executabilul Windows, installer și scurtăturile Start/Desktop, precum și în bundle-ul macOS, inclusiv varianta bootstrap. Aplicația Qt și fereastra principală folosesc aceeași resursă.
 - Identificator AppUserModelID stabil, comun procesului Windows și scurtăturilor instalate, pentru asocierea corectă în taskbar.
 - Verificarea installerelor include prezența resurselor de pictogramă. Aspectul în Explorer, Finder și Dock trebuie confirmat pe aplicațiile construite și instalate pe sistemele țintă.
+- Corectate importurile testelor de autentificare pentru comanda de discovery folosită în GitHub Actions; verificările pot fi rulate atât separat pe `teste/actualizari`, cât și în suita completă.
 
 ## 1.22.3 — 2026-11-16
 

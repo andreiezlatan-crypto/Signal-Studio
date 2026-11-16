@@ -9,7 +9,7 @@ from PySide6 import QtCore, QtWidgets as Q
 from signalstudio import github_signin as g
 from signalstudio.update_ui import UpdateController
 from signalstudio.studio_theme import STYLESHEET
-from .test_signin import CLIENT, TOKEN, REFRESH
+from teste.actualizari.test_signin import CLIENT, TOKEN, REFRESH
 
 
 def check():

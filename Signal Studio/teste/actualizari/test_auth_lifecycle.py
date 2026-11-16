@@ -7,8 +7,8 @@ from unittest.mock import patch
 from PySide6 import QtCore, QtWidgets as Q, QtTest
 from signalstudio.update_ui import UpdateController
 from signalstudio.github_signin import Login
-from .test_signin import CLIENT, TOKEN, REFRESH
-from .test_updates import release
+from teste.actualizari.test_signin import CLIENT, TOKEN, REFRESH
+from teste.actualizari.test_updates import release
 
 
 class AuthenticationLifecycleTests(unittest.TestCase):
