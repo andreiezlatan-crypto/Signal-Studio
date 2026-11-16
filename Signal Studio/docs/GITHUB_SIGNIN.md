@@ -24,7 +24,7 @@ The repository owner registers one GitHub App for all desktop installations:
 
 For local testing, `SIGNAL_STUDIO_GITHUB_CLIENT_ID` overrides the bundled Client ID. End users should not need to set an environment variable or enter the Client ID themselves.
 
-The committed configuration is intentionally empty until a real registration exists. The sign-in button reports a setup requirement instead of using a fabricated Client ID or another application's identity. Registering and authorizing the real GitHub App require access to the owner's GitHub account.
+The bundled public Client ID is `Iv23liESAO71t3Rhuxzi`, supplied by the repository owner. Device Flow must be enabled and the GitHub App must be installed on Signal-Studio with Contents read access. A build with an empty Client ID reports a setup requirement. Registering and authorizing the real GitHub App require access to the owner's GitHub account.
 
 ## User workflow
 
