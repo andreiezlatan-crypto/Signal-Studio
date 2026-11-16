@@ -30,6 +30,11 @@ def check():
                 dialog.github_connect.click();wait(lambda:not controller.busy)
             assert 'configurată' in controller.status
             assert dialog.github_connect.isEnabled()
+            with patch('signalstudio.update_ui.diagnose_github',return_value='Certificate CA: 137\ngithub.com: DNS indisponibil\napi.github.com: HTTPS OK'):
+                dialog.diagnose.click();wait(lambda:not controller.busy)
+            assert 'github.com: DNS' in dialog.notes.toPlainText()
+            assert controller.network_report and dialog.github_connect.isEnabled()
+            dialog.grab().save(str(out/'github_connection_diagnostics.png'))
             device=g.DeviceCode(CLIENT,'device_code_example12345','ABCD-1234',time.monotonic()+900,5)
             login=g.Login(CLIENT,TOKEN,REFRESH,time.time()+28800,'invited-user')
             release_login=threading.Event()
@@ -39,6 +44,7 @@ def check():
                 return login
             with patch.object(g,'client_id',return_value=CLIENT),patch.object(g,'begin',return_value=device),patch.object(g,'complete',side_effect=complete):
                 dialog.github_connect.click();wait(lambda:controller.operation=='github_wait')
+                assert controller.network_report==''
                 assert dialog.code_row.isVisible() and dialog.device_code.text()=='ABCD-1234'
                 assert not dialog.github_connect.isEnabled() and dialog.cancel_login.isVisible()
                 dialog.copy_code.click();assert app.clipboard().text()=='ABCD-1234'

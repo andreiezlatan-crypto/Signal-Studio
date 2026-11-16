@@ -14,6 +14,7 @@ from urllib.request import Request, HTTPRedirectHandler, HTTPSHandler, build_ope
 from .paths import ASSETS_DIR
 from .github_credentials import validate_token
 from .update_service import REPOSITORY, tls_context
+from .network_support import network_error_message
 
 VERIFY_URL = 'https://github.com/login/device'
 TOKEN_URL = 'https://github.com/login/oauth/access_token'
@@ -57,8 +58,9 @@ def request_json(url, form=None, token=None):
         if error.code in (401, 403, 404):
             raise SigninError('Acces GitHub refuzat. Reconectează contul și verifică invitația și instalarea GitHub App pe repository.') from None
         raise SigninError('GitHub nu poate finaliza conectarea acum. Încearcă din nou.') from None
-    except (URLError, TimeoutError, OSError):
-        raise SigninError('Conectarea la GitHub nu a reușit. Verifică accesul la Internet.') from None
+    except (URLError, TimeoutError, OSError) as error:
+        from urllib.parse import urlsplit
+        raise SigninError(network_error_message(error, urlsplit(url).hostname)) from None
     if len(raw) > 1024 * 1024:
         raise SigninError('Răspuns GitHub prea mare.')
     try:

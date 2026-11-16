@@ -1,5 +1,13 @@
 # Version history / Istoric versiuni
 
+## 1.22.1 — 2026-11-16
+
+### Conectivitate GitHub și certificate HTTPS
+
+- Corectată pornirea din surse pe macOS când Python nu găsește certificatele CA implicite. Conexiunile GitHub încarcă suplimentar bundle-ul CA al mediului pip; installerul folosește bundle-ul inclus. Sunt păstrate certificatele implicite ale sistemului, verificarea lanțului și a numelui serverului.
+- Mesajele disting DNS, certificate TLS, timeout și acces de rețea blocat, în locul mesajului generic despre lipsa Internetului. Erorile nu afișează tokenuri sau text brut de la proxy.
+- Buton Diagnostic conexiune în fereastra de actualizări: verifică separat github.com și api.github.com și arată numărul certificatelor CA încărcate, fără autentificare sau acces la credentialele utilizatorului.
+
 ## 1.22.0 — 2026-11-16
 
 ### Conectare GitHub pentru actualizări private

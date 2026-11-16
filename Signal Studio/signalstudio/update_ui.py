@@ -12,6 +12,7 @@ from .update_service import Release, RELEASES_URL, check_latest, download_releas
 from .version import __version__
 from .github_credentials import read_token,credential,validate_token,oauth_credential
 from . import github_signin
+from .network_support import diagnose_github
 from .localization import LocalizedComboBox
 
 
@@ -60,7 +61,7 @@ class UpdateController(QtCore.QObject):
         self.cancelled=threading.Event(); self.events=queue.Queue(); self.future=None; self.operation=''
         self.release=None; self.downloaded=None; self.status='Signal Studio '+__version__; self.dialog=None; self.history_dialog=None
         self.token=None;self.login=None;self.device=None;self.login_remember=False
-        self.auth_cancelled=threading.Event();self.ignore_stored=False;self.auth_warning=''
+        self.auth_cancelled=threading.Event();self.ignore_stored=False;self.auth_warning='';self.network_report=''
         self.timer=QtCore.QTimer(self); self.timer.setInterval(250); self.timer.timeout.connect(self.poll)
         Q.QApplication.instance().aboutToQuit.connect(self.shutdown)
 
@@ -101,6 +102,7 @@ class UpdateController(QtCore.QObject):
 
     def check(self):
         if self.busy:return
+        self.network_report=''
         self.operation='check'; self.status='Se verifică GitHub Releases…'
         self.future=self.executor.submit(self.authenticated_check); self.timer.start(); self.changed.emit()
 
@@ -118,6 +120,7 @@ class UpdateController(QtCore.QObject):
 
     def github_signin(self,remember=True):
         if self.busy:return
+        self.network_report=''
         self.auth_cancelled.clear();self.device=None;self.login_remember=remember
         self.operation='github_begin';self.status='Se pregătește conectarea GitHub…'
         self.future=self.executor.submit(lambda:github_signin.begin(github_signin.client_id()))
@@ -126,6 +129,11 @@ class UpdateController(QtCore.QObject):
     def cancel_signin(self):
         if self.operation in ('github_begin','github_wait') and self.busy:
             self.auth_cancelled.set();self.status='Se anulează conectarea GitHub…';self.changed.emit()
+
+    def diagnose_connection(self):
+        if self.busy:return
+        self.network_report='';self.operation='network';self.status='Se verifică HTTPS către GitHub…'
+        self.future=self.executor.submit(diagnose_github);self.timer.start();self.changed.emit()
 
     def finish_signin(self,device):
         login=github_signin.complete(device,self.auth_cancelled)
@@ -181,7 +189,9 @@ class UpdateController(QtCore.QObject):
         future=self.future; self.future=None; self.timer.stop()
         try:
             value=future.result()
-            if self.operation=='github_begin':
+            if self.operation=='network':
+                self.network_report=value;self.status='Diagnosticul conexiunii este afișat mai jos.'
+            elif self.operation=='github_begin':
                 if self.auth_cancelled.is_set():raise github_signin.SigninError('Conectarea GitHub a fost anulată.')
                 self.device=value;self.operation='github_wait'
                 self.status='Introdu codul '+value.user_code+' în GitHub și confirmă accesul.'
@@ -285,7 +295,9 @@ class UpdateDialog(Q.QDialog):
         self.download=Q.QPushButton('Descarcă'); self.download.clicked.connect(controller.download); row.addWidget(self.download)
         self.install=Q.QPushButton('Instalează și repornește'); self.install.clicked.connect(controller.install); row.addWidget(self.install)
         releases=Q.QPushButton('GitHub Releases'); releases.clicked.connect(lambda:QtGui.QDesktopServices.openUrl(QtCore.QUrl(RELEASES_URL))); row.addWidget(releases)
-        history_button=Q.QPushButton('Istoric complet'); history_button.clicked.connect(controller.show_history); layout.addWidget(history_button)
+        tools_row=Q.QHBoxLayout();layout.addLayout(tools_row)
+        history_button=Q.QPushButton('Istoric complet'); history_button.clicked.connect(controller.show_history);tools_row.addWidget(history_button)
+        self.diagnose=Q.QPushButton('Diagnostic conexiune');self.diagnose.clicked.connect(controller.diagnose_connection);tools_row.addWidget(self.diagnose)
         close=Q.QPushButton('Închide'); close.clicked.connect(self.hide); layout.addWidget(close)
         controller.changed.connect(self.refresh); self.refresh()
 
@@ -293,6 +305,7 @@ class UpdateDialog(Q.QDialog):
         c=self.controller; self.status.setText(c.status); self.check.setEnabled(not c.busy)
         self.connect.setEnabled(not c.busy);self.disconnect.setEnabled(not c.busy)
         self.github_connect.setEnabled(not c.busy);self.remember.setEnabled(not c.busy)
+        self.diagnose.setEnabled(not c.busy)
         signing=c.busy and c.operation in ('github_begin','github_wait')
         self.cancel_login.setVisible(signing);self.code_row.setVisible(signing and c.device is not None)
         self.device_code.setText(c.device.user_code if c.device is not None else '')
@@ -300,7 +313,8 @@ class UpdateDialog(Q.QDialog):
         self.account.setWordWrap(True)
         self.download.setEnabled(not c.busy and c.release is not None and bool(c.release.name))
         self.install.setEnabled(not c.busy and c.downloaded is not None and c.release is not None)
-        self.notes.setMarkdown(c.release.notes if c.release else 'Actualizările sunt preluate din release-urile stabile ale repository-ului privat. Accesul este acordat de proprietar conturilor GitHub invitate.')
+        if c.network_report:self.notes.setPlainText(c.network_report)
+        else:self.notes.setMarkdown(c.release.notes if c.release else 'Actualizările sunt preluate din release-urile stabile ale repository-ului privat. Accesul este acordat de proprietar conturilor GitHub invitate.')
 
     def authorize(self):
         token=self.token.text();self.token.clear()

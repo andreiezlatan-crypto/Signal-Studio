@@ -40,6 +40,10 @@ The UI offers code copying, reopening the browser and cancellation. Denied or ex
 
 ## Troubleshooting
 
+In **Application updates**, use **Connection diagnostics** to check the CA certificate store and HTTPS reachability of `github.com` and `api.github.com` separately. This test does not read or send credentials. A DNS error does not establish that the entire Internet connection is unavailable. When running from source on macOS, reopen the project directly from Finder using **Start Signal Studio.command** if a restricted parent process prevents network access.
+
+Source builds add the pip environment's CA bundle to Python's default trust store when an installer bundle is absent. Packaged builds include a CA bundle. HTTPS certificate and hostname verification remain required. Corporate TLS inspection may require the administrator-provided CA through `SSL_CERT_FILE`; never turn off certificate verification.
+
 | Message / problem | Resolution |
 | --- | --- |
 | Sign-in is not configured | Owner must supply the registered Client ID and rebuild |

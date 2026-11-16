@@ -7,7 +7,6 @@ from pathlib import Path, PurePosixPath
 import platform
 import re
 import stat
-import ssl
 import subprocess
 import sys
 import tempfile
@@ -16,17 +15,12 @@ from urllib.parse import urlparse
 from urllib.error import HTTPError
 import zipfile
 from .release_history import version_tuple
-from .paths import ASSETS_DIR
+from .network_support import tls_context, network_error_message
 
 REPOSITORY = 'andreiezlatan-crypto/Signal-Studio'
 RELEASES_URL = 'https://github.com/'+REPOSITORY+'/releases'
 API_URL = 'https://api.github.com/repos/'+REPOSITORY+'/releases/latest'
 MAX_DOWNLOAD = 2*1024**3
-
-
-def tls_context():
-    bundled=ASSETS_DIR/'cacert.pem'
-    return ssl.create_default_context(cafile=str(bundled) if bundled.is_file() else None)
 
 
 class GitHubRedirect(HTTPRedirectHandler):
@@ -41,7 +35,12 @@ class GitHubRedirect(HTTPRedirectHandler):
 
 
 def github_open(request,timeout,context=None):
-    return build_opener(HTTPSHandler(context=context or tls_context()),GitHubRedirect()).open(request,timeout=timeout)
+    try:
+        return build_opener(HTTPSHandler(context=context or tls_context()),GitHubRedirect()).open(request,timeout=timeout)
+    except HTTPError:
+        raise
+    except OSError as error:
+        raise ValueError(network_error_message(error,urlparse(request.full_url).hostname)) from None
 
 
 @dataclass(frozen=True)

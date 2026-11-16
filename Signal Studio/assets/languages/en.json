@@ -1320,5 +1320,6 @@
   "Copiază codul": "Copy code",
   "Deschide GitHub": "Open GitHub",
   "Avansat: token personal": "Advanced: personal token",
+  "Diagnostic conexiune": "Connection diagnostics",
   "Conectează-te în browser cu contul GitHub invitat în repository. Introdu codul afișat aici și confirmă accesul; nu trebuie să creezi un token personal.": "Sign in through your browser with the GitHub account invited to the repository. Enter the code shown here and approve access; you do not need to create a personal token."
 }
