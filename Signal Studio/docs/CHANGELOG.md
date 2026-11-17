@@ -1,5 +1,13 @@
 # Version history / Istoric versiuni
 
+## 1.22.7 — 2026-11-17
+
+### Comparație eye cu lățime vizuală comună
+
+- Selector Axa X (eye) în Instrumente → Măsurat vs. simulat, cu setările graficelor păstrate: Timp real, UI sau Fereastră (%). Comparație separată sau suprapusă fără repliere sau modificarea datelor și amplitudinilor.
+- Fereastră (%) afișează fiecare interval vizibil de la 0 la 100%, la aceeași lățime, chiar dacă duratele și începuturile diferă. Duratele fizice apar pe axe și în explicație, inclusiv la export; axa procentuală nu reprezintă aceeași durată fizică.
+- UI folosește durata UI configurată pentru fiecare sursă și o indică explicit pe grafice. Pentru rezultate corecte în UI, durata trebuie configurată corect în fiecare grafic sursă. Modul Timp real rămâne implicit.
+
 ## 1.22.6 — 2026-11-16
 
 ### Pornire, import și stabilitate

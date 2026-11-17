@@ -110,11 +110,15 @@ class ComparisonDialog(Q.QDialog):
         self.view.addItems(['Magnitudine (dB)', 'Fază (°)', 'Real', 'Imaginar'])
         self.a.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Masurat'), 0))
         self.b.setCurrentIndex(next((i for i,s in enumerate(self.sources) if s.role == 'Simulat'), min(1,len(self.sources)-1)))
-        configured_row=Q.QHBoxLayout();layout.addLayout(configured_row)
-        self.keep_settings=Q.QCheckBox('Păstrează setările din aplicație');self.keep_settings.setChecked(bool(self.contexts));self.keep_settings.setEnabled(bool(self.contexts));configured_row.addWidget(self.keep_settings)
-        self.common_axes=Q.QCheckBox('Scări comune după graficul A');configured_row.addWidget(self.common_axes)
-        self.align_windows=Q.QCheckBox('Aliniază începutul ferestrelor');configured_row.addWidget(self.align_windows)
-        self.reload=Q.QPushButton('Preia din nou setările');self.reload.clicked.connect(self.reload_settings);configured_row.addWidget(self.reload)
+        configured_row=Q.QGridLayout();layout.addLayout(configured_row)
+        self.keep_settings=Q.QCheckBox('Păstrează setările din aplicație');self.keep_settings.setChecked(bool(self.contexts));self.keep_settings.setEnabled(bool(self.contexts));configured_row.addWidget(self.keep_settings,0,0)
+        self.common_axes=Q.QCheckBox('Scări comune după graficul A');configured_row.addWidget(self.common_axes,0,1)
+        self.align_windows=Q.QCheckBox('Aliniază începutul ferestrelor');configured_row.addWidget(self.align_windows,0,2)
+        axis_options=Q.QHBoxLayout();configured_row.addLayout(axis_options,1,0,1,2)
+        axis_options.addWidget(Q.QLabel('Axa X (eye)'))
+        self.xaxis_mode=LocalizedComboBox();self.xaxis_mode.addItems(['Timp real','UI','Fereastră (%)']);axis_options.addWidget(self.xaxis_mode,1)
+        self.xaxis_mode.setToolTip('Timp real: durate fizice. UI: durata UI configurată pentru fiecare semnal. Fereastră (%): fiecare interval vizibil ocupă 0–100%, indiferent de început și durată. Datele nu sunt modificate.')
+        self.reload=Q.QPushButton('Preia din nou setările');self.reload.clicked.connect(self.reload_settings);configured_row.addWidget(self.reload,1,2)
         self.raw_options=Q.QWidget();options = Q.QHBoxLayout(self.raw_options);options.setContentsMargins(0,0,0,0);layout.addWidget(self.raw_options)
         self.eye_mode = Q.QCheckBox('Compară ca eye diagram')
         self.eye_mode.setChecked(self.studio.mode.currentText() == 'Eye diagram')
@@ -131,6 +135,7 @@ class ComparisonDialog(Q.QDialog):
         self.eye_mode.toggled.connect(self.refresh); self.eye_ui.valueChanged.connect(self.refresh)
         self.keep_settings.toggled.connect(self.refresh);self.common_axes.toggled.connect(self.refresh)
         self.align_windows.toggled.connect(self.refresh)
+        self.xaxis_mode.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
     def reload_settings(self):
@@ -159,12 +164,14 @@ class ComparisonDialog(Q.QDialog):
             self.view.setEnabled(not configured and not eye and a.kind == 'sparameter')
             self.eye_ui.setEnabled(not configured and eye and any(s.kind == 'waveform' for s in (a, b)))
             self.common_axes.setEnabled(configured);self.reload.setEnabled(configured)
-            self.align_windows.setEnabled(configured and self.mode.currentText()=='Suprapus')
+            self.xaxis_mode.setEnabled(configured and native_eye)
+            normalize=self.xaxis_mode.currentText() if self.xaxis_mode.isEnabled() else 'Timp real'
+            self.align_windows.setEnabled(configured and self.mode.currentText()=='Suprapus' and normalize!='Fereastră (%)')
             item = self.mode.model().item(2); item.setEnabled(not eye)
             if eye and self.mode.currentText() == 'Diferență':
                 blocker = QtCore.QSignalBlocker(self.mode); self.mode.setCurrentIndex(0); del blocker
             if configured and self.mode.currentText()!='Diferență':
-                figure,self.result=comparison_from_snapshots(*prepared,self.mode.currentText(),self.canvas.figure,self.common_axes.isChecked(),self.align_windows.isChecked())
+                figure,self.result=comparison_from_snapshots(*prepared,self.mode.currentText(),self.canvas.figure,self.common_axes.isChecked(),self.align_windows.isEnabled() and self.align_windows.isChecked(),normalize_ui=normalize=='UI',normalize_window=normalize=='Fereastră (%)')
             else:
                 figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
                     figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)

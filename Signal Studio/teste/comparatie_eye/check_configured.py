@@ -90,6 +90,21 @@ def check():
             dialog.canvas.figure.savefig(out/(('real_' if '--real' in sys.argv else '')+'aligned.png'),dpi=120)
             dialog.common_axes.setChecked(True);dialog.canvas.draw()
             np.testing.assert_allclose(dialog.canvas.figure.axes[0].get_xlim(),w.panels[0].studio.ax.get_xlim())
+            dialog.mode.setCurrentText('Separat');dialog.xaxis_mode.setCurrentText('UI');dialog.canvas.draw()
+            assert dialog.export.isEnabled(),dialog.summary.text()
+            main=[ax for ax in dialog.canvas.figure.axes if getattr(ax,'_colorbar',None) is None]
+            np.testing.assert_allclose(main[0].get_xlim(),main[1].get_xlim())
+            assert all('[UI]' in ax.get_xlabel() and '1 UI =' in ax.get_xlabel() for ax in main)
+            assert dialog.result['normalized_ui']
+            dialog.canvas.figure.savefig(out/'normalized_ui.png',dpi=120)
+            dialog.xaxis_mode.setCurrentText('Fereastră (%)');dialog.canvas.draw()
+            main=[ax for ax in dialog.canvas.figure.axes if getattr(ax,'_colorbar',None) is None]
+            for ax in main:
+                np.testing.assert_allclose(ax.get_xlim(),[0,100])
+                assert '[%]' in ax.get_xlabel()
+                assert len(ax.lines)+len(ax.collections)+len(ax.images)>0
+            assert dialog.result['normalized_window']
+            dialog.canvas.figure.savefig(out/'normalized_window.png',dpi=120)
             for i,panel in enumerate(w.panels[:2]):assert safe_json(capture_channel_state(panel.studio))==originals[i]
             if '--real' not in sys.argv:
                 # Single visible graph: remembered channels retain independent UI/clock.
