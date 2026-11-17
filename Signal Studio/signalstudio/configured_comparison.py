@@ -196,10 +196,12 @@ def _copy_axes(source,target,fx,fy,dx=0.):
         if box is not None:artist.set_bbox(dict(boxstyle=copy.copy(box.get_boxstyle()),facecolor=box.get_facecolor(),edgecolor=box.get_edgecolor(),alpha=box.get_alpha()))
         artists.append(artist)
     clip=Rectangle((source.get_xlim()[0]*fx+dx,source.get_ylim()[0]*fy),np.diff(source.get_xlim())[0]*fx,np.diff(source.get_ylim())[0]*fy,transform=target.transData)
-    for artist in artists:artist.set_clip_path(clip)
+    for artist in artists:
+        artist.set_clip_path(clip)
+        artist.set_clip_box(target.bbox)
 
 
-def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize_ui=False,normalize_window=False):
+def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize_ui=False,normalize_window=False,time_reference=None):
     if a['domain']!=b['domain']:raise ValueError('Alege două grafice configurate cu același tip de analiză (Eye / Semnal / S-parameter).')
     if a['domain']=='frequency' and (a['yunit']!=b['yunit'] or a['source'].sparam_parameter!=b['source'].sparam_parameter):
         raise ValueError('Alege același parametru S și aceeași mărime pe ambele grafice.')
@@ -211,19 +213,34 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
         if a['domain']!='eye' or normalize_ui:raise ValueError('Alege o singură normalizare a axei eye.')
         if any(not np.isfinite(r['axes'].get_xlim()).all() or np.diff(r['axes'].get_xlim())[0]<=0 for r in (a,b)):
             raise ValueError('Fereastra eye trebuie să aibă o durată pozitivă.')
+    reference_index=None
+    stretch=[1.,1.]
+    if time_reference is not None:
+        if time_reference not in ('A','B') or a['domain'] not in ('eye','time') or normalize_ui or normalize_window or mode=='Diferență':
+            raise ValueError('Maparea artificială necesită două grafice temporale și o referință A sau B, în afișare separată sau suprapusă.')
+        reference_index=0 if time_reference=='A' else 1
+        spans=[np.diff(r['axes'].get_xlim())[0]*TIME[r['xunit']] for r in (a,b)]
+        if any(not np.isfinite(r['axes'].get_xlim()).all() or not np.isfinite(span) or span<=0 for r,span in zip((a,b),spans)):
+            raise ValueError('Maparea necesită două intervale temporale finite, cu durată pozitivă.')
+        stretch[1-reference_index]=spans[reference_index]/spans[1-reference_index]
     figure.clear();figure.set_layout_engine('constrained');figure.set_facecolor(palette(plot=True)['plot'])
     axes=list(figure.subplots(2,1)) if mode=='Separat' else [figure.add_subplot(111)]
+    xunit='%' if normalize_window else 'UI' if normalize_ui else (a,b)[reference_index]['xunit'] if reference_index is not None else a['xunit']
     def factors(record):
         if a['domain']=='frequency':return (1.,1.)
-        xscale=np.diff(record['axes'].get_xlim())[0]*TIME[record['xunit']]/100 if normalize_window else record['ui_ps']*1e-12 if normalize_ui else TIME[a['xunit']]
-        return TIME[record['xunit']]/xscale,VOLT[record['yunit']]/VOLT[a['yunit']]
-    xunit='%' if normalize_window else 'UI' if normalize_ui else a['xunit']
+        xscale=np.diff(record['axes'].get_xlim())[0]*TIME[record['xunit']]/100 if normalize_window else record['ui_ps']*1e-12 if normalize_ui else TIME[xunit]
+        index=0 if record is a else 1
+        return TIME[record['xunit']]/xscale*stretch[index],VOLT[record['yunit']]/VOLT[a['yunit']]
     shifts=[-r['axes'].get_xlim()[0]*factors(r)[0] for r in (a,b)] if normalize_window else [0.,a['axes'].get_xlim()[0]*factors(a)[0]-b['axes'].get_xlim()[0]*factors(b)[0] if align and mode!='Separat' else 0.]
+    if reference_index is not None:
+        reference=(a,b)[reference_index]
+        shifts=[reference['axes'].get_xlim()[0]-r['axes'].get_xlim()[0]*factors(r)[0] for r in (a,b)]
     for i,record in enumerate((a,b)):
         ax=axes[i] if mode=='Separat' else axes[0];src=record['axes'];fx,fy=factors(record)
         _copy_axes(src,ax,fx,fy,shifts[i])
         base=a if common or mode!='Separat' else record;bx,by=factors(base);base_ax=base['axes']
         ax.set_xlim((0,100) if normalize_window else np.asarray(base_ax.get_xlim())*bx);ax.set_ylim(np.asarray(base_ax.get_ylim())*by)
+        if reference_index is not None:ax.set_xlim(reference['axes'].get_xlim())
         labels=record if mode=='Separat' else a;style_ax=labels['axes']
         ax.set_facecolor(style_ax.get_facecolor());ax.tick_params(labelsize=style_ax.xaxis.get_ticklabels()[0].get_fontsize() if style_ax.xaxis.get_ticklabels() else 9)
         xlabel=style_ax.get_xlabel().replace('['+labels['xunit']+']','['+xunit+']')
@@ -235,7 +252,11 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
         ax.set_title(style_ax.get_title(),fontproperties=copy.copy(style_ax.title.get_fontproperties()))
         from matplotlib.ticker import MultipleLocator,AutoMinorLocator
         for axis,base_axis,factor in ((ax.xaxis,base_ax.xaxis,bx),(ax.yaxis,base_ax.yaxis,by)):
-            if normalize_window and axis is ax.xaxis:
+            if reference_index is not None and axis is ax.xaxis:
+                axis.set_major_locator(copy.copy(reference['axes'].xaxis.get_major_locator()))
+                axis.set_minor_locator(copy.copy(reference['axes'].xaxis.get_minor_locator()))
+                axis.set_major_formatter(copy.copy(reference['axes'].xaxis.get_major_formatter()))
+            elif normalize_window and axis is ax.xaxis:
                 axis.set_major_locator(MultipleLocator(20));axis.set_minor_locator(AutoMinorLocator())
             elif factor==1:
                 axis.set_major_locator(copy.copy(base_axis.get_major_locator()))
@@ -278,12 +299,25 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
         for i,ax in enumerate(axes):
             description=f'Window = {durations[i]}' if mode=='Separat' else f'A = {durations[0]} · B = {durations[1]}'
             ax.set_xlabel(ax.get_xlabel()+' · '+description)
-    if shifts[1] and not normalize_window:note+=f' B translatat vizual cu {shifts[1]:.6g} {xunit}; durata ferestrei este păstrată.'
+    mapping=None
+    if reference_index is not None:
+        target_index=1-reference_index;target=(a,b)[target_index]
+        target_letter=('A','B')[target_index]
+        mapping=dict(reference=time_reference,target=target_letter,scale_factor=stretch[target_index],
+            offset=shifts[target_index],display_unit=xunit,
+            original_bounds=list(target['axes'].get_xlim()),original_unit=target['xunit'],
+            reference_bounds=list(reference['axes'].get_xlim()),reference_unit=reference['xunit'])
+        note=f'Mapare temporală ARTIFICIALĂ {target_letter} → {time_reference}: factor ×{stretch[target_index]:.6g}; deplasare {shifts[target_index]:.6g} {xunit}. Intervalul vizibil este întins/comprimat și aliniat după referință. Datele originale, UI-ul de analiză și amplitudinile rămân neschimbate.'
+        for i,ax in enumerate(axes):
+            description=f'Artificial {target_letter}→{time_reference} ×{stretch[target_index]:.6g}' if mode!='Separat' or i==target_index else f'Reference {time_reference}'
+            ax.set_xlabel(ax.get_xlabel()+' · '+description)
+        if a['domain']=='time':note+=' RMSE pe timp fizic nu se calculează în această afișare artificială.'
+    if shifts[1] and not normalize_window and reference_index is None:note+=f' B translatat vizual cu {shifts[1]:.6g} {xunit}; durata ferestrei este păstrată.'
     result=dict(kind='eye' if a['domain']=='eye' else 'configured',domain=a['domain'],layers=layers,rmse=None,maximum=None,
-        unit=a['yunit'] if a['domain']=='frequency' else 'V',bounds=tuple(axes[0].get_xlim()),note=note,xunit=xunit,normalized_ui=normalize_ui,normalized_window=normalize_window,
+        unit=a['yunit'] if a['domain']=='frequency' else 'V',bounds=tuple(axes[0].get_xlim()),note=note,xunit=xunit,normalized_ui=normalize_ui,normalized_window=normalize_window,time_mapping=mapping,
         configured=[dict(label=r['label'],ui_ps=r['ui_ps'],xunit=r['xunit'],yunit=r['yunit'],
             xlim=list(r['axes'].get_xlim()),ylim=list(r['axes'].get_ylim()),clock=r['clock']) for r in (a,b)])
-    if a['domain']!='eye':
+    if a['domain']!='eye' and reference_index is None:
         from .analysis_compare import compare_sources
         scales=[1e9 if r['domain']=='frequency' else TIME[r['xunit']] for r in (a,b)]
         bounds=(max(r['axes'].get_xlim()[0]*s for r,s in zip((a,b),scales)),min(r['axes'].get_xlim()[1]*s for r,s in zip((a,b),scales)))

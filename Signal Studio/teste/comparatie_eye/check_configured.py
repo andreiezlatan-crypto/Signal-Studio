@@ -105,6 +105,16 @@ def check():
                 assert len(ax.lines)+len(ax.collections)+len(ax.images)>0
             assert dialog.result['normalized_window']
             dialog.canvas.figure.savefig(out/'normalized_window.png',dpi=120)
+            for option,reference in (('A pe axa B (artificial)','B'),('B pe axa A (artificial)','A')):
+                dialog.xaxis_mode.setCurrentText(option);dialog.canvas.draw()
+                assert dialog.export.isEnabled(),dialog.summary.text()
+                main=[ax for ax in dialog.canvas.figure.axes if getattr(ax,'_colorbar',None) is None]
+                reference_record=dialog.result['configured'][0 if reference=='A' else 1]
+                for ax in main:np.testing.assert_allclose(ax.get_xlim(),reference_record['xlim'])
+                assert dialog.result['time_mapping']['reference']==reference
+                assert 'ARTIFICIAL' in dialog.summary.text()
+                dialog.canvas.figure.savefig(out/f'artificial_reference_{reference}.png',dpi=120)
+            dialog.grab().save(str(out/'artificial_axis_dialog.png'))
             for i,panel in enumerate(w.panels[:2]):assert safe_json(capture_channel_state(panel.studio))==originals[i]
             if '--real' not in sys.argv:
                 # Single visible graph: remembered channels retain independent UI/clock.

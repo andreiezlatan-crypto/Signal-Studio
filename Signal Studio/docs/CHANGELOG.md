@@ -1,5 +1,14 @@
 # Version history / Istoric versiuni
 
+## 1.22.8 — 2026-11-17
+
+### Mapare temporală artificială după un grafic de referință
+
+- În Instrumente → Măsurat vs. simulat, selectorul Axa X permite A pe axa B (artificial) și B pe axa A (artificial), pentru eye diagram și waveform cu setările din aplicație păstrate.
+- Intervalul vizibil al graficului transformat este întins/comprimat și aliniat exact la începutul și sfârșitul referinței. Ambele grafice folosesc unitatea temporală, limitele și pasul axei de referință, în afișare separată sau suprapusă.
+- Factorul de scalare și caracterul artificial sunt indicate în figură și explicație, inclusiv în export. Eșantioanele originale, amplitudinile și UI-ul folosit la analiză rămân neschimbate; RMSE pe timp fizic și modul Diferență nu sunt oferite pentru această transformare vizuală.
+- Pentru a aplica axa simulatului la măsurat: selectați măsuratul ca A, simulatul ca B, păstrați setările din aplicație și alegeți A pe axa B (artificial). Timp real revine la coordonatele originale.
+
 ## 1.22.7 — 2026-11-17
 
 ### Comparație eye cu lățime vizuală comună

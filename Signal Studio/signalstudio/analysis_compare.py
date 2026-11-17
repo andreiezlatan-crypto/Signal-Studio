@@ -115,9 +115,9 @@ class ComparisonDialog(Q.QDialog):
         self.common_axes=Q.QCheckBox('Scări comune după graficul A');configured_row.addWidget(self.common_axes,0,1)
         self.align_windows=Q.QCheckBox('Aliniază începutul ferestrelor');configured_row.addWidget(self.align_windows,0,2)
         axis_options=Q.QHBoxLayout();configured_row.addLayout(axis_options,1,0,1,2)
-        axis_options.addWidget(Q.QLabel('Axa X (eye)'))
-        self.xaxis_mode=LocalizedComboBox();self.xaxis_mode.addItems(['Timp real','UI','Fereastră (%)']);axis_options.addWidget(self.xaxis_mode,1)
-        self.xaxis_mode.setToolTip('Timp real: durate fizice. UI: durata UI configurată pentru fiecare semnal. Fereastră (%): fiecare interval vizibil ocupă 0–100%, indiferent de început și durată. Datele nu sunt modificate.')
+        axis_options.addWidget(Q.QLabel('Axa X'))
+        self.xaxis_mode=LocalizedComboBox();self.xaxis_mode.addItems(['Timp real','UI','Fereastră (%)','A pe axa B (artificial)','B pe axa A (artificial)']);axis_options.addWidget(self.xaxis_mode,1)
+        self.xaxis_mode.setToolTip('A pe axa B: întinde/comprimă vizual intervalul lui A după B. B pe axa A: transformarea inversă. Datele și amplitudinile rămân neschimbate. UI și Fereastră (%) sunt disponibile pentru eye diagram.')
         self.reload=Q.QPushButton('Preia din nou setările');self.reload.clicked.connect(self.reload_settings);configured_row.addWidget(self.reload,1,2)
         self.raw_options=Q.QWidget();options = Q.QHBoxLayout(self.raw_options);options.setContentsMargins(0,0,0,0);layout.addWidget(self.raw_options)
         self.eye_mode = Q.QCheckBox('Compară ca eye diagram')
@@ -164,14 +164,18 @@ class ComparisonDialog(Q.QDialog):
             self.view.setEnabled(not configured and not eye and a.kind == 'sparameter')
             self.eye_ui.setEnabled(not configured and eye and any(s.kind == 'waveform' for s in (a, b)))
             self.common_axes.setEnabled(configured);self.reload.setEnabled(configured)
-            self.xaxis_mode.setEnabled(configured and native_eye)
+            self.xaxis_mode.setEnabled(configured and all(r['domain'] in ('eye','time') for r in prepared))
+            for index in (1,2):self.xaxis_mode.model().item(index).setEnabled(native_eye)
+            if not native_eye and self.xaxis_mode.currentIndex() in (1,2):
+                blocker=QtCore.QSignalBlocker(self.xaxis_mode);self.xaxis_mode.setCurrentIndex(0);del blocker
             normalize=self.xaxis_mode.currentText() if self.xaxis_mode.isEnabled() else 'Timp real'
-            self.align_windows.setEnabled(configured and self.mode.currentText()=='Suprapus' and normalize!='Fereastră (%)')
-            item = self.mode.model().item(2); item.setEnabled(not eye)
-            if eye and self.mode.currentText() == 'Diferență':
+            reference={'A pe axa B (artificial)':'B','B pe axa A (artificial)':'A'}.get(normalize)
+            self.align_windows.setEnabled(configured and self.mode.currentText()=='Suprapus' and normalize!='Fereastră (%)' and reference is None)
+            item = self.mode.model().item(2); item.setEnabled(not eye and reference is None)
+            if (eye or reference is not None) and self.mode.currentText() == 'Diferență':
                 blocker = QtCore.QSignalBlocker(self.mode); self.mode.setCurrentIndex(0); del blocker
             if configured and self.mode.currentText()!='Diferență':
-                figure,self.result=comparison_from_snapshots(*prepared,self.mode.currentText(),self.canvas.figure,self.common_axes.isChecked(),self.align_windows.isEnabled() and self.align_windows.isChecked(),normalize_ui=normalize=='UI',normalize_window=normalize=='Fereastră (%)')
+                figure,self.result=comparison_from_snapshots(*prepared,self.mode.currentText(),self.canvas.figure,self.common_axes.isChecked(),self.align_windows.isEnabled() and self.align_windows.isChecked(),normalize_ui=normalize=='UI',normalize_window=normalize=='Fereastră (%)',time_reference=reference)
             else:
                 figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
                     figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)
