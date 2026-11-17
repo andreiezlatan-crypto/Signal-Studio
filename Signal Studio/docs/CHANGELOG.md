@@ -1,5 +1,12 @@
 # Version history / Istoric versiuni
 
+## 1.22.9 — 2026-11-17
+
+### Acces vizibil la Ajutor
+
+- Buton Ajutor cu text și pictogramă lângă Setări aplicație, în antetul taburilor. Accesul nu mai depinde de spațiul disponibil la capătul barei principale de instrumente.
+- Aceeași acțiune este disponibilă în Instrumente → Ajutor. Scurtătura F1 și ajutorul contextual rămân disponibile.
+
 ## 1.22.8 — 2026-11-17
 
 ### Mapare temporală artificială după un grafic de referință

@@ -161,6 +161,7 @@ class WorkspaceTools(QtCore.QObject):
         self.quick=self.menu.addAction('Bara rapidă pe grafice');self.quick.setCheckable(True);self.quick.setChecked(True)
         self.quick.toggled.connect(lambda on:[p.tools.bar.setVisible(on) for p in workspace.panels])
         self.menu.addSeparator()
+        self.menu.addAction(workspace.help_action)
         self.menu.addAction(workspace.preferences_action)
         self.menu.addAction('Deschide logurile aplicației',self.open_logs)
         self.recover_action=self.menu.addAction('Reia ultima sesiune salvată automat…',self.recover)

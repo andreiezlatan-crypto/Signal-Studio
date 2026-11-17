@@ -23,8 +23,24 @@ def check():
         manager.store=QtCore.QSettings(str(Path(folder)/'preferences.ini'),QtCore.QSettings.IniFormat)
         try:
             manager.set_values(AppearanceSettings(),persist=False);w.resize(1480,980);w.show();app.processEvents()
-            assert w.tabs.cornerWidget(QtCore.Qt.TopRightCorner) is w.preferences_button
+            assert w.tabs.cornerWidget(QtCore.Qt.TopRightCorner) is w.header_actions
             assert w.preferences_button.isVisible() and w.preferences_button.text()=='Setări aplicație'
+            assert w.help_button.isVisible() and w.help_button.text()=='Ajutor'
+            assert w.help_action in w.productivity.menu.actions()
+            for width in (1480,1100):
+                w.resize(width,980);app.processEvents()
+                for button in (w.help_button,w.preferences_button):
+                    assert button.visibleRegion().boundingRect().contains(button.rect()),'Header action clipped'
+                w.grab().save(str(out/f'help_visible_{width}.png'))
+            with patch.object(w.active.studio,'show_help') as opened:
+                w.help_button.click();opened.assert_called_once_with(context=True)
+            with patch.object(w.active.studio,'show_help') as opened:
+                w.help_action.trigger();opened.assert_called_once_with(context=True)
+            w.help_button.click();app.processEvents()
+            assert w.active.studio.help_window.isVisible()
+            w.active.studio.help_window.grab().save(str(out/'help_opened.png'))
+            w.active.studio.help_window.close();app.processEvents()
+            w.resize(1480,980);app.processEvents()
             assert w.preferences_action in w.productivity.menu.actions()
             with patch.object(AppSettingsDialog,'exec',return_value=Q.QDialog.Rejected) as opened:
                 w.preferences_button.click();opened.assert_called_once()
