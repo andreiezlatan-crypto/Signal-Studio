@@ -1,5 +1,13 @@
 # Version history / Istoric versiuni
 
+## În pregătire — modificări locale, nepublicate
+
+- Preseturi de prezentare pentru grafic și comparație: grafic și axe, legendă fixă, bară de culori sau detalii complete. Titlul, legenda, bara de culori și notele de procesare pot fi activate separat.
+- Legenda comparației păstrează o poziție explicită și poate fi fixată în colțul ales. Legendele eye cu simboluri proxy sunt copiate din legenda efectivă a sursei.
+- Notele despre densitate, persistență și maparea temporală artificială pot fi ascunse din figură fără schimbarea datelor; explicația comparației păstrează contextul transformării.
+- Exportul comparației folosește același dialog ca exportul individual: dimensiuni, DPI, fonturi separate, fundal, PNG/JPEG/PDF/SVG, previzualizare, legendă personalizată și panouri externe pentru ambele surse.
+- Fără publicare, versiune nouă sau build automat în acest lot de modificări.
+
 ## 1.22.9 — 2026-11-17
 
 ### Acces vizibil la Ajutor

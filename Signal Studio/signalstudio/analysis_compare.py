@@ -1,5 +1,7 @@
 """Comparison on a common domain, retaining original samples in the plots."""
 import numpy as np
+from dataclasses import replace
+from pathlib import Path
 from PySide6 import QtCore, QtWidgets as Q
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -128,6 +130,11 @@ class ComparisonDialog(Q.QDialog):
         self.eye_ui.setValue(self.studio.ui.value()); self.eye_ui.setKeyboardTracking(False)
         options.addWidget(self.eye_ui); options.addStretch()
         self.canvas = FigureCanvasQTAgg(Figure()); layout.addWidget(NavigationToolbar2QT(self.canvas, self)); layout.addWidget(self.canvas, 1)
+        self.figure=self.canvas.figure
+        from .plot_presentation import PresentationControls
+        self.presentation=PresentationControls(self);self.presentation.set_values(dict(legend_position='upper right'))
+        layout.insertWidget(2,self.presentation);self.presentation.changed.connect(self.refresh)
+        self.export_settings=getattr(workspace,'_comparison_export_settings',replace(self.studio.export_settings,width=1920,height=1440,legend_fields=None,legend_channel_ids=None,measurements_table=False,markers_table=False)) if hasattr(self.studio,'export_settings') else None
         self.summary = Q.QLabel(); self.summary.setWordWrap(True); layout.addWidget(self.summary)
         self.export = Q.QPushButton('Exportă această comparație…'); self.export.clicked.connect(self.save)
         layout.addWidget(self.export)
@@ -155,6 +162,7 @@ class ComparisonDialog(Q.QDialog):
                     if index not in self.snapshots:self.snapshots[index]=snapshot(self.contexts[index])
                     prepared.append(self.snapshots[index])
                 native_eye=any(record['domain']=='eye' for record in prepared)
+            self.prepared=prepared
             compatible = all(s.kind in ('eye', 'waveform') for s in (a, b))
             if native_eye or not compatible:
                 blocker = QtCore.QSignalBlocker(self.eye_mode)
@@ -179,6 +187,8 @@ class ComparisonDialog(Q.QDialog):
             else:
                 figure, self.result = comparison_figure(a, b, self.mode.currentText(), self.view.currentText(),
                     figure=self.canvas.figure, eye=eye, ui_s=self.eye_ui.value()*1e-12)
+            from .plot_presentation import apply_screen
+            apply_screen(self.figure,self.presentation.values())
             self.canvas.draw_idle(); self.export.setEnabled(True)
             if self.result.get('domain')=='frequency':
                 error=self.result['rmse']
@@ -193,7 +203,47 @@ class ComparisonDialog(Q.QDialog):
             self.summary.setText(str(exc)); self.export.setEnabled(False)
 
     def save(self):
-        path, _ = Q.QFileDialog.getSaveFileName(self, 'Exportă comparația', 'comparatie.png', 'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')
-        if path:
-            try: self.canvas.figure.savefig(path, dpi=300)
-            except Exception as exc: Q.QMessageBox.warning(self, 'Export', str(exc))
+        from .export_dialog import ExportDialog
+        from .export_settings import ExportSettings,export_figure
+        try:
+            settings=replace(self.export_settings or ExportSettings(),**self.presentation.values())
+            dialog=ExportDialog(settings,self,screen_size=self.canvas.get_width_height(),report=self.export_report_context())
+            if dialog.exec()!=Q.QDialog.Accepted:return
+            self.export_settings=dialog.values();self.workspace._comparison_export_settings=self.export_settings
+            extension='jpg' if self.export_settings.format=='jpg' else self.export_settings.format
+            filters={'png':'PNG (*.png)','jpg':'JPEG (*.jpg *.jpeg)','pdf':'PDF (*.pdf)','svg':'SVG (*.svg)'}
+            path,_=Q.QFileDialog.getSaveFileName(self,'Exportă comparația','comparatie.'+extension,filters[self.export_settings.format])
+            if path:
+                if not Path(path).suffix:path+='.'+extension
+                export_figure(self.figure,path,self.export_settings,self.export_report_context())
+        except Exception as exc:Q.QMessageBox.warning(self,'Export',str(exc))
+
+    def prepare_export(self):self.canvas.draw()
+
+    def show_help(self,**kwargs):self.studio.show_help(**kwargs)
+
+    def export_report_context(self):
+        from .plot_presentation import main_axes
+        channels=[];reports=[];markers=[]
+        for index,source in enumerate((self.sources[self.a.currentIndex()],self.sources[self.b.currentIndex()])):
+            channel=dict(channel=source.channel,name=source.name,role=source.role,opacity=source.opacity,style='')
+            channels.append(channel)
+            record=self.prepared[index] if getattr(self,'prepared',None) else {}
+            report=dict(record.get('report',{}));report.setdefault('metrics',record.get('metrics',{}))
+            report.setdefault('mode','Eye diagram' if self.result.get('kind')=='eye' else 'Semnal in timp')
+            report['label']='AB'[index];reports.append(report)
+            transform=self.result.get('transforms',[dict(fx=1,fy=1,dx=0)]*2)[index]
+            for marker in report.get('markers',[]):
+                dx,dy=report.get('display_shift',(0,0))
+                markers.append(dict(name='AB'[index]+': '+marker['name'],
+                    t=(marker['t']+dx)/report.get('xscale',1)*transform['fx']+transform['dx'],
+                    v=(marker['v']+dy)/report.get('yscale',1)*transform['fy']))
+        metadata=[]
+        for index,ax in enumerate(main_axes(self.figure)):
+            legend=ax.get_legend();candidates=[channels[index]] if self.mode.currentText()=='Separat' else channels
+            labels=legend.get_texts() if legend else []
+            metadata.append([next((c for c in sorted(candidates,key=lambda c:len(c['name']),reverse=True) if c['name'] in text.get_text()),None) for text in labels])
+        return dict(channels=channels,channels_by_axes=metadata,comparison_reports=reports,metrics={},markers=markers,
+            channel_label='A: '+channels[0]['name']+' | B: '+channels[1]['name'],
+            xunit=self.result.get('xunit','GHz' if self.sources[self.a.currentIndex()].kind=='sparameter' else 'ns'),yunit=self.prepared[0]['yunit'] if getattr(self,'prepared',None) else self.result.get('unit','V'),
+            xscale=1,yscale=1,display_shift=(0,0),mode='Eye diagram' if self.result.get('kind')=='eye' else 'Semnal in timp')

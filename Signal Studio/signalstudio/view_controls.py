@@ -329,6 +329,12 @@ def build_display_panel(studio, sidebar, channel_group):
     labels = group('Etichete axe', (0, 1))
     moves(('xlabel', 'ylabel'), labels)
     fonts = group('Titlu, fonturi și export', (0, 1, 2))
+    from .plot_presentation import PresentationControls
+    studio.plot_presentation=PresentationControls();fonts.addRow(studio.plot_presentation)
+    for key,box in studio.plot_presentation.checks.items():setattr(studio,'plot_show_'+key,box)
+    studio.plot_legend_position=studio.plot_presentation.position
+    studio.plot_presentation_preset=studio.plot_presentation.preset
+    studio.plot_presentation.changed.connect(studio.schedule)
     moves(('title', 'xfont', 'yfont', 'mfont', 'title_font', 'legend_font', 'table_font', 'dpi'), fonts)
     # Preserve the remaining help text and existing actions in their domains.
     for field in [style.form.itemAt(i).widget() for i in range(style.form.count())]:

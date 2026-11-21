@@ -47,6 +47,9 @@ class ExportDialog(Q.QDialog):
         self.dpi=spin("Rezolutie / densitate",settings.dpi,72,600," DPI")
         self.quality=spin("Calitate JPEG",settings.jpeg_quality,1,100," %")
         self.font_scale=spin("Scara fonturilor in export",settings.font_scale,25,300," %")
+        from .plot_presentation import PresentationControls,FIELDS
+        self.presentation=PresentationControls(self);self.presentation.set_values({key:getattr(settings,key) for key in FIELDS})
+        body.addWidget(self.presentation)
         fonts=Q.QGroupBox('Fonturi separate in imagine (px; 0 = automat)');ff=Q.QFormLayout(fonts);body.addWidget(fonts)
         self.fonts={}
         for key,label in [('x_font_px','Font axa X'),('y_font_px','Font axa Y'),('title_font_px','Font titlu'),('legend_font_px','Font legenda'),
@@ -59,10 +62,11 @@ class ExportDialog(Q.QDialog):
         hint=Q.QLabel('Fonturile in px au marimea finala, independent de DPI. Scara procentuala se aplica fonturilor automate.');hint.setWordWrap(True);ff.addRow(hint)
         group=Q.QGroupBox("Include in export");g=Q.QGridLayout(group);body.addWidget(group)
         self.include={}
-        for i,(key,label) in enumerate((("legend","Legenda CH"),("markers","Markere"),
+        for i,(key,label) in enumerate((("markers","Markere"),
                        ("regions","Zone evidentiate"),("mask","Masca si indicatori"),("grid","Grila"))):
             check=Q.QCheckBox(label);check.setChecked(getattr(settings,key))
             g.addWidget(check,i//2,i%2);self.include[key]=check
+        self.include['legend']=self.presentation.checks['legend']
         panels=Q.QGroupBox('Panouri in afara graficului');pf=Q.QFormLayout(panels);body.addWidget(panels)
         self.panels={}
         for key,label in (('legend_outside','Legenda canalelor in dreapta'),
@@ -147,7 +151,8 @@ class ExportDialog(Q.QDialog):
         try:
             settings=replace(self.values(),format='png');settings.validate()
             parent=self.parentWidget()
-            if parent.render_timer.isActive():parent.render_timer.stop();parent.render()
+            if hasattr(parent,'prepare_export'):parent.prepare_export()
+            elif parent.render_timer.isActive():parent.render_timer.stop();parent.render()
             with TemporaryDirectory(prefix='signal-studio-preview-') as folder:
                 path=Path(folder)/'preview.png';export_figure(parent.figure,path,settings,report=parent.export_report_context())
                 pixmap=QtGui.QPixmap(str(path))
@@ -193,6 +198,7 @@ class ExportDialog(Q.QDialog):
             legend_fields=[key for key,box in self.legend_fields.items() if box.isChecked()] if self.legend_options.isChecked() else None,
             legend_channel_ids=[key for key,box in self.channel_checks.items() if box.isChecked()] if self.channel_options.isChecked() else None,
             sidebar_percent=self.sidebar.value(),axis_font_px=legacy,**fonts,
+            **{key:value for key,value in self.presentation.values().items() if key!='legend'},
             **{key:box.isChecked() for key,box in self.panels.items()},
             **{key:box.isChecked() for key,box in self.include.items()})
 

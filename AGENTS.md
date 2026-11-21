@@ -1,5 +1,7 @@
 # Organizarea fisierelor de verificare
 
+Nu publica si nu declansa builduri dupa fiecare modificare mica. Grupeaza schimbarile local si ruleaza build/publicare numai cand utilizatorul cere sau aproba un lot de modificari.
+
 Pastreaza testele separat de fisierele principale ale fiecarui program.
 
 - Pune testele in `<program>/teste/<categorie>/`, cu nume explicite pentru categorie.

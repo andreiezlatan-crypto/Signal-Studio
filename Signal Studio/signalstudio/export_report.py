@@ -33,6 +33,9 @@ def formatted(key,value):
 
 
 def measurement_rows(report,detail,keys=None,hide_unavailable=False):
+    if report.get('comparison_reports'):
+        return [(part['label']+' · '+label,value) for part in report['comparison_reports']
+                for label,value in measurement_rows(part,detail,keys,hide_unavailable)]
     metrics=report.get('metrics',{});eye=report.get('mode')=='Eye diagram'
     fields=EYE+(EYE_EXTRA if detail=='detailed' else []) if eye else WAVE
     if detail=='custom':
@@ -62,7 +65,7 @@ def report_layout(figure,settings,report=None):
         yield;return
     if (settings.measurements_table or bottom) and report is None:
         raise ValueError('Tabelele necesita contextul semnalului. Foloseste Export din Signal Studio.')
-    report=report or {};original_axes=list(figure.axes)
+    report=report or {};original_axes=[ax for ax in figure.axes if ax.get_visible()]
     if not original_axes:raise ValueError('Nu exista un grafic pentru export.')
     main=original_axes[0];engine=figure.get_layout_engine();current=figure.gca()
     positions={ax:ax.get_position().frozen() for ax in original_axes}
@@ -82,7 +85,7 @@ def report_layout(figure,settings,report=None):
     y_px=settings.y_font_px or settings.axis_font_px or font_px*1.15
     left=margin+max(55.,y_px*3.8);base=margin+footer_height+max(font_px*3.6 if bottom else font_px*3.,x_px*4.8)
     top=height-max(52.,(settings.title_font_px or font_px*1.5)*2.2)
-    colorbar_space=y_px*4. if len(original_axes)>1 else 0.
+    colorbar_space=y_px*4. if any(getattr(ax,'_colorbar',None) is not None for ax in original_axes) else 0.
     graph_right=width-margin-sidebar-(gap if right else 0)-colorbar_space
     if graph_right-left<300*scale or top-base<180*scale:
         raise ValueError('Dimensiunile sunt prea mici pentru grafic si tabele. Alege Full HD/4K sau mareste inaltimea.')
@@ -132,10 +135,12 @@ def report_layout(figure,settings,report=None):
             ax.set_position([(left+(p.x0-x0)/(x1-x0)*(graph_right-left))/width,
                              (base+(p.y0-y0)/(y1-y0)*(top-base))/height,
                              p.width/(x1-x0)*(graph_right-left)/width,p.height/(y1-y0)*(top-base)/height])
-        legend=main.get_legend();labels=[];handles=[]
-        if legend and settings.legend and settings.legend_outside:
-            labels=[t.get_text() for t in legend.get_texts()];handles=list(legend.legend_handles)
-            legends.append((legend,legend.get_visible()));legend.set_visible(False)
+        labels=[];handles=[]
+        for ax in original_axes:
+            legend=ax.get_legend()
+            if legend and settings.legend and settings.legend_outside:
+                labels.extend(t.get_text() for t in legend.get_texts());handles.extend(legend.legend_handles)
+                legends.append((legend,legend.get_visible()));legend.set_visible(False)
         if right:
             rect=(width-margin-sidebar,base,sidebar,top-base)
             side=panel(rect);available=rect[3];y=.97;inset=.045

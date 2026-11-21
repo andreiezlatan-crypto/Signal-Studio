@@ -121,10 +121,13 @@ def _record(studio,entry,data):
     for ax in studio.figure.axes:
         bar=getattr(ax,'_colorbar',None)
         if bar is not None:bars.append(dict(norm=copy.copy(bar.norm),cmap=bar.cmap,label=ax.get_ylabel()))
+    for item in getattr(studio.figure,'_ss_hidden_colorbars',[]):
+        if studio.ax in item['parents']:
+            bars.append(dict(norm=copy.copy(item['mappable'].norm),cmap=item['mappable'].get_cmap(),label=item['label']))
     return dict(axes=studio.ax,source=data,label=entry.label,domain=domain,colorbars=bars,
                 xunit='GHz' if domain=='frequency' else studio.xunit.currentText(),
                 yunit=data.sparam_view if domain=='frequency' else studio.yunit.currentText(),
-                ui_ps=studio.ui.value(),metrics=dict(studio.metrics),clock=studio.clock_recovery_report())
+                ui_ps=studio.ui.value(),metrics=dict(studio.metrics),clock=studio.clock_recovery_report(),report=studio.export_report_context())
 
 
 def _transform(source,target,transform):
@@ -147,7 +150,7 @@ def _copy_axes(source,target,fx,fy,dx=0.):
             artist=target.imshow(image.get_array(),extent=extent,origin=image.origin,aspect='auto',
                 cmap=image.get_cmap(),norm=copy.copy(image.norm),alpha=image.get_alpha(),
                 interpolation=image.get_interpolation(),interpolation_stage='rgba',zorder=image.get_zorder())
-        artists.append(artist)
+        artist.set_gid(image.get_gid());artists.append(artist)
     for line in source.lines:
         if not line.get_visible():continue
         transform,kind=_transform(source,target,line.get_transform())
@@ -157,7 +160,7 @@ def _copy_axes(source,target,fx,fy,dx=0.):
             marker=line.get_marker(),markersize=line.get_markersize(),markevery=line.get_markevery(),
             markerfacecolor=line.get_markerfacecolor(),markeredgecolor=line.get_markeredgecolor(),markeredgewidth=line.get_markeredgewidth(),
             label=line.get_label(),zorder=line.get_zorder(),transform=transform)
-        target.add_line(artist);artists.append(artist)
+        artist.set_gid(line.get_gid());target.add_line(artist);artists.append(artist)
     for collection in source.collections:
         if not collection.get_visible():continue
         if isinstance(collection,QuadMesh):
@@ -172,16 +175,16 @@ def _copy_axes(source,target,fx,fy,dx=0.):
             points=collection.get_offsets();artist=target.scatter(points[:,0]*fx+dx,points[:,1]*fy,
                 s=collection.get_sizes(),c=collection.get_facecolors(),alpha=collection.get_alpha(),linewidths=collection.get_linewidths())
         else:continue
-        artist.set_zorder(collection.get_zorder());artists.append(artist)
+        artist.set_gid(collection.get_gid());artist.set_zorder(collection.get_zorder());artists.append(artist)
     for patch in source.patches:
         if not patch.get_visible():continue
         points=source.transData.inverted().transform(patch.get_transform().transform(patch.get_path().vertices))*[fx,fy]
         points[:,0]+=dx
         artist=Polygon(points,closed=True,facecolor=patch.get_facecolor(),edgecolor=patch.get_edgecolor(),
             alpha=patch.get_alpha(),lw=patch.get_linewidth(),ls=patch.get_linestyle(),zorder=patch.get_zorder())
-        target.add_patch(artist);artists.append(artist)
+        artist.set_gid(patch.get_gid());target.add_patch(artist);artists.append(artist)
     for text in source.texts:
-        if not text.get_visible():continue
+        if not text.get_visible() and (text.get_gid() or '') not in ('display_persistence_scope','density_visibility_scope'):continue
         if isinstance(text,Annotation):
             xy=np.asarray(text.xy)*[fx,fy]+[dx,0] if text.xycoords=='data' else text.xy
             position=np.asarray(text.get_position())*[fx,fy]+[dx,0] if text.anncoords=='data' else text.get_position()
@@ -193,6 +196,11 @@ def _copy_axes(source,target,fx,fy,dx=0.):
                 transform=transform,fontproperties=copy.copy(text.get_fontproperties()),color=text.get_color(),
                 ha=text.get_ha(),va=text.get_va(),rotation=text.get_rotation(),alpha=text.get_alpha())
         box=text.get_bbox_patch()
+        artist.set_gid(text.get_gid())
+        if isinstance(artist,Annotation) and (artist.get_gid() or '').startswith('ss-marker'):
+            artist.draggable(use_blit=False)
+        if hasattr(text,'_ss_clean_text'):artist._ss_clean_text=text._ss_clean_text
+        if hasattr(text,'_ss_full_text'):artist._ss_full_text=text._ss_full_text
         if box is not None:artist.set_bbox(dict(boxstyle=copy.copy(box.get_boxstyle()),facecolor=box.get_facecolor(),edgecolor=box.get_edgecolor(),alpha=box.get_alpha()))
         artists.append(artist)
     clip=Rectangle((source.get_xlim()[0]*fx+dx,source.get_ylim()[0]*fy),np.diff(source.get_xlim())[0]*fx,np.diff(source.get_ylim())[0]*fy,transform=target.transData)
@@ -273,8 +281,14 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
                 line=next(line for line in gridlines if line.get_visible())
                 ax.grid(True,axis=name,color=line.get_color(),alpha=line.get_alpha(),linestyle=line.get_linestyle(),linewidth=line.get_linewidth())
         if mode=='Separat':
-            handles,labels=src.get_legend_handles_labels()
-            ax.legend(handles=handles,labels=labels,fontsize=9) if handles else None
+            original=src.get_legend()
+            handles,labels=(list(original.legend_handles),[text.get_text() for text in original.get_texts()]) if original else src.get_legend_handles_labels()
+            if handles:
+                legend=ax.legend(handles=handles,labels=labels,fontsize=9,loc=original._loc if original else 'upper right')
+                if original:
+                    for old,new in zip(original.get_texts(),legend.get_texts()):
+                        if hasattr(old,'_ss_clean_text'):new._ss_clean_text=old._ss_clean_text
+                        if hasattr(old,'_ss_full_text'):new._ss_full_text=old._ss_full_text
             for bar in record['colorbars']:
                 from matplotlib.cm import ScalarMappable
                 figure.colorbar(ScalarMappable(norm=copy.copy(bar['norm']),cmap=bar['cmap']),ax=ax,label=bar['label'])
@@ -283,11 +297,24 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
             x=[np.asarray(r['axes'].get_xlim())*factors(r)[0]+shift for r,shift in zip((a,b),shifts)]
             y=[np.asarray(r['axes'].get_ylim())*factors(r)[1] for r in (a,b)]
             axes[0].set_xlim(min(v[0] for v in x),max(v[1] for v in x));axes[0].set_ylim(min(v[0] for v in y),max(v[1] for v in y))
-        axes[0].legend(handles=[Line2D([],[],color=r['source'].color or c,lw=2,label=r['label']) for r,c in zip((a,b),('#22a5bf','#e68a35'))])
+        handles=[Line2D([],[],color=r['source'].color or c,lw=2,label=r['label']) for r,c in zip((a,b),('#22a5bf','#e68a35'))]
+        labels=[r['label'] for r in (a,b)]
+        for index,(record,color) in enumerate(zip((a,b),('#22a5bf','#e68a35'))):
+            report=record.get('report',{});dx,dy=report.get('display_shift',(0,0));fx,fy=factors(record)
+            for marker in report.get('markers',[]):
+                if not marker.get('legend',False):continue
+                tx=(marker['t']+dx)/report.get('xscale',1)*fx+shifts[index]
+                vy=(marker['v']+dy)/report.get('yscale',1)*fy
+                label=f"{record['label']} · {marker.get('name','Marker')} · {tx:.5g} {xunit}, {vy:.5g} {a['yunit']}"
+                handles.append(Line2D([],[],marker='o',linestyle='None',color=color));labels.append(label)
+        axes[0].legend(handles=handles,labels=labels)
     from .appearance import style_figure
     style_figure(figure)
     layers=[dict(peak_to_peak=r['metrics'].get('peak_to_peak_v',0.)) for r in (a,b)]
     note='Setările graficelor sunt păstrate: UI, clock/PLL, interval, aliniere, culori și redare. Numai unitățile sunt convertite; amplitudinile nu sunt normalizate.'
+    for ax in axes:
+        ax.xaxis.label._ss_clean_text=ax.get_xlabel()
+        ax.yaxis.label._ss_clean_text=ax.get_ylabel()
     if normalize_ui:
         note=f'Axa X normalizată separat în UI: A · 1 UI = {a["ui_ps"]:g} ps; B · 1 UI = {b["ui_ps"]:g} ps. Duratele fizice diferă; datele, plierea eye și amplitudinile sunt păstrate.'
         for i,ax in enumerate(axes):
@@ -313,7 +340,7 @@ def comparison_from_snapshots(a,b,mode,figure,common=False,align=False,normalize
             ax.set_xlabel(ax.get_xlabel()+' · '+description)
         if a['domain']=='time':note+=' RMSE pe timp fizic nu se calculează în această afișare artificială.'
     if shifts[1] and not normalize_window and reference_index is None:note+=f' B translatat vizual cu {shifts[1]:.6g} {xunit}; durata ferestrei este păstrată.'
-    result=dict(kind='eye' if a['domain']=='eye' else 'configured',domain=a['domain'],layers=layers,rmse=None,maximum=None,
+    result=dict(transforms=[dict(fx=factors(r)[0],fy=factors(r)[1],dx=shift) for r,shift in zip((a,b),shifts)],kind='eye' if a['domain']=='eye' else 'configured',domain=a['domain'],layers=layers,rmse=None,maximum=None,
         unit=a['yunit'] if a['domain']=='frequency' else 'V',bounds=tuple(axes[0].get_xlim()),note=note,xunit=xunit,normalized_ui=normalize_ui,normalized_window=normalize_window,time_mapping=mapping,
         configured=[dict(label=r['label'],ui_ps=r['ui_ps'],xunit=r['xunit'],yunit=r['yunit'],
             xlim=list(r['axes'].get_xlim()),ylim=list(r['axes'].get_ylim()),clock=r['clock']) for r in (a,b)])

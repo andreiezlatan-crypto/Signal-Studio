@@ -24,6 +24,10 @@ class ExportSettings:
     regions: bool = True
     mask: bool = True
     grid: bool = True
+    title: bool = True
+    colorbar: bool = True
+    info: bool = True
+    legend_position: str = 'screen'
     legend_outside: bool = False
     measurements_table: bool = False
     markers_table: bool = False
@@ -47,6 +51,8 @@ class ExportSettings:
         return cls(**{k:v for k,v in value.items() if k in names})
 
     def validate(self):
+        from .plot_presentation import POSITIONS
+        if self.legend_position not in POSITIONS.values():raise ValueError('Poziție de legendă necunoscută.')
         if self.format not in ("png","jpg","svg","pdf"):
             raise ValueError("Format de export necunoscut.")
         if self.background not in ("screen","white","black","transparent","transparent_dark"):
@@ -169,7 +175,8 @@ def export_figure(figure,path,settings,report=None):
         kwargs["pil_kwargs"]=dict(quality=settings.jpeg_quality,optimize=True)
     try:
         with rc_context({"savefig.bbox":None}):
-            with export_appearance(figure,settings):
+            from .plot_presentation import export_presentation
+            with export_presentation(figure,settings),export_appearance(figure,settings):
                 with export_legend(figure,settings,report):
                     with report_layout(figure,settings,report):
                         with export_fonts(figure,settings):

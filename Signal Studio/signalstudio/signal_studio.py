@@ -183,7 +183,7 @@ class Studio(Q.QMainWindow):
         self.signals=[]; self.results=queue.Queue(); self.loading=0
         self.markers=[]; self.regions=[]; self.marker_artists=[]
         self.mask_polygons=None; self.mask_provenance={}
-        self.metrics={}; self.last_points=None; self.dragging=None; self.refreshing=False
+        self.metrics={}; self.last_points=None; self.dragging=None; self.dragging_label=False; self.refreshing=False
         self.table_metrics={};self.table_preferences=TablePreferences()
         self.last_mode=None; self.last_selected=None; self.cached_eye=None
         self._active_signal=None
@@ -571,7 +571,7 @@ class Studio(Q.QMainWindow):
         self.metric_table=MeasurementTable(0,2); self.metric_table.setHorizontalHeaderLabels(["Masuratoare","Valoare"])
         self.metric_table.horizontalHeader().setStretchLastSection(True); self.metric_table.setEditTriggers(Q.QAbstractItemView.NoEditTriggers)
         self.details.addTab(self.metric_table,"Masuratori")
-        self.marker_table=Q.QTableWidget(0,3); self.marker_table.setHorizontalHeaderLabels(["Nume","Timp (ns)","Tensiune (V)"])
+        self.marker_table=Q.QTableWidget(0,4); self.marker_table.setHorizontalHeaderLabels(["Nume / etichetă","Timp (ns)","Tensiune (V)","În legendă"])
         self.marker_table.horizontalHeader().setStretchLastSection(True); self.marker_table.cellChanged.connect(self.edit_marker)
         marker_panel=Q.QWidget(); ml=Q.QVBoxLayout(marker_panel); ml.addWidget(self.marker_table)
         delete=Q.QPushButton("Sterge markerul selectat"); delete.clicked.connect(self.remove_marker); ml.addWidget(delete)
@@ -1591,6 +1591,8 @@ class Studio(Q.QMainWindow):
     def render_sparameter(self,data):
         from .sparameter_customization import render
         render(self,data)
+        from .plot_presentation import apply_screen
+        apply_screen(self.figure,self.plot_presentation.values())
 
     def render(self):
         self.render_pending=False
@@ -1953,8 +1955,14 @@ class Studio(Q.QMainWindow):
                 self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()))
                 self._fit_active_only=False
             if self.ax.get_legend():
-                for text in self.ax.get_legend().get_texts():text.set_fontsize(self.legend_font.value())
+                for text in self.ax.get_legend().get_texts():
+                    text.set_fontsize(self.legend_font.value())
+                    for signal in self.signals:
+                        if text.get_text().startswith(self.channel_label(signal)+' ('):
+                            text._ss_clean_text=self.channel_label(signal);break
             style_figure(self.figure)
+            from .plot_presentation import apply_screen
+            apply_screen(self.figure,self.plot_presentation.values())
             self.toolbar.update(); self.toolbar.push_current(); self.canvas.draw_idle()
             self.statusBar().showMessage(f"{data.name} | {data.kind} | {len(data.t):,} puncte originale | zoomul nu reduce datele")
         except Exception as exc:
@@ -2021,21 +2029,40 @@ class Studio(Q.QMainWindow):
         self.marker_artists=[]
         xs=TIME_SCALES[self.xunit.currentText()]; ys=VOLT_SCALES[self.yunit.currentText()]
         dx,dy=self.eye_display_shift()
+        marker_handles=[];marker_labels=[];self.marker_label_artists=[]
         for m in self.markers:
             x,y=(m["t"]+dx)/xs,(m["v"]+dy)/ys
+            label=f"{m.get('name','Marker')} · {m['t']*1e9:.5g} ns, {m['v']:.5g} V"
+            point=self.ax.scatter([x],[y],s=25,c="#f7df6f")
             self.marker_artists.extend([
                 self.ax.axvline(x,color="#f7df6f",alpha=.6,lw=.7,ls="--"),
                 self.ax.axhline(y,color="#f7df6f",alpha=.3,lw=.7,ls="--"),
-                self.ax.scatter([x],[y],s=25,c="#f7df6f"),
-                self.ax.annotate(m["name"],(x,y),xytext=(6,8),textcoords="offset points",
-                                 color="#f7df6f",fontsize=self.mfont.value())])
+                point])
+            annotation=self.ax.annotate(m.get("name","Marker"),(x,y),xytext=m.get('label_offset',(6,8)),textcoords="offset points",
+                                 color="#f7df6f",fontsize=self.mfont.value(),picker=True)
+            self.marker_artists.append(annotation);self.marker_label_artists.append(annotation)
+            if m.get('legend',False):
+                marker_handles.append(Line2D([],[],marker='o',linestyle='None',color='#f7df6f'))
+                marker_labels.append(label)
         for artist in self.marker_artists:tag_artist(artist,"marker")
+        if self.markers or getattr(self,'_marker_legend_labels',[]):
+            legend=self.ax.get_legend()
+            if legend:
+                old_labels=list(getattr(self,'_marker_legend_labels',[]))
+                handles=list(legend.legend_handles);labels=[item.get_text() for item in legend.get_texts()]
+                kept=[(h,l) for h,l in zip(handles,labels) if l not in old_labels]
+                legend.remove()
+                kept.extend(zip(marker_handles,marker_labels))
+                self._marker_legend_labels=marker_labels
+                if kept:self.ax.legend([h for h,_ in kept],[l for _,l in kept],facecolor="#192435",edgecolor="#34485f",labelcolor="white",loc="upper right",fontsize=9)
 
     def update_marker_table(self):
         self.marker_table.blockSignals(True); self.marker_table.setRowCount(len(self.markers))
         for i,m in enumerate(self.markers):
-            for j,val in enumerate((m["name"],f"{m['t']*1e9:.12g}",f"{m['v']:.12g}")):
+            for j,val in enumerate((m.get("name","Marker"),f"{m['t']*1e9:.12g}",f"{m['v']:.12g}")):
                 self.marker_table.setItem(i,j,Q.QTableWidgetItem(val))
+            item=Q.QTableWidgetItem();item.setFlags(QtCore.Qt.ItemIsEnabled|QtCore.Qt.ItemIsUserCheckable|QtCore.Qt.ItemIsSelectable)
+            item.setCheckState(QtCore.Qt.Checked if m.get('legend',False) else QtCore.Qt.Unchecked);self.marker_table.setItem(i,3,item)
         self.marker_table.blockSignals(False); self.update_metrics()
 
     def edit_marker(self,row,col):
@@ -2043,6 +2070,7 @@ class Studio(Q.QMainWindow):
         try:
             m=self.markers[row]
             if col==0: m["name"]=self.marker_table.item(row,col).text()
+            elif col==3:m['legend']=self.marker_table.item(row,col).checkState()==QtCore.Qt.Checked
             else:
                 value=float(self.marker_table.item(row,col).text())
                 if not math.isfinite(value): raise ValueError("Valoare nefinita.")
@@ -2068,6 +2096,8 @@ class Studio(Q.QMainWindow):
         if event.inaxes is not getattr(self,"ax",None) or event.button!=1 or self.toolbar.mode:return
         if self.roi_mode.isChecked():return
         if event.xdata is None:return
+        for i,annotation in enumerate(getattr(self,'marker_label_artists',[])):
+            if annotation.contains(event)[0]:self.dragging=i;self.dragging_label=True;self._marker_drag_pixel=(event.x,event.y);return
         dx,dy=self.eye_display_shift()
         for i,m in enumerate(self.markers):
             px,py=self.ax.transData.transform(((m["t"]+dx)/TIME_SCALES[self.xunit.currentText()],
@@ -2079,14 +2109,20 @@ class Studio(Q.QMainWindow):
             self.update_marker_table(); self.draw_markers(); self.canvas.draw_idle()
 
     def motion(self,event):
-        if self.dragging is None or event.inaxes is not self.ax or event.xdata is None:return
+        if self.dragging is None or event.inaxes is not self.ax:return
         m=self.markers[self.dragging]
+        if self.dragging_label:
+            oldx,oldy=self._marker_drag_pixel;offset=list(m.get('label_offset',(6,8)))
+            offset[0]+=(event.x-oldx)*72/self.figure.dpi;offset[1]+=(event.y-oldy)*72/self.figure.dpi
+            m['label_offset']=tuple(offset);self._marker_drag_pixel=(event.x,event.y)
+            self.draw_markers();self.canvas.draw_idle();return
+        if event.xdata is None:return
         dx,dy=self.eye_display_shift()
         m.update(t=event.xdata*TIME_SCALES[self.xunit.currentText()]-dx,v=event.ydata*VOLT_SCALES[self.yunit.currentText()]-dy)
         self.draw_markers(); self.canvas.draw_idle()
 
     def release(self,_):
-        if self.dragging is not None:self.dragging=None;self.update_marker_table()
+        if self.dragging is not None:self.dragging=None;self.dragging_label=False;self.update_marker_table()
 
     def scroll(self,event):
         if event.inaxes is not self.ax or event.xdata is None or event.ydata is None:return
@@ -2211,7 +2247,7 @@ class Studio(Q.QMainWindow):
         obj["visibility"]=[s.visible for s in self.signals]
         obj["selected_index"]=self.list.currentRow()
         obj["clock_index"]=self.clock.currentData()
-        obj["view"]=dict(auto=self.auto_view.isChecked(),center_ns=self.center.value(),
+        obj["view"]=dict(presentation=self.plot_presentation.values(),auto=self.auto_view.isChecked(),center_ns=self.center.value(),
                         show_density_notice=self.show_density_notice.isChecked(),
                         time_div_ns=self.tdiv.value(),log_density=self.log_density.isChecked(),
                         overlay=self.eye_overlay.isChecked(),cmap=self.cmap.currentText(),
@@ -2296,6 +2332,7 @@ class Studio(Q.QMainWindow):
         self.test_context.setText(obj.get("test_context",""))
         self.mask_context.setText(self.mask_provenance.get("context","Masca din sesiune"))
         view=obj.get("view",{})
+        self.plot_presentation.set_values(view.get('presentation',{}))
         ticks=view.get("axis_tick_steps",{})
         self.axis_tick_steps={key:float(ticks[key]) if isinstance(ticks.get(key),(int,float)) and math.isfinite(ticks[key]) and ticks[key]>=0 else 0.
                               for key in ("x_ns","y_v")}

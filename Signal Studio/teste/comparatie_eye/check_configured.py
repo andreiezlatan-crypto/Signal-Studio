@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
+from unittest.mock import patch
 import numpy as np
 from PySide6 import QtWidgets as Q
 from signalstudio.analysis_core import SignalData
@@ -115,6 +116,37 @@ def check():
                 assert 'ARTIFICIAL' in dialog.summary.text()
                 dialog.canvas.figure.savefig(out/f'artificial_reference_{reference}.png',dpi=120)
             dialog.grab().save(str(out/'artificial_axis_dialog.png'))
+            from signalstudio.plot_presentation import main_axes
+            from signalstudio.export_settings import ExportSettings,export_figure
+            from signalstudio.export_dialog import ExportDialog
+            dialog.presentation.preset.setCurrentText('Curat: grafic și axe');dialog.canvas.draw()
+            assert len(dialog.figure.axes)==2
+            for ax in main_axes(dialog.figure):
+                assert not ax.title.get_visible() and (ax.get_legend() is None or not ax.get_legend().get_visible())
+                assert 'Artificial' not in ax.get_xlabel()
+            assert 'ARTIFICIAL' in dialog.summary.text()
+            dialog.grab().save(str(out/'clean_comparison_dialog.png'))
+            dialog.presentation.preset.setCurrentText('Complet');dialog.canvas.draw()
+            report=dialog.export_report_context()
+            settings=ExportSettings(width=1920,height=1440,dpi=150,title=False,colorbar=False,info=False,
+                x_font_px=24,y_font_px=24,legend_font_px=22,legend_fields=['name'],legend_position='upper left')
+            options=ExportDialog(settings,dialog,report=report)
+            assert options.values()==settings
+            assert options.preview_button.isEnabled()
+            def preview_exec(child):
+                assert any(label.pixmap() is not None and not label.pixmap().isNull() for label in child.findChildren(Q.QLabel))
+                return Q.QDialog.Accepted
+            with patch.object(Q.QDialog,'exec',preview_exec),patch.object(Q.QMessageBox,'warning',side_effect=AssertionError('Comparison preview failed')):
+                options.preview()
+            options.close()
+            for suffix in ('png','pdf','svg'):
+                from dataclasses import replace
+                export_figure(dialog.figure,out/f'comparison_clean.{suffix}',replace(settings,format=suffix),report)
+            settings=replace(settings,legend_outside=True,measurements_table=True,measurement_detail='custom',measurement_keys=['peak_to_peak_v'],table_font_px=18)
+            export_figure(dialog.figure,out/'comparison_external_legend.png',settings,report)
+            with patch.object(ExportDialog,'exec',return_value=Q.QDialog.Accepted),patch.object(Q.QFileDialog,'getSaveFileName',return_value=(str(Path(temporary)/'dialog_export.png'),'')):
+                dialog.save()
+            assert (Path(temporary)/'dialog_export.png').is_file()
             for i,panel in enumerate(w.panels[:2]):assert safe_json(capture_channel_state(panel.studio))==originals[i]
             if '--real' not in sys.argv:
                 # Single visible graph: remembered channels retain independent UI/clock.
