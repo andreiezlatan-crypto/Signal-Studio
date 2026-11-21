@@ -2045,16 +2045,19 @@ class Studio(Q.QMainWindow):
                 marker_handles.append(Line2D([],[],marker='o',linestyle='None',color='#f7df6f'))
                 marker_labels.append(label)
         for artist in self.marker_artists:tag_artist(artist,"marker")
+        legend=self.ax.get_legend()
         if self.markers or getattr(self,'_marker_legend_labels',[]):
-            legend=self.ax.get_legend()
-            if legend:
-                old_labels=list(getattr(self,'_marker_legend_labels',[]))
-                handles=list(legend.legend_handles);labels=[item.get_text() for item in legend.get_texts()]
-                kept=[(h,l) for h,l in zip(handles,labels) if l not in old_labels]
-                legend.remove()
-                kept.extend(zip(marker_handles,marker_labels))
-                self._marker_legend_labels=marker_labels
-                if kept:self.ax.legend([h for h,_ in kept],[l for _,l in kept],facecolor="#192435",edgecolor="#34485f",labelcolor="white",loc="upper right",fontsize=9)
+            old_labels=list(getattr(self,'_marker_legend_labels',[]))
+            handles=list(legend.legend_handles) if legend else self.ax.get_legend_handles_labels()[0]
+            labels=[item.get_text() for item in legend.get_texts()] if legend else self.ax.get_legend_handles_labels()[1]
+            kept=[(h,l) for h,l in zip(handles,labels) if l not in old_labels]
+            if legend:legend.remove()
+            kept.extend(zip(marker_handles,marker_labels))
+            self._marker_legend_labels=marker_labels
+            if kept:self.ax.legend([h for h,_ in kept],[l for _,l in kept],facecolor="#192435",edgecolor="#34485f",labelcolor="white",loc="upper right",fontsize=9)
+        if self.markers or getattr(self,'_marker_legend_labels',[]):
+            from .plot_presentation import apply_screen
+            apply_screen(self.figure,self.plot_presentation.values())
 
     def update_marker_table(self):
         self.marker_table.blockSignals(True); self.marker_table.setRowCount(len(self.markers))
@@ -2093,11 +2096,20 @@ class Studio(Q.QMainWindow):
     def press(self,event):
         if hasattr(self,'quick_tools') and (self.quick_tools.armed or self.quick_tools.drag):return
         if self.selected() is not None and self.selected().kind=='sparameter':return
-        if event.inaxes is not getattr(self,"ax",None) or event.button!=1 or self.toolbar.mode:return
+        if event.inaxes is not getattr(self,"ax",None) or event.button!=1:return
         if self.roi_mode.isChecked():return
         if event.xdata is None:return
+        renderer=self.canvas.get_renderer()
         for i,annotation in enumerate(getattr(self,'marker_label_artists',[])):
-            if annotation.contains(event)[0]:self.dragging=i;self.dragging_label=True;self._marker_drag_pixel=(event.x,event.y);return
+            try:hit=annotation.get_visible() and annotation.get_window_extent(renderer).expanded(1.25,1.4).contains(event.x,event.y)
+            except (AttributeError,ValueError):hit=annotation.contains(event)[0]
+            if hit:
+                if self.toolbar.mode:
+                    mode=getattr(self.toolbar.mode,'name','')
+                    if mode=='PAN':self.toolbar.pan()
+                    elif mode=='ZOOM':self.toolbar.zoom()
+                self.dragging=i;self.dragging_label=True;self._marker_drag_pixel=(event.x,event.y);return
+        if self.toolbar.mode:return
         dx,dy=self.eye_display_shift()
         for i,m in enumerate(self.markers):
             px,py=self.ax.transData.transform(((m["t"]+dx)/TIME_SCALES[self.xunit.currentText()],
@@ -2115,7 +2127,9 @@ class Studio(Q.QMainWindow):
             oldx,oldy=self._marker_drag_pixel;offset=list(m.get('label_offset',(6,8)))
             offset[0]+=(event.x-oldx)*72/self.figure.dpi;offset[1]+=(event.y-oldy)*72/self.figure.dpi
             m['label_offset']=tuple(offset);self._marker_drag_pixel=(event.x,event.y)
-            self.draw_markers();self.canvas.draw_idle();return
+            if self.dragging<len(self.marker_label_artists):
+                self.marker_label_artists[self.dragging].set_position(m['label_offset'])
+            self.canvas.draw_idle();return
         if event.xdata is None:return
         dx,dy=self.eye_display_shift()
         m.update(t=event.xdata*TIME_SCALES[self.xunit.currentText()]-dx,v=event.ydata*VOLT_SCALES[self.yunit.currentText()]-dy)
