@@ -1,10 +1,11 @@
 import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import threading
 import unittest
 from unittest.mock import patch
 import numpy as np
-from signalstudio.sparameter import is_sparameter_file,load_sparameter_csv
+from signalstudio.sparameter import is_sparameter_file,load_sparameter_csv,load_sparameter_file
 
 
 class HeaderOnly(io.StringIO):
@@ -52,6 +53,17 @@ class ImportDetectionTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             source=Path(folder)/'s.csv';source.write_text('Frequency [GHz],S(9999,1)\n1,-3\n')
             with self.assertRaisesRegex(ValueError,'porturi'):load_sparameter_csv(source)
+
+    def test_touchstone_and_csv_report_progress_and_honor_cancellation(self):
+        with TemporaryDirectory() as folder:
+            touchstone=Path(folder)/'trace.s2p';touchstone.write_text('# GHz S RI R 50\n1 0 0 .5 0 .5 0 0 0\n2 0 0 .4 0 .4 0 0 0\n')
+            csv_path=Path(folder)/'trace.csv';csv_path.write_text('Frequency [GHz],S21 (dB)\n1,-3\n2,-6\n')
+            for source in (touchstone,csv_path):
+                progress=[];loaded=load_sparameter_file(source,progress=lambda done,total:progress.append((done,total)))
+                self.assertEqual(len(loaded.frequency_hz),2);self.assertTrue(progress);self.assertEqual(progress[-1][0],progress[-1][1])
+                cancelled=threading.Event();cancelled.set()
+                with self.assertRaisesRegex(InterruptedError,'anulat'):
+                    load_sparameter_file(source,cancelled=cancelled)
 
 
 if __name__=='__main__':unittest.main()

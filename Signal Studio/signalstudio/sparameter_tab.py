@@ -1,18 +1,43 @@
 """Touchstone/S-parameter interpretation tab."""
 from pathlib import Path
+import threading
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from .sparameter import load_sparameter_file
+from .sparameter import load_sparameter_file,minmax_display_indices,visible_display_indices,frequency_order
+
+
+class _SParameterLoadSignals(QtCore.QObject):
+    completed=QtCore.Signal(int,object)
+    failed=QtCore.Signal(int,str)
+    progress=QtCore.Signal(int,int,int)
+    aborted=QtCore.Signal(int)
+
+
+class _SParameterLoadJob(QtCore.QRunnable):
+    def __init__(self,token,path):
+        super().__init__();self.token=token;self.path=path;self.signals=_SParameterLoadSignals();self.cancelled=threading.Event()
+
+    def cancel(self):self.cancelled.set()
+
+    @QtCore.Slot()
+    def run(self):
+        try:self.signals.completed.emit(self.token,load_sparameter_file(self.path,self.cancelled,lambda done,total:self.signals.progress.emit(self.token,done,total)))
+        except InterruptedError:self.signals.aborted.emit(self.token)
+        except Exception as exc:self.signals.failed.emit(self.token,str(exc))
 
 
 class SParameterTab(Q.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent); self.data=None; self.base_summary=""; self.line_color="#35c9dc"; self.secondary_color="#ff9d5c"
+        self._load_generation=0;self._load_job=None;self._load_pool=QtCore.QThreadPool(self);self._load_pool.setMaxThreadCount(1)
+        self._preferences=QtCore.QSettings('SignalStudio','SignalStudio')
         root=Q.QVBoxLayout(self)
         controls=Q.QHBoxLayout(); root.addLayout(controls)
         self.open_button=Q.QPushButton("Încarcă Touchstone (.sNp)"); controls.addWidget(self.open_button)
+        self.recent_button=Q.QToolButton();self.recent_button.setText('Recente');self.recent_button.setPopupMode(Q.QToolButton.InstantPopup)
+        self.recent_menu=Q.QMenu(self.recent_button);self.recent_menu.aboutToShow.connect(self._fill_recent_files);self.recent_button.setMenu(self.recent_menu);controls.addWidget(self.recent_button)
         self.parameter=Q.QComboBox(); controls.addWidget(self.parameter)
         self.view=Q.QComboBox(); self.view.addItems(["Magnitudine (dB)","Fază (°)","Real / Imaginare"]); controls.addWidget(self.view)
         self.guide=Q.QCheckBox("Ghidaj minim / prag"); self.guide.setChecked(True); controls.addWidget(self.guide)
@@ -30,13 +55,21 @@ class SParameterTab(Q.QWidget):
         view_options=Q.QHBoxLayout(); self.show_cursor=Q.QCheckBox("marker la frecvență"); self.cursor_freq=self._spin(0,1e6,0,0.1," GHz"); view_options.addWidget(self.show_cursor); view_options.addWidget(self.cursor_freq); self.show_grid=Q.QCheckBox("grilă"); self.show_grid.setChecked(True); view_options.addWidget(self.show_grid); self.show_legend=Q.QCheckBox("legendă"); self.show_legend.setChecked(True); view_options.addWidget(self.show_legend); view_options.addStretch(); style_form.addRow("Markere și afișare",view_options)
         root.addWidget(style)
         self.summary=Q.QLabel("Încarcă un fișier .s1p/.s2p/.sNp pentru interpretare."); root.addWidget(self.summary)
+        self.load_status=Q.QLabel('');root.addWidget(self.load_status)
+        self.progress=Q.QProgressBar();self.progress.setRange(0,0);self.progress.setTextVisible(False);self.progress.setMaximumHeight(8);self.progress.hide();root.addWidget(self.progress)
         self.figure=Figure(figsize=(10,6),layout="constrained"); self.canvas=FigureCanvasQTAgg(self.figure); root.addWidget(self.canvas,1)
-        self.open_button.clicked.connect(self.open_file); self.parameter.currentIndexChanged.connect(self.render)
-        self.view.currentIndexChanged.connect(self.render); self.guide.toggled.connect(self.render); self.threshold.valueChanged.connect(self.render)
-        for control in (self.line_width,self.x_min,self.x_max,self.y_min,self.y_max,self.axis_font,self.legend_font,self.title_font): control.valueChanged.connect(self.render)
+        self._display_axes=None;self._display_series=[];self._frequency_cache=(None,0)
+        self._render_timer=QtCore.QTimer(self);self._render_timer.setSingleShot(True);self._render_timer.setInterval(70);self._render_timer.timeout.connect(self.render)
+        self._visible_timer=QtCore.QTimer(self);self._visible_timer.setSingleShot(True);self._visible_timer.setInterval(24);self._visible_timer.timeout.connect(self._refresh_visible_series)
+        self.canvas.mpl_connect('resize_event',self._queue_visible_refresh)
+        self._restore_plot_preferences()
+        self.open_button.clicked.connect(self.open_file); self.parameter.currentIndexChanged.connect(self.schedule_render)
+        self.cancel_button=Q.QPushButton('Anulează importul');self.cancel_button.setEnabled(False);self.cancel_button.hide();controls.insertWidget(2,self.cancel_button);self.cancel_button.clicked.connect(self.cancel_load)
+        self.view.currentIndexChanged.connect(self.schedule_render); self.guide.toggled.connect(self.schedule_render); self.threshold.valueChanged.connect(self.schedule_render)
+        for control in (self.line_width,self.x_min,self.x_max,self.y_min,self.y_max,self.axis_font,self.legend_font,self.title_font): control.valueChanged.connect(self.schedule_render)
         for control in (self.line_style,self.show_markers,self.marker_style,self.marker_size,self.show_cursor,self.cursor_freq,self.show_grid,self.show_legend):
-            (control.currentIndexChanged if isinstance(control,Q.QComboBox) else control.toggled if isinstance(control,Q.QCheckBox) else control.valueChanged).connect(self.render)
-        self.x_auto.toggled.connect(self.render); self.y_auto.toggled.connect(self.render); self.line_button.clicked.connect(lambda:self.choose_color(False)); self.secondary_button.clicked.connect(lambda:self.choose_color(True)); self.reset_style.clicked.connect(self.reset_plot_style)
+            (control.currentIndexChanged if isinstance(control,Q.QComboBox) else control.toggled if isinstance(control,Q.QCheckBox) else control.valueChanged).connect(self.schedule_render)
+        self.x_auto.toggled.connect(self.schedule_render); self.y_auto.toggled.connect(self.schedule_render); self.line_button.clicked.connect(lambda:self.choose_color(False)); self.secondary_button.clicked.connect(lambda:self.choose_color(True)); self.reset_style.clicked.connect(self.reset_plot_style)
 
     @staticmethod
     def _spin(minimum, maximum, value, step, suffix):
@@ -52,35 +85,117 @@ class SParameterTab(Q.QWidget):
         value=color.name()
         if secondary: self.secondary_color=value; self.secondary_button.setStyleSheet(f"background:{value}; color:#06111b; font-weight:600;")
         else: self.line_color=value; self.line_button.setStyleSheet(f"background:{value}; color:#06111b; font-weight:600;")
-        self.render()
+        self.schedule_render()
 
     def reset_plot_style(self):
-        self.line_width.setValue(1.5); self.x_auto.setChecked(True); self.y_auto.setChecked(True); self.axis_font.setValue(10); self.legend_font.setValue(9); self.title_font.setValue(12); self.line_style.setCurrentIndex(0); self.show_markers.setChecked(False); self.marker_style.setCurrentIndex(0); self.marker_size.setValue(3); self.show_cursor.setChecked(False); self.show_grid.setChecked(True); self.show_legend.setChecked(True)
-        self.line_color="#35c9dc"; self.secondary_color="#ff9d5c"; self.line_button.setStyleSheet(f"background:{self.line_color}; color:#06111b; font-weight:600;"); self.secondary_button.setStyleSheet(f"background:{self.secondary_color}; color:#06111b; font-weight:600;"); self.render()
+        self.line_width.setValue(1.5); self.x_auto.setChecked(True); self.x_min.setValue(0);self.x_max.setValue(0);self.y_auto.setChecked(True);self.y_min.setValue(-50);self.y_max.setValue(0); self.axis_font.setValue(10); self.legend_font.setValue(9); self.title_font.setValue(12); self.line_style.setCurrentIndex(0); self.show_markers.setChecked(False); self.marker_style.setCurrentIndex(0); self.marker_size.setValue(3); self.show_cursor.setChecked(False);self.cursor_freq.setValue(0); self.show_grid.setChecked(True); self.show_legend.setChecked(True)
+        self.line_color="#35c9dc"; self.secondary_color="#ff9d5c"; self.line_button.setStyleSheet(f"background:{self.line_color}; color:#06111b; font-weight:600;"); self.secondary_button.setStyleSheet(f"background:{self.secondary_color}; color:#06111b; font-weight:600;"); self._render_timer.stop();self.render()
+
+    def schedule_render(self,*_):
+        self._render_timer.start()
+
+    def _restore_plot_preferences(self):
+        store=self._preferences;store.beginGroup('sparameterPlot')
+        for key,control,kind in (
+            ('view',self.view,'index'),('guide',self.guide,'checked'),('threshold',self.threshold,'value'),('line_width',self.line_width,'value'),
+            ('x_auto',self.x_auto,'checked'),('x_min',self.x_min,'value'),('x_max',self.x_max,'value'),('y_auto',self.y_auto,'checked'),
+            ('y_min',self.y_min,'value'),('y_max',self.y_max,'value'),('axis_font',self.axis_font,'value'),('legend_font',self.legend_font,'value'),
+            ('title_font',self.title_font,'value'),('line_style',self.line_style,'index'),('show_markers',self.show_markers,'checked'),
+            ('marker_style',self.marker_style,'index'),('marker_size',self.marker_size,'value'),('show_cursor',self.show_cursor,'checked'),
+            ('cursor_freq',self.cursor_freq,'value'),('show_grid',self.show_grid,'checked'),('show_legend',self.show_legend,'checked')):
+            if store.contains(key):getattr(control,{'index':'setCurrentIndex','checked':'setChecked','value':'setValue'}[kind])(store.value(key,type=int if kind=='index' else bool if kind=='checked' else float))
+        self.line_color=store.value('line_color',self.line_color);self.secondary_color=store.value('secondary_color',self.secondary_color)
+        self.line_button.setStyleSheet(f"background:{self.line_color}; color:#06111b; font-weight:600;");self.secondary_button.setStyleSheet(f"background:{self.secondary_color}; color:#06111b; font-weight:600;")
+        store.endGroup()
+
+    def _save_plot_preferences(self):
+        store=self._preferences;store.beginGroup('sparameterPlot')
+        for key,control,kind in (
+            ('view',self.view,'currentIndex'),('guide',self.guide,'isChecked'),('threshold',self.threshold,'value'),('line_width',self.line_width,'value'),
+            ('x_auto',self.x_auto,'isChecked'),('x_min',self.x_min,'value'),('x_max',self.x_max,'value'),('y_auto',self.y_auto,'isChecked'),
+            ('y_min',self.y_min,'value'),('y_max',self.y_max,'value'),('axis_font',self.axis_font,'value'),('legend_font',self.legend_font,'value'),
+            ('title_font',self.title_font,'value'),('line_style',self.line_style,'currentIndex'),('show_markers',self.show_markers,'isChecked'),
+            ('marker_style',self.marker_style,'currentIndex'),('marker_size',self.marker_size,'value'),('show_cursor',self.show_cursor,'isChecked'),
+            ('cursor_freq',self.cursor_freq,'value'),('show_grid',self.show_grid,'isChecked'),('show_legend',self.show_legend,'isChecked')):
+            store.setValue(key,getattr(control,kind)())
+        store.setValue('line_color',self.line_color);store.setValue('secondary_color',self.secondary_color);store.endGroup()
 
     def open_file(self):
-        path,_=Q.QFileDialog.getOpenFileName(self,"Încarcă S-parameters","","Touchstone/CSV (*.s*p *.S*P *.csv);;Toate (*)")
+        start=self._preferences.value('sparameterPlot/last_directory',str(Path.home()))
+        path,_=Q.QFileDialog.getOpenFileName(self,"Încarcă S-parameters",start,"Touchstone/CSV (*.s*p *.S*P *.csv);;Toate (*)")
         if not path:return
         self.load_path(path)
 
+    def _fill_recent_files(self):
+        self.recent_menu.clear();paths=self._preferences.value('sparameterPlot/recent_files',[])
+        if isinstance(paths,str):paths=[paths]
+        for path in paths:
+            action=self.recent_menu.addAction(Path(path).name);action.setToolTip(path);action.setEnabled(Path(path).is_file())
+            action.triggered.connect(lambda checked=False,p=path:self.load_path(p))
+        if not paths:self.recent_menu.addAction('Niciun fișier recent').setEnabled(False)
+        self.recent_menu.addSeparator();clear=self.recent_menu.addAction('Șterge lista');clear.triggered.connect(self._clear_recent_files)
+
+    def _record_recent_file(self,path):
+        full=str(Path(path).resolve());paths=self._preferences.value('sparameterPlot/recent_files',[])
+        if isinstance(paths,str):paths=[paths]
+        paths=[full]+[item for item in paths if item!=full and Path(item).is_file()]
+        self._preferences.setValue('sparameterPlot/recent_files',paths[:8]);self._preferences.setValue('sparameterPlot/last_directory',str(Path(full).parent));self._preferences.sync()
+
+    def _clear_recent_files(self):
+        self._preferences.remove('sparameterPlot/recent_files');self.recent_menu.clear();self._fill_recent_files()
+
     def load_path(self, path):
-        try:
-            self.data=load_sparameter_file(path); self.parameter.clear()
-            for row,col in self.data.available_parameters:self.parameter.addItem(self.data.label(row,col),(row,col))
-            detected=", ".join(self.data.label(row,col) for row,col in self.data.available_parameters)
-            self.base_summary=f"{Path(path).name} · {len(self.data.frequency_hz)} puncte · {self.data.nports} porturi · Z0={self.data.z0:g} Ω · format {self.data.data_format.upper()} · detectate: {detected}"
-            self.cursor_freq.setRange(float(np.min(self.data.frequency_hz)/1e9),float(np.max(self.data.frequency_hz)/1e9)); self.cursor_freq.setValue(float(np.min(self.data.frequency_hz)/1e9))
-            self.summary.setText(self.base_summary)
-            self.render()
-        except Exception as exc: Q.QMessageBox.warning(self,"S-parameters",str(exc))
+        if self._load_job is not None:self._load_job.cancel()
+        self._load_generation+=1;token=self._load_generation
+        self.open_button.setEnabled(False);self.recent_button.setEnabled(False);self.cancel_button.setEnabled(True);self.cancel_button.show();self.progress.setRange(0,100);self.progress.setValue(0);self.progress.show();self.load_status.setText(f"Se citește {Path(path).name}… Graficul anterior rămâne disponibil.")
+        job=_SParameterLoadJob(token,str(path));job.signals.completed.connect(self._load_completed);job.signals.failed.connect(self._load_failed);job.signals.progress.connect(self._load_progress);job.signals.aborted.connect(self._load_aborted);self._load_job=job;self._load_pool.start(job)
+
+    def cancel_load(self):
+        if self._load_job is None:return
+        self._load_job.cancel();self.cancel_button.setEnabled(False);self.load_status.setText('Se anulează importul…')
+
+    @QtCore.Slot(int,int,int)
+    def _load_progress(self,token,done,total):
+        if token!=self._load_generation:return
+        self.progress.setRange(0,100);self.progress.setValue(100 if total<=0 else min(100,int(done*100/total)))
+
+    @QtCore.Slot(int,object)
+    def _load_completed(self,token,data):
+        if token!=self._load_generation:return
+        if self._load_job is not None and self._load_job.cancelled.is_set():self._load_aborted(token);return
+        self._load_job=None;self.open_button.setEnabled(True);self.recent_button.setEnabled(True);self.cancel_button.hide();self.load_status.clear();self.progress.hide();self.data=data;self.parameter.clear();self._record_recent_file(data.path)
+        for row,col in data.available_parameters:self.parameter.addItem(data.label(row,col),(row,col))
+        detected=", ".join(data.label(row,col) for row,col in data.available_parameters)
+        self.base_summary=f"{Path(data.path).name} · {len(data.frequency_hz)} puncte · {data.nports} porturi · Z0={data.z0:g} Ω · format {data.data_format.upper()} · detectate: {detected}"
+        self.cursor_freq.setRange(float(np.min(data.frequency_hz)/1e9),float(np.max(data.frequency_hz)/1e9));self.cursor_freq.setValue(float(np.min(data.frequency_hz)/1e9))
+        self.summary.setText(self.base_summary);self.render()
+
+    @QtCore.Slot(int,str)
+    def _load_failed(self,token,message):
+        if token!=self._load_generation:return
+        self._load_job=None;self.open_button.setEnabled(True);self.recent_button.setEnabled(True);self.cancel_button.hide();self.load_status.clear();self.progress.hide()
+        self.summary.setText(self.base_summary or 'Fișierul nu a putut fi încărcat.')
+        Q.QMessageBox.warning(self,'S-parameters',message)
+
+    @QtCore.Slot(int)
+    def _load_aborted(self,token):
+        if token!=self._load_generation:return
+        self._load_job=None;self.open_button.setEnabled(True);self.recent_button.setEnabled(True);self.cancel_button.hide();self.cancel_button.setEnabled(True);self.progress.hide();self.load_status.clear()
+        self.summary.setText(self.base_summary or 'Importul a fost anulat. Alege un fișier pentru a începe.')
 
     def render(self):
+        self._render_timer.stop();self._save_plot_preferences()
         if self.data is None or self.parameter.currentData() is None:return
         self.figure.clear(); ax=self.figure.add_subplot(111); row,col=self.parameter.currentData()
+        self._display_axes=ax;self._display_series=[]
         freq=self.data.frequency_hz; values=self.data.values[:,row,col]; mode=self.view.currentIndex()
+        max_points=max(2000,min(12000,int(max(1,self.canvas.width())*4)))
         line_style=["-","--",":","-."][self.line_style.currentIndex()]; marker=["o","s","^","x","."][self.marker_style.currentIndex()] if self.show_markers.isChecked() else None
+        def draw_series(y,**kwargs):
+            indices=minmax_display_indices(y,max_points=max_points);display_freq=freq[indices]/1e9;display_y=y[indices]
+            line,=ax.plot(display_freq,display_y,markevery=max(1,len(display_freq)//45),**kwargs);self._display_series.append((line,y));return line
         if mode==0:
-            y=20*np.log10(np.maximum(np.abs(values),1e-15)); ax.plot(freq/1e9,y,color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),markevery=max(1,len(freq)//45),label=self.parameter.currentText()+" magnitude")
+            y=20*np.log10(np.maximum(np.abs(values),1e-15));draw_series(y,color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),label=self.parameter.currentText()+" magnitude")
             if self.guide.isChecked():
                 level=self.threshold.value(); ax.axhline(level,color="#ffbd66",ls="--",lw=1,label=f"prag {level:g} dB")
                 index=int(np.argmin(y)); ax.axvline(freq[index]/1e9,color="#ff6b8a",ls=":",lw=1,label=f"min {freq[index]/1e9:g} GHz / {y[index]:.3g} dB")
@@ -88,9 +203,9 @@ class SParameterTab(Q.QWidget):
                 self.summary.setText(self.base_summary+f" · minim {freq[index]/1e9:g} GHz: {y[index]:.3g} dB")
             ax.set_ylabel("Magnitude (dB)")
         elif mode==1:
-            y=np.unwrap(np.angle(values))*180/np.pi; ax.plot(freq/1e9,y,color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),markevery=max(1,len(freq)//45),label=self.parameter.currentText()+" phase"); ax.set_ylabel("Fază (°)")
+            y=np.unwrap(np.angle(values))*180/np.pi;draw_series(y,color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),label=self.parameter.currentText()+" phase"); ax.set_ylabel("Fază (°)")
         else:
-            y=values.real; ax.plot(freq/1e9,y,label="Real",color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),markevery=max(1,len(freq)//45)); ax.plot(freq/1e9,values.imag,label="Imaginar",color=self.secondary_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value(),markevery=max(1,len(freq)//45)); ax.set_ylabel("Coeficient complex")
+            y=values.real;draw_series(y,label="Real",color=self.line_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value());draw_series(values.imag,label="Imaginar",color=self.secondary_color,lw=self.line_width.value(),ls=line_style,marker=marker,markersize=self.marker_size.value()); ax.set_ylabel("Coeficient complex")
         if self.show_cursor.isChecked() and len(freq):
             idx=int(np.argmin(np.abs(freq/1e9-self.cursor_freq.value()))); cursor_y=float(y[idx]) if np.ndim(y)==1 else 0.; ax.axvline(freq[idx]/1e9,color="#f5d76e",ls=":",lw=1.2,label=f"marker {freq[idx]/1e9:g} GHz"); ax.scatter([freq[idx]/1e9],[cursor_y],s=42,color="#f5d76e",edgecolors="#1a1a1a",zorder=8); ax.annotate(f"{freq[idx]/1e9:g} GHz\n{cursor_y:.3g}",(freq[idx]/1e9,cursor_y),xytext=(8,8),textcoords="offset points",fontsize=max(7,self.axis_font.value()-1),color="#f5d76e")
         ax.set_xlabel("Frecvență (GHz)",fontsize=self.axis_font.value()); ax.tick_params(axis="both",labelsize=self.axis_font.value())
@@ -100,4 +215,22 @@ class SParameterTab(Q.QWidget):
         if self.x_auto.isChecked(): ax.set_xlim(float(freq[0]/1e9),float(freq[-1]/1e9))
         else: ax.set_xlim(self.x_min.value(),self.x_max.value())
         if not self.y_auto.isChecked(): ax.set_ylim(self.y_min.value(),self.y_max.value())
+        ax.callbacks.connect('xlim_changed',self._queue_visible_refresh);self._refresh_visible_series()
+        self.canvas.draw_idle()
+
+    def _queue_visible_refresh(self,*_):
+        if self._display_axes is not None and self._display_series:self._visible_timer.start()
+
+    def _refresh_visible_series(self):
+        self._visible_timer.stop()
+        ax=self._display_axes
+        if ax is None or not self._display_series or self.data is None:return
+        frequency=self.data.frequency_hz;left,right=ax.get_xlim();series=[values for _line,values in self._display_series]
+        key=id(frequency)
+        if self._frequency_cache[0]!=key:self._frequency_cache=(key,frequency_order(frequency))
+        max_points=max(2000,min(12000,int(max(1,self.canvas.width())*4)))
+        try:indices=visible_display_indices(frequency,*series,limits=(left*1e9,right*1e9),max_points=max_points,order=self._frequency_cache[1])
+        except (ValueError,TypeError):return
+        x=frequency[indices]/1e9
+        for line,values in self._display_series:line.set_data(x,values[indices])
         self.canvas.draw_idle()

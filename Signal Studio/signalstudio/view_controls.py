@@ -108,6 +108,7 @@ class DisplayPanel(Q.QWidget):
         super().__init__(); self.studio = studio
         self.groups = groups
         self._selected_channel = None
+        self._resize_timer=QtCore.QTimer(self);self._resize_timer.setSingleShot(True);self._resize_timer.setInterval(16);self._resize_timer.timeout.connect(self.resize_to_page)
         layout = Q.QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0)
         row = Q.QFormLayout(); layout.addLayout(row)
         self.channel = LocalizedComboBox(); row.addRow('Canal selectat', self.channel)
@@ -134,15 +135,14 @@ class DisplayPanel(Q.QWidget):
             from .studio_theme import icon
             button=Q.QPushButton(('Semnal', 'Eye', 'S-param')[index]);button.setObjectName('settingsDomain');button.setIcon(icon(('signal', 'eye', 'network')[index],size=16));button.setCheckable(True);button.setAutoExclusive(True);button.setMinimumHeight(31);button.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Fixed);button.setToolTip(f"Setări: {title}");button.setAccessibleName(title);button.setCursor(QtCore.Qt.PointingHandCursor);button.clicked.connect(lambda checked=False,i=index:self.tabs.setCurrentIndex(i));self.nav_buttons.append(button);nav.addWidget(button,1)
         self.tabs.currentChanged.connect(self.populate_page)
-        self.tabs.currentChanged.connect(self.resize_to_page);self.tabs.currentChanged.connect(self.update_nav)
-        self.tabs.currentChanged.connect(lambda *_: QtCore.QTimer.singleShot(0, self.resize_to_page))
+        self.tabs.currentChanged.connect(self.schedule_resize);self.tabs.currentChanged.connect(self.update_nav)
         studio.mode.currentTextChanged.connect(self.select_channel_page)
         from .appearance import current_appearance
         if current_appearance() is not None:
-            current_appearance().changed.connect(self.resize_to_page)
+            current_appearance().changed.connect(self.schedule_resize)
         self.populate_page(0)
         self.sync_channel()
-        self.resize_to_page()
+        self.schedule_resize()
         self.update_nav(0)
 
     def sync_channel(self, *_):
@@ -180,7 +180,7 @@ class DisplayPanel(Q.QWidget):
                 # per-channel values, and the single source of truth.
                 page.layout().addWidget(group)
                 group.setVisible(not query or group.matches(query))
-        self.resize_to_page()
+        self.schedule_resize()
 
     def set_tab_enabled(self,index,enabled):
         if 0<=index<len(self.nav_buttons):self.nav_buttons[index].setEnabled(enabled)
@@ -188,12 +188,15 @@ class DisplayPanel(Q.QWidget):
     def changeEvent(self, event):
         super().changeEvent(event)
         if hasattr(self, 'tabs') and event.type() in (QtCore.QEvent.StyleChange, QtCore.QEvent.FontChange):
-            QtCore.QTimer.singleShot(0, self.resize_to_page)
+            self.schedule_resize()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'tabs') and event.size().width() != event.oldSize().width():
-            QtCore.QTimer.singleShot(0, self.resize_to_page)
+            self.schedule_resize()
+
+    def schedule_resize(self,*_):
+        self._resize_timer.start()
 
     def update_nav(self,index):
         for i,button in enumerate(self.nav_buttons):button.setChecked(i==index)

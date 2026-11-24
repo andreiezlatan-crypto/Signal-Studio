@@ -1,7 +1,22 @@
 # Version history / Istoric versiuni
 
+## 1.22.10 — 2026-11-24
+
+### S-parameter și stabilitate
+
+- Importul S-parameter este mai robust pentru fișiere mari și păstrează setările de afișare la redeschidere.
+- Graficul S-parameter folosește eșantionare sigură pentru zoom și actualizări mai fluide ale curbelor.
+- Au fost consolidate personalizarea axelor, marcajelor, legendei și exportului pentru comparații.
+- Au fost incluse corecții de performanță și teste pentru detecția importurilor.
+
 ## În pregătire — modificări locale, nepublicate
 
+- PySide6, Qt și shiboken actualizate împreună de la 6.11.1 la 6.11.3. Qt 6.11.1 putea provoca un crash nativ la setarea cursorului pe macOS 27; corecția Qt este inclusă în versiunile ulterioare. Launcherul detectează versiunea blocată nouă și actualizează mediul local la următoarea pornire.
+- Importul Touchstone/CSV S-parameter rulează în fundal, cu indicator de progres, păstrează graficul anterior cât timp citește fișierul și raportează erorile fără a bloca interfața. Bufferul de numere Touchstone folosește memorie contiguă, iar opțiunile graficului S-parameter se restaurează între porniri.
+- Fișierele S-parameter recente se redeschid dintr-un meniu dedicat, cu ultima locație de fișier reținută și listă editabilă. Curbele mari sunt reduse numai pentru desenare prin păstrarea extremelor locale; eșantioanele folosite la analiză și markere rămân complete.
+- Importul S-parameter afișează progresul citirii și poate fi anulat; anularea păstrează graficul deja încărcat și reactivează comenzile fără a adăuga fișierul la lista de recente.
+- La zoom și redimensionare, desenarea recalculează eșantioanele vizibile din setul complet. Detaliile de frecvență reapar în fereastra mărită, iar sweep-urile descendente își păstrează ordinea.
+- Interacțiunile S-parameter sunt grupate într-un singur redraw după schimbări rapide de controale, iar actualizarea curbei în timpul pan/zoom este limitată la ritmul interfeței. Ordinea axei de frecvență este verificată o singură dată per fișier. Recalculările repetate ale înălțimii meniului de setări sunt, de asemenea, reunite într-un singur pas de layout.
 - Preseturi de prezentare pentru grafic și comparație: grafic și axe, legendă fixă, bară de culori sau detalii complete. Titlul, legenda, bara de culori și notele de procesare pot fi activate separat.
 - Legenda comparației păstrează o poziție explicită și poate fi fixată în colțul ales. Legendele eye cu simboluri proxy sunt copiate din legenda efectivă a sursei.
 - Notele despre densitate, persistență și maparea temporală artificială pot fi ascunse din figură fără schimbarea datelor; explicația comparației păstrează contextul transformării.

@@ -144,8 +144,15 @@ def draw_annotations(s,source,freq,y):
     xspan=max(float(np.ptp(finite_freq)),1e-12) if len(indices) else 1.
     yspan=max(float(np.ptp(y[indices])),1e-12) if len(indices) else 1.
     s._sparam_marker_positions={}
+    s._sparam_marker_labels={}
     def tagged(artist,kind):tag_artist(artist,kind);return artist
-    def label(item):return item.get('name','') if item.get('legend',False) else '_nolegend_'
+    def label(item,x=None,value=None):
+        if not item.get('legend',False):return '_nolegend_'
+        name=item.get('name','')
+        if x is not None and value is not None:
+            unit={'Magnitudine (dB)':'dB','Fază (°)':'°','Real / Imaginare':'coef.'}.get(source.sparam_view,'')
+            return f"{name} · {x:.6g} GHz, {value:.6g} {unit}".rstrip()
+        return name
     markers=list(source.sparam_markers)
     label_anchors=[]
     if source.sparam_marker_enabled:
@@ -160,7 +167,7 @@ def draw_annotations(s,source,freq,y):
         else:position=int(np.argmin(np.abs(finite_freq-requested)))
         index=int(indices[position]);x,v=float(freq[index]),float(y[index]);color=item.get('color','#f5d76e');width=item.get('width',1.)
         s._sparam_marker_positions[item.get('id',id(item))]=(x,v)
-        tagged(ax.scatter([x],[v],s=item.get('size',6)**2,c=color,marker=item.get('symbol','o'),zorder=8,label=label(item)),'marker')
+        tagged(ax.scatter([x],[v],s=item.get('size',6)**2,c=color,marker=item.get('symbol','o'),zorder=8,label=label(item,x,v)),'marker')
         if item.get('vertical',False):tagged(ax.axvline(x,color=color,lw=width,ls=item.get('style',':')),'marker')
         if item.get('horizontal',False):tagged(ax.axhline(v,color=color,lw=width,ls=item.get('style',':')),'marker')
         if item.get('label',True):
@@ -170,7 +177,8 @@ def draw_annotations(s,source,freq,y):
                 nearby=sum(abs(px-x)<.05*xspan and abs(py-v)<.15*yspan for px,py in label_anchors)
                 if nearby:dx,dy=(8,8+34*nearby) if nearby%2 else (-12,-25-34*(nearby//2))
             label_anchors.append((x,v))
-            tagged(ax.annotate(text,(x,v),xytext=(dx,dy),ha='right' if dx<0 else 'left',textcoords='offset points',fontsize=item.get('font',s.mfont.value()),color=color,annotation_clip=True),'marker')
+            annotation=tagged(ax.annotate(text,(x,v),xytext=(dx,dy),ha='right' if dx<0 else 'left',textcoords='offset points',fontsize=item.get('font',s.mfont.value()),color=color,annotation_clip=True,picker=True),'marker')
+            s._sparam_marker_labels[item.get('id',id(item))]=annotation
     zones=list(source.sparam_zones)
     if source.sparam_zone_enabled:zones.insert(0,dict(x=source.sparam_zone_start_ghz,x2=source.sparam_zone_end_ghz,kind='Bandă X',name=source.sparam_zone_label,color=source.sparam_zone_color,alpha=source.sparam_zone_alpha,legend=True))
     for item in zones:
@@ -270,7 +278,7 @@ class AnnotationEditor(Q.QDialog):
         row=Q.QHBoxLayout();layout.addLayout(row)
         for label,method in (('Adaugă…',self.add),('Editează…',self.edit),('Duplică',self.duplicate),('Șterge selecția',self.remove)):
             button=Q.QPushButton(label);button.clicked.connect(method);row.addWidget(button)
-        hint=Q.QLabel('Fără limită fixă de adnotări. Selectează mai multe rânduri pentru ștergere. Markerii se fixează pe eșantioane; X este în GHz, Y în unitatea afișată.');hint.setWordWrap(True);layout.addWidget(hint)
+        hint=Q.QLabel('Fără limită fixă de adnotări. Selectează mai multe rânduri pentru ștergere. Pentru markere, „Editează…” schimbă numele și poziția etichetei; eticheta se poate trage direct pe grafic. Bifează „Include în legendă” pentru nume și coordonatele X/Y.');hint.setWordWrap(True);layout.addWidget(hint)
         self.kind.currentIndexChanged.connect(self.refresh);self.table.cellDoubleClicked.connect(lambda *_:self.edit());self.table.itemChanged.connect(self.visibility);self.refresh()
 
     def items(self):return getattr(self.source,COLLECTIONS[self.kind.currentText()])
@@ -361,27 +369,47 @@ class AnnotationEditor(Q.QDialog):
 
 class CanvasInteractions:
     def __init__(self,s):
-        self.studio=s;self.mode=None;self.start=None;self.drag=None;self.preview=None;self.press_axes=None
+        self.studio=s;self.mode=None;self.start=None;self.drag=None;self.drag_label=False;self.preview=None;self.press_axes=None
         s.canvas.mpl_connect('button_press_event',self.press);s.canvas.mpl_connect('button_release_event',self.release)
         s.canvas.mpl_connect('motion_notify_event',self.motion)
         s.list.currentRowChanged.connect(lambda *_:self.set_mode(None))
 
     def set_mode(self,mode):
-        self.remove_preview();self.start=None;self.drag=None
+        self.remove_preview();self.start=None;self.drag=None;self.drag_label=False
         self.mode=mode;self.studio.sparam_add_marker.setChecked(mode=='marker');self.studio.sparam_draw_zone.setChecked(mode=='zone')
         tools=getattr(self.studio,'quick_tools',None)
         if tools:tools.armed=None;tools.a_action.setChecked(False);tools.b_action.setChecked(False)
 
     def press(self,event):
         s=self.studio;source=s.selected();tools=getattr(s,'quick_tools',None)
-        if source is None or source.kind!='sparameter' or event.inaxes is not s.ax or event.button!=1 or event.xdata is None or s.toolbar.mode:return
+        if source is None or source.kind!='sparameter' or event.inaxes is not s.ax or event.button!=1 or event.xdata is None:return
         if tools and (tools.armed or tools.drag):return
         self.press_axes=s.ax
         if self.mode=='marker':
+            if s.toolbar.mode:return
             with edit_source(s):
                 item=new_item('Markere',source);item['x']=float(event.xdata);source.sparam_markers.append(item)
             return
-        if self.mode=='zone':self.start=(float(event.xdata),float(event.ydata));return
+        if self.mode=='zone':
+            if s.toolbar.mode:return
+            self.start=(float(event.xdata),float(event.ydata));return
+        renderer=s.canvas.get_renderer()
+        for i,item in enumerate(source.sparam_markers):
+            if not item.get('visible',True) or not item.get('label',True):continue
+            annotation=getattr(s,'_sparam_marker_labels',{}).get(item.get('id',id(item)))
+            if annotation is None:continue
+            try:hit=annotation.get_window_extent(renderer).expanded(1.25,1.4).contains(event.x,event.y)
+            except (AttributeError,ValueError):hit=annotation.contains(event)[0]
+            if hit:
+                if s.toolbar.mode:
+                    mode=getattr(s.toolbar.mode,'name','')
+                    if mode=='PAN':s.toolbar.pan()
+                    elif mode=='ZOOM':s.toolbar.zoom()
+                if tools:tools.history.commit()
+                self.drag=i;self.drag_label=True;self.label_drag_pixel=(event.x,event.y)
+                self.label_drag_offset=tuple(map(float,annotation.get_position()))
+                return
+        if s.toolbar.mode:return
         for i,item in enumerate(source.sparam_markers):
             if not item.get('visible',True):continue
             point=getattr(s,'_sparam_marker_positions',{}).get(item.get('id',id(item)))
@@ -397,7 +425,18 @@ class CanvasInteractions:
 
     def motion(self,event):
         s=self.studio
-        if (self.start is None and self.drag is None) or event.inaxes is not s.ax or event.xdata is None or s.ax is not self.press_axes:return
+        if (self.start is None and self.drag is None) or s.ax is not self.press_axes:return
+        if self.drag_label:
+            source=s.selected()
+            if source is None or self.drag is None or self.drag>=len(source.sparam_markers):return
+            item=source.sparam_markers[self.drag]
+            dx=self.label_drag_offset[0]+(event.x-self.label_drag_pixel[0])*72/s.figure.dpi
+            dy=self.label_drag_offset[1]+(event.y-self.label_drag_pixel[1])*72/s.figure.dpi
+            item['dx']=dx;item['dy']=dy;item['auto_position']=False
+            annotation=getattr(s,'_sparam_marker_labels',{}).get(item.get('id',id(item)))
+            if annotation is not None:annotation.set_position((dx,dy));annotation.set_ha('right' if dx<0 else 'left')
+            s.canvas.draw_idle();return
+        if event.inaxes is not s.ax or event.xdata is None:return
         refreshing=s.refreshing;s.refreshing=True
         try:
             if self.start is not None:
@@ -413,10 +452,15 @@ class CanvasInteractions:
         s=self.studio;source=s.selected()
         self.remove_preview()
         if source is None or source.kind!='sparameter':self.start=None;self.drag=None;return
+        if self.drag_label:
+            tools=getattr(s,'quick_tools',None)
+            if tools:tools.history.commit()
+            self.start=None;self.drag=None;self.drag_label=False
+            s.canvas.draw_idle();return
         if event.inaxes is s.ax and event.xdata is not None:
             if self.start is not None and abs(event.xdata-self.start[0])>1e-12:
                 with edit_source(s):
                     item=new_item('Zone colorate',source);item.update(x=min(self.start[0],event.xdata),x2=max(self.start[0],event.xdata));source.sparam_zones.append(item)
             elif self.drag is not None and self.drag<len(source.sparam_markers):
                 with edit_source(s):source.sparam_markers[self.drag]['x']=float(event.xdata)
-        self.start=None;self.drag=None
+        self.start=None;self.drag=None;self.drag_label=False

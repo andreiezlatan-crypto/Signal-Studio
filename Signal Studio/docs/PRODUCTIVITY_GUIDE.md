@@ -6,6 +6,18 @@ Funcțiile de mai jos se găsesc în bara fiecărui grafic și în meniul **Inst
 
 Deasupra graficului poți schimba unitățile X/Y, grosimea și culoarea liniei. **Limite…** permite introducerea exactă a minimului și maximului pentru ambele axe. La S-parameters apar magnitudinea în dB, faza sau componentele reală/imaginară, iar X este în GHz. Comenzile se aplică numai graficului și canalului selectate.
 
+## Import S-parameters fără blocarea interfeței
+
+În **Analiză S-parameter**, Touchstone și CSV se citesc în fundal. Bara de progres indică importul, iar graficul încărcat anterior rămâne vizibil până când noul fișier este gata. Preferințele de plot — reprezentare, prag, axe, fonturi, culori, markere și legendă — se păstrează la următoarea pornire. **Reset stil** revine la limitele și aspectul automat.
+
+La un import lung, bara arată progresul citirii și poți apăsa **Anulează importul**. Graficul anterior și lista de fișiere recente rămân neschimbate.
+
+Butonul **Recente** redeschide până la opt fișiere S-parameter folosite anterior și păstrează ultima locație din dialogul de import. Calea unui fișier mutat apare dezactivată; **Șterge lista** golește istoricul. Pentru desenarea fișierelor mari, aplicația păstrează minimele și maximele locale într-un număr limitat de puncte vizuale. Datele complete rămân disponibile pentru selectarea parametrului, ghidajul minim și cursorul de frecvență.
+
+După zoom sau redimensionarea graficului, punctele vizuale sunt recalculate din frecvențele originale din zona afișată, inclusiv vecinii de la margini. Astfel zoom-ul readuce rezoluția locală fără modificarea datelor.
+
+Schimbările rapide ale controalelor sunt grupate într-o singură actualizare vizuală. Pan, zoom și redimensionarea meniului de setări sunt actualizate la ritmul interfeței, pentru a evita pâlpâirea și reconstrucțiile repetate ale figurii.
+
 ## Undo și Redo
 
 Săgețile din bara principală sau **Instrumente → Anulează / Refă modificarea** operează pe graficul activ. Scurtături: Cmd+Z / Cmd+Shift+Z pe macOS, Ctrl+Z / Ctrl+Shift+Z. Istoricul păstrează până la 80 de stări pentru fiecare canal din fiecare grafic și include aspectul, axele, decalajele, markerii și zonele. Nu este un istoric al fișierelor și nu modifică eșantioanele originale.
