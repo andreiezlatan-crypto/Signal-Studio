@@ -1,4 +1,5 @@
 """One set of display widgets, shared by sidebar and expanded dialog."""
+import sys
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from .localization import LocalizedComboBox, install_localization, tr
 from .settings_sections import SettingsSection
@@ -69,7 +70,7 @@ class SettingsGroup(Q.QFrame):
         layout.setSizeConstraint(Q.QLayout.SetMinimumSize)
         self.header = GroupHeader(title)
         self.header.setObjectName('settingsGroupHeader')
-        self.header.setCursor(QtCore.Qt.PointingHandCursor)
+        if sys.platform != 'darwin': self.header.setCursor(QtCore.Qt.PointingHandCursor)
         from .studio_theme import icon
         glyph = next((glyph for word, glyph in (
             ('Culoare', 'palette'), ('Axe', 'axes'), ('Frecvență', 'axes'),
@@ -133,7 +134,9 @@ class DisplayPanel(Q.QWidget):
                     child.layout().setSizeConstraint(Q.QLayout.SetMinimumSize)
             self.tabs.addWidget(widget)
             from .studio_theme import icon
-            button=Q.QPushButton(('Semnal', 'Eye', 'S-param')[index]);button.setObjectName('settingsDomain');button.setIcon(icon(('signal', 'eye', 'network')[index],size=16));button.setCheckable(True);button.setAutoExclusive(True);button.setMinimumHeight(31);button.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Fixed);button.setToolTip(f"Setări: {title}");button.setAccessibleName(title);button.setCursor(QtCore.Qt.PointingHandCursor);button.clicked.connect(lambda checked=False,i=index:self.tabs.setCurrentIndex(i));self.nav_buttons.append(button);nav.addWidget(button,1)
+            button=Q.QPushButton(('Semnal', 'Eye', 'S-param')[index]);button.setObjectName('settingsDomain');button.setIcon(icon(('signal', 'eye', 'network')[index],size=16));button.setCheckable(True);button.setAutoExclusive(True);button.setMinimumHeight(31);button.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Fixed);button.setToolTip(f"Setări: {title}");button.setAccessibleName(title)
+            if sys.platform != 'darwin': button.setCursor(QtCore.Qt.PointingHandCursor)
+            button.clicked.connect(lambda checked=False,i=index:self.tabs.setCurrentIndex(i));self.nav_buttons.append(button);nav.addWidget(button,1)
         self.tabs.currentChanged.connect(self.populate_page)
         self.tabs.currentChanged.connect(self.schedule_resize);self.tabs.currentChanged.connect(self.update_nav)
         studio.mode.currentTextChanged.connect(self.select_channel_page)
@@ -278,7 +281,7 @@ def build_display_panel(studio, sidebar, channel_group):
             row = view.form.takeRow(button); axes.addRow(button); break
 
     sp_axes = group('Frecvență, dB / fază și axe', (2,), True)
-    moves(('sparam_view', 'sparam_auto_x', 'sparam_x_min', 'sparam_x_max', 'sparam_auto_y', 'sparam_y_min', 'sparam_y_max'), sp_axes)
+    moves(('sparam_view', 'sparam_deembed_button', 'sparam_reset_deembed_button', 'sparam_auto_x', 'sparam_x_min', 'sparam_x_max', 'sparam_auto_y', 'sparam_y_min', 'sparam_y_max'), sp_axes)
     moves(studio.sparam_extra_groups['axes'],sp_axes)
     sp_minimum=group('Minim automat și prag', (2,))
     moves(('sparam_minimum', 'sparam_threshold'),sp_minimum);moves(studio.sparam_extra_groups['minimum'],sp_minimum)

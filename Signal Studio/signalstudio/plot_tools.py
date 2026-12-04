@@ -133,7 +133,7 @@ class PlotTools(QtCore.QObject):
         panel.layout().insertWidget(1,self.bar)
         self.xunit=Q.QComboBox(); self.xunit.addItems(TIME); self.xunit.setToolTip('Unitatea axei X')
         self.yunit=Q.QComboBox(); self.yunit.addItems(VOLT); self.yunit.setToolTip('Unitatea axei Y')
-        self.spview=Q.QComboBox(); self.spview.addItems(['Magnitudine (dB)','Fază (°)','Real / Imaginare'])
+        self.spview=Q.QComboBox(); self.spview.addItems(['Magnitudine (dB)','Fază (°)','Real / Imaginare','Smith Chart','Timp (IFFT)'])
         for box in (self.xunit,self.yunit,self.spview): self.bar.addWidget(box)
         self.xunit.currentTextChanged.connect(lambda value:self.change_unit('xunit',value))
         self.yunit.currentTextChanged.connect(lambda value:self.change_unit('yunit',value))
@@ -182,7 +182,7 @@ class PlotTools(QtCore.QObject):
             elif widget is self.spview: action.setVisible(sp)
         self.width.setValue(s.line_width.value()); self.bar.setEnabled(source is not None)
         self.annotations_action.setVisible(sp)
-        cursors_allowed=source is not None and (source.kind=='sparameter' or (source.kind=='waveform' and s.mode.currentText()=='Semnal in timp'))
+        cursors_allowed=source is not None and (source.kind=='sparameter' and source.sparam_view not in ('Smith Chart','Timp (IFFT)') or (source.kind=='waveform' and s.mode.currentText()=='Semnal in timp'))
         for action in (self.a_action,self.b_action): action.setEnabled(cursors_allowed)
         if not cursors_allowed: self.armed=None; self.a_action.setChecked(False); self.b_action.setChecked(False)
         self.syncing=False
@@ -280,7 +280,7 @@ class PlotTools(QtCore.QObject):
             try:artist.remove()
             except (ValueError,NotImplementedError):pass
         self.artists=[]
-        if source is None or source.kind=='eye' or (source.kind=='waveform' and s.mode.currentText()!='Semnal in timp'):
+        if source is None or source.kind=='eye' or (source.kind=='sparameter' and source.sparam_view in ('Smith Chart','Timp (IFFT)')) or (source.kind=='waveform' and s.mode.currentText()!='Semnal in timp'):
             self.readout.hide(); return
         try:
             view=source.sparam_view if source.kind=='sparameter' else ''

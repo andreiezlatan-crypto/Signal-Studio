@@ -1,4 +1,6 @@
 """Readable measurement legend with definitions and explicit unavailable values."""
+import csv
+from pathlib import Path
 from PySide6 import QtWidgets as Q, QtCore
 from .localization import LocalizedComboBox, tr
 from .table_view import TablePreferences, unavailable
@@ -100,6 +102,22 @@ GROUPS={
 ("sample_step_max_s","Pas temporal maxim","Cel mai mare pas temporal din waveform."),
 ("sample_rate_median_hz","Rata esantionare echivalenta","Inversul pasului median; nu implica esantionare uniforma."),
 ("offset_s","Decalaj aplicat","Decalajul canalului fata de timpii sursei.")],
+"S-parameters (sursa integrala)":[
+    ("minimum_db","Minimum dB","Cea mai mică magnitudine a parametrului S importat, calculată din toate punctele originale."),
+    ("minimum_frequency_hz","Frecvența minimum","Frecvența la care apare minimumul dB."),
+    ("maximum_db","Maximum dB","Cea mai mare magnitudine dB a parametrului S importat."),
+    ("maximum_frequency_hz","Frecvența maximum","Frecvența la care apare maximumul dB."),
+    ("threshold_bandwidth_hz","Bandă la prag","Intervalul continuu dintre primul și ultimul punct peste pragul relativ ales."),
+    ("insertion_loss_best_db","Insertion loss minim","Pierdere de inserție la cea mai bună transmisie observată."),
+    ("insertion_loss_worst_db","Insertion loss maxim","Pierdere de inserție la cea mai slabă transmisie observată."),
+    ("return_loss_worst_db","Return loss minim","Return loss în cel mai defavorabil punct al parametrului reflectat."),
+    ("group_delay_median_s","Group delay median","Întârzierea de grup mediană, derivată din faza desfășurată a tuturor punctelor."),
+    ("group_delay_min_s","Group delay minim","Limita inferioară observată a întârzierii de grup."),
+    ("group_delay_max_s","Group delay maxim","Limita superioară observată a întârzierii de grup."),
+    ("limit_pass","Limit line","PASS/FAIL calculat pe toate punctele originale."),
+    ("limit_failed_points","Puncte în afara limitelor","Numărul punctelor care depășesc limita inferioară sau superioară."),
+    ("limit_worst_margin_db","Marja minimă limit line","Cea mai mică marjă față de limita activă, în dB."),
+    ("validation_warning_count","Avertismente import","Numărul de probleme de calitate detectate la import; nu modifică datele sursă.")],
 "Masca si marje":[
 ("mask_status","Stare masca","Rezultatul observat pentru masca si datele selectate."),
 ("eye_height_margin_v","Marja verticala","Eye height observat minus inaltimea mastii."),
@@ -157,6 +175,7 @@ class CharacteristicsPanel(Q.QWidget):
         row.addWidget(Q.QLabel("Model timing:"))
         self.model=LocalizedComboBox();self.model.addItems(MODELS);row.addWidget(self.model,1)
         copy=Q.QPushButton("Copiaza valorile");copy.clicked.connect(self.copy_values);row.addWidget(copy)
+        self.export_button=Q.QPushButton("Exporta CSV");self.export_button.setToolTip("Exporta caracteristicile vizibile pentru graficul activ");self.export_button.clicked.connect(self.export_csv);self.export_button.setEnabled(False);row.addWidget(self.export_button)
         self.configure=Q.QPushButton('Setari tabel');row.addWidget(self.configure)
         self.search=Q.QLineEdit();self.search.setPlaceholderText("Cauta: jitter, RMS, eye height, amplitudine...")
         self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
@@ -167,8 +186,11 @@ class CharacteristicsPanel(Q.QWidget):
         self.tree.header().setStretchLastSection(True);layout.addWidget(self.tree,1)
         self.note=Q.QLabel("N/A = masuratoare indisponibila sau model nepotrivit. Valorile folosesc datele integrale.")
         self.note.setWordWrap(True);layout.addWidget(self.note)
+        self._last_data=None
 
     def update_values(self,data,metrics,eye_mode,time_unit="ns",voltage_unit="V"):
+        self._last_data=data
+        self.export_button.setEnabled(data is not None)
         scroll=self.tree.verticalScrollBar().value()
         collapsed={self.tree.topLevelItem(i).text(0) for i in range(self.tree.topLevelItemCount())
                    if not self.tree.topLevelItem(i).isExpanded()}
@@ -177,6 +199,7 @@ class CharacteristicsPanel(Q.QWidget):
         self.tree.clear()
         for group,rows in GROUPS.items():
             if group.startswith("Eye /") and not eye_mode:continue
+            if group.startswith("S-parameters") and data.kind!="sparameter":continue
             if group.startswith("Masca") and "mask_status" not in metrics:continue
             parent=Q.QTreeWidgetItem(self.tree,[group]);parent.setFirstColumnSpanned(True)
             font=parent.font(0);font.setBold(True);parent.setFont(0,font)
@@ -196,6 +219,26 @@ class CharacteristicsPanel(Q.QWidget):
         self.note.setText("Masuratori pe sursa integrala; zoomul nu schimba rezultatele. "+
             ("Eye-grid: fara ordine temporala. Jitter eye = estimare din bin-uri la Vref; UI trebuie configurat corect. " if data.kind=="eye" else "")+
             "Modelul binar nu descrie complet PAM4/PAM3. N/A = indisponibil; RJ/DJ/TJ la BER nu sunt extrapolate.")
+
+    def export_csv(self):
+        if self._last_data is None:return
+        default=Path(self._last_data.name or 'caracteristici').stem+'_caracteristici.csv'
+        path,_=Q.QFileDialog.getSaveFileName(self,'Exporta caracteristici',default,'CSV (*.csv)')
+        if not path:return
+        try:
+            with open(path,'w',encoding='utf-8-sig',newline='') as handle:
+                writer=csv.writer(handle)
+                writer.writerow(['Grafic','Caracteristica','Valoare','Definitie / interpretare'])
+                for i in range(self.tree.topLevelItemCount()):
+                    parent=self.tree.topLevelItem(i)
+                    if parent.isHidden():continue
+                    for j in range(parent.childCount()):
+                        item=parent.child(j)
+                        if item.isHidden():continue
+                        writer.writerow([self.heading.text(),parent.text(0)+' · '+item.text(0),item.text(1),item.text(2)])
+            self.note.setText(f'CSV exportat: {Path(path).name}')
+        except OSError as exc:
+            Q.QMessageBox.warning(self,'Export CSV',f'Nu s-a putut salva fișierul:\n{exc}')
 
     def filter_rows(self):
         query=self.search.text().strip().casefold()

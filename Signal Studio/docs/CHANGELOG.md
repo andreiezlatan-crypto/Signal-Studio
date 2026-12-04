@@ -1,5 +1,14 @@
 # Version history / Istoric versiuni
 
+## 1.22.11 — 2026-12-04
+
+### S-parameter, suprapunere și stabilitate
+
+- Suprapunerea canalelor S-parameter funcționează pentru magnitudine, fază, Real / Imaginare, Smith Chart și Timp (IFFT), păstrând stilul și culoarea fiecărui canal.
+- Legenda folosește acum numele canalului ales de utilizator, inclusiv la S11/S21, suprapuneri și modurile Smith Chart/IFFT.
+- Adăugată protecție pentru crash-ul nativ macOS Qt/CoreGraphics la actualizarea cursorului în grafice.
+- Extinse testele și verificările pentru personalizarea și stabilitatea graficelor S-parameter.
+
 ## 1.22.10 — 2026-11-24
 
 ### S-parameter și stabilitate

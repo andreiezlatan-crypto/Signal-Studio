@@ -72,9 +72,24 @@ class SignalData:
     # Optional fields used when a frequency-domain S-parameter is imported
     # into the same channel list as waveform and eye sources.
     sparam_values: object | None = field(default=None, repr=False, compare=False)
+    sparam_matrix: object | None = field(default=None, repr=False, compare=False)
+    sparam_raw_values: object | None = field(default=None, repr=False, compare=False)
+    sparam_deembedding: dict = field(default_factory=dict)
     sparam_parameter: str = ""
+    sparam_z0: float = 50.
     sparam_view: str = "Magnitudine (dB)"
     sparam_threshold_db: float = -20.
+    sparam_limit_enabled: bool = False
+    sparam_limit_lower_db: float = -40.
+    sparam_limit_upper_db: float = 0.
+    sparam_limit_lower_enabled: bool = True
+    sparam_limit_upper_enabled: bool = False
+    sparam_port_extension_enabled: bool = False
+    sparam_port_extension_ps: float = 0.
+    sparam_gate_enabled: bool = False
+    sparam_gate_start_ns: float = 0.
+    sparam_gate_stop_ns: float = 10.
+    sparam_gate_window: str = 'rectangular'
     sparam_show_minimum: bool = True
     sparam_marker_enabled: bool = False
     sparam_marker_freq_ghz: float = 0.

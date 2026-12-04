@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
+from .qt_safety import SafeFigureCanvasQTAgg
 from .ber_analysis import EyeBERModel, SOURCE_URL, SCOPE
 from .localization import LocalizedComboBox, tr
 from .appearance import palette
@@ -73,7 +74,7 @@ class BERDialog(Q.QDialog):
         scroll.setWidget(controls);split.addWidget(scroll)
         self.plot_tabs=Q.QTabWidget();split.addWidget(self.plot_tabs)
         plot=Q.QWidget();layout=Q.QVBoxLayout(plot);layout.setContentsMargins(0,0,0,0)
-        self.figure=Figure(figsize=(8,6),layout='constrained');self.canvas=FigureCanvasQTAgg(self.figure)
+        self.figure=Figure(figsize=(8,6),layout='constrained');self.canvas=SafeFigureCanvasQTAgg(self.figure)
         layout.addWidget(NavigationToolbar2QT(self.canvas,self));layout.addWidget(self.canvas,1);self.plot_tabs.addTab(plot,'Grafic BER')
         self.quality_table=Q.QTreeWidget();self.quality_table.setHeaderLabels(['Masuratoare','Valoare','Interpretare']);self.quality_table.setWordWrap(True);self.quality_table.setTextElideMode(QtCore.Qt.ElideNone);self.quality_table.setColumnWidth(0,220);self.quality_table.setColumnWidth(1,160);self.quality_table.header().setStretchLastSection(True)
         self.plot_tabs.addTab(self.quality_table,'Masuratori / calitate');split.setSizes([310,850])

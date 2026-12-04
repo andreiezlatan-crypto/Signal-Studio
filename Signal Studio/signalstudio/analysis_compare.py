@@ -4,17 +4,26 @@ from dataclasses import replace
 from pathlib import Path
 from PySide6 import QtCore, QtWidgets as Q
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
+from .qt_safety import SafeFigureCanvasQTAgg
 from .appearance import palette
 from .analysis_eye_compare import is_eye_comparison, eye_comparison_figure
 from .localization import LocalizedComboBox
 from .configured_comparison import configured_inputs,snapshot,comparison_from_snapshots
+from .sparameter import apply_port_extension
 
 
 def source_series(source, view='Magnitudine (dB)', phase_unwrap=None):
     if source.kind == 'sparameter':
+        if view in ('Smith Chart','Timp (IFFT)'):
+            raise ValueError('Smith Chart și Timp (IFFT) sunt reprezentări derivate; comparația numerică folosește Magnitudine, Fază, Real sau Imaginar.')
         x = np.asarray(source.t, dtype=float)
         z = np.asarray(source.sparam_values)
+        if getattr(source,'sparam_port_extension_enabled',False):
+            import re
+            match=re.search(r'S\s*([0-9]+)\s*([0-9]+)',getattr(source,'sparam_parameter','') or '')
+            row,col=(int(match.group(1))-1,int(match.group(2))-1) if match else (1,0)
+            z=apply_port_extension(x,z,float(source.sparam_port_extension_ps)*1e-12,row,col)
         if view == 'Fază (°)':
             unwrap=getattr(source,'sparam_phase_unwrap',True) if phase_unwrap is None else phase_unwrap
             y=(np.unwrap(np.angle(z)) if unwrap else np.angle(z))*180/np.pi
@@ -129,7 +138,7 @@ class ComparisonDialog(Q.QDialog):
         self.eye_ui = Q.QDoubleSpinBox(); self.eye_ui.setDecimals(4); self.eye_ui.setRange(.0001, 1e9)
         self.eye_ui.setValue(self.studio.ui.value()); self.eye_ui.setKeyboardTracking(False)
         options.addWidget(self.eye_ui); options.addStretch()
-        self.canvas = FigureCanvasQTAgg(Figure()); layout.addWidget(NavigationToolbar2QT(self.canvas, self)); layout.addWidget(self.canvas, 1)
+        self.canvas = SafeFigureCanvasQTAgg(Figure()); layout.addWidget(NavigationToolbar2QT(self.canvas, self)); layout.addWidget(self.canvas, 1)
         self.figure=self.canvas.figure
         from .plot_presentation import PresentationControls
         self.presentation=PresentationControls(self);self.presentation.set_values(dict(legend_position='upper right'))

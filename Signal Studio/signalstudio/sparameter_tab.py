@@ -1,11 +1,13 @@
 """Touchstone/S-parameter interpretation tab."""
 from pathlib import Path
+import json
 import threading
+import time
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from .qt_safety import SafeFigureCanvasQTAgg
 from matplotlib.figure import Figure
-from .sparameter import load_sparameter_file,minmax_display_indices,visible_display_indices,frequency_order
+from .sparameter import load_sparameter_file,minmax_display_indices,visible_display_indices,frequency_order,validate_sparameter_data,batch_sparameter_metrics
 
 
 class _SParameterLoadSignals(QtCore.QObject):
@@ -32,14 +34,18 @@ class SParameterTab(Q.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent); self.data=None; self.base_summary=""; self.line_color="#35c9dc"; self.secondary_color="#ff9d5c"
         self._load_generation=0;self._load_job=None;self._load_pool=QtCore.QThreadPool(self);self._load_pool.setMaxThreadCount(1)
+        # Keep only the last parsed file. Reopening a large Touchstone/CSV should
+        # be instant, without retaining an unbounded collection of numpy arrays.
+        self._load_cache=None
         self._preferences=QtCore.QSettings('SignalStudio','SignalStudio')
         root=Q.QVBoxLayout(self)
         controls=Q.QHBoxLayout(); root.addLayout(controls)
         self.open_button=Q.QPushButton("Încarcă Touchstone (.sNp)"); controls.addWidget(self.open_button)
+        self.batch_button=Q.QPushButton("Raport batch"); self.batch_button.setToolTip('Compară mai multe fișiere S-parameter și exportă metricile'); controls.addWidget(self.batch_button)
         self.recent_button=Q.QToolButton();self.recent_button.setText('Recente');self.recent_button.setPopupMode(Q.QToolButton.InstantPopup)
         self.recent_menu=Q.QMenu(self.recent_button);self.recent_menu.aboutToShow.connect(self._fill_recent_files);self.recent_button.setMenu(self.recent_menu);controls.addWidget(self.recent_button)
         self.parameter=Q.QComboBox(); controls.addWidget(self.parameter)
-        self.view=Q.QComboBox(); self.view.addItems(["Magnitudine (dB)","Fază (°)","Real / Imaginare"]); controls.addWidget(self.view)
+        self.view=Q.QComboBox(); self.view.addItems(["Magnitudine (dB)","Fază (°)","Real / Imaginare","Smith Chart","Timp (IFFT)"]); controls.addWidget(self.view)
         self.guide=Q.QCheckBox("Ghidaj minim / prag"); self.guide.setChecked(True); controls.addWidget(self.guide)
         self.threshold=Q.QDoubleSpinBox(); self.threshold.setRange(-300,100); self.threshold.setValue(-20); self.threshold.setSuffix(" dB"); controls.addWidget(self.threshold)
         controls.addStretch()
@@ -57,13 +63,13 @@ class SParameterTab(Q.QWidget):
         self.summary=Q.QLabel("Încarcă un fișier .s1p/.s2p/.sNp pentru interpretare."); root.addWidget(self.summary)
         self.load_status=Q.QLabel('');root.addWidget(self.load_status)
         self.progress=Q.QProgressBar();self.progress.setRange(0,0);self.progress.setTextVisible(False);self.progress.setMaximumHeight(8);self.progress.hide();root.addWidget(self.progress)
-        self.figure=Figure(figsize=(10,6),layout="constrained"); self.canvas=FigureCanvasQTAgg(self.figure); root.addWidget(self.canvas,1)
+        self.figure=Figure(figsize=(10,6),layout="constrained"); self.canvas=SafeFigureCanvasQTAgg(self.figure); root.addWidget(self.canvas,1)
         self._display_axes=None;self._display_series=[];self._frequency_cache=(None,0)
         self._render_timer=QtCore.QTimer(self);self._render_timer.setSingleShot(True);self._render_timer.setInterval(70);self._render_timer.timeout.connect(self.render)
         self._visible_timer=QtCore.QTimer(self);self._visible_timer.setSingleShot(True);self._visible_timer.setInterval(24);self._visible_timer.timeout.connect(self._refresh_visible_series)
         self.canvas.mpl_connect('resize_event',self._queue_visible_refresh)
         self._restore_plot_preferences()
-        self.open_button.clicked.connect(self.open_file); self.parameter.currentIndexChanged.connect(self.schedule_render)
+        self.open_button.clicked.connect(self.open_file); self.batch_button.clicked.connect(self.batch_report); self.parameter.currentIndexChanged.connect(self.schedule_render)
         self.cancel_button=Q.QPushButton('Anulează importul');self.cancel_button.setEnabled(False);self.cancel_button.hide();controls.insertWidget(2,self.cancel_button);self.cancel_button.clicked.connect(self.cancel_load)
         self.view.currentIndexChanged.connect(self.schedule_render); self.guide.toggled.connect(self.schedule_render); self.threshold.valueChanged.connect(self.schedule_render)
         for control in (self.line_width,self.x_min,self.x_max,self.y_min,self.y_max,self.axis_font,self.legend_font,self.title_font): control.valueChanged.connect(self.schedule_render)
@@ -126,6 +132,20 @@ class SParameterTab(Q.QWidget):
         if not path:return
         self.load_path(path)
 
+    def batch_report(self):
+        paths,_=Q.QFileDialog.getOpenFileNames(self,'Raport batch S-parameters',str(Path.home()),'Touchstone/CSV (*.s*p *.S*P *.csv);;Toate (*)')
+        if not paths:return
+        parameter=self.parameter.currentData() or (1,0)
+        try:
+            records=batch_sparameter_metrics(paths,parameter=parameter,threshold_db=self.threshold.value())
+            destination,_=Q.QFileDialog.getSaveFileName(self,'Salvează raport batch','sparameter_batch_report.json','JSON (*.json)')
+            if not destination:return
+            payload=dict(tool='Signal Studio',kind='sparameter-batch',parameter=f'S{parameter[0]+1}{parameter[1]+1}',threshold_db=self.threshold.value(),records=records)
+            Path(destination).write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False,default=lambda value:value.tolist() if hasattr(value,'tolist') else str(value))+'\n',encoding='utf-8')
+            self.load_status.setText(f'Raport batch salvat: {Path(destination).name} · {len(records)} fișiere')
+        except Exception as exc:
+            Q.QMessageBox.warning(self,'Raport batch S-parameters',str(exc))
+
     def _fill_recent_files(self):
         self.recent_menu.clear();paths=self._preferences.value('sparameterPlot/recent_files',[])
         if isinstance(paths,str):paths=[paths]
@@ -147,8 +167,22 @@ class SParameterTab(Q.QWidget):
     def load_path(self, path):
         if self._load_job is not None:self._load_job.cancel()
         self._load_generation+=1;token=self._load_generation
+        resolved=str(Path(path).resolve())
+        try:
+            stat=Path(resolved).stat();signature=(resolved,stat.st_mtime_ns,stat.st_size)
+        except OSError:
+            signature=(resolved,None,None)
+        if self._load_cache is not None and self._load_cache[0]==signature:
+            # A previous background job may still be winding down after a
+            # cancel.  The cached object is already complete, so it must not
+            # be mistaken for that cancelled job in _load_completed.
+            self._load_job=None
+            self.load_status.setText(f"Se redeschide din cache: {Path(path).name}…")
+            QtCore.QTimer.singleShot(0,lambda:self._load_completed(token,self._load_cache[1]))
+            return
+        started=time.perf_counter()
         self.open_button.setEnabled(False);self.recent_button.setEnabled(False);self.cancel_button.setEnabled(True);self.cancel_button.show();self.progress.setRange(0,100);self.progress.setValue(0);self.progress.show();self.load_status.setText(f"Se citește {Path(path).name}… Graficul anterior rămâne disponibil.")
-        job=_SParameterLoadJob(token,str(path));job.signals.completed.connect(self._load_completed);job.signals.failed.connect(self._load_failed);job.signals.progress.connect(self._load_progress);job.signals.aborted.connect(self._load_aborted);self._load_job=job;self._load_pool.start(job)
+        job=_SParameterLoadJob(token,resolved);job.signals.completed.connect(lambda t,data:self._load_completed(t,data,signature,started));job.signals.failed.connect(self._load_failed);job.signals.progress.connect(self._load_progress);job.signals.aborted.connect(self._load_aborted);self._load_job=job;self._load_pool.start(job)
 
     def cancel_load(self):
         if self._load_job is None:return
@@ -160,13 +194,19 @@ class SParameterTab(Q.QWidget):
         self.progress.setRange(0,100);self.progress.setValue(100 if total<=0 else min(100,int(done*100/total)))
 
     @QtCore.Slot(int,object)
-    def _load_completed(self,token,data):
+    def _load_completed(self,token,data,signature=None,started=None):
         if token!=self._load_generation:return
         if self._load_job is not None and self._load_job.cancelled.is_set():self._load_aborted(token);return
-        self._load_job=None;self.open_button.setEnabled(True);self.recent_button.setEnabled(True);self.cancel_button.hide();self.load_status.clear();self.progress.hide();self.data=data;self.parameter.clear();self._record_recent_file(data.path)
+        self._load_job=None;self.open_button.setEnabled(True);self.recent_button.setEnabled(True);self.cancel_button.hide();self.progress.hide();self.data=data;self.parameter.clear();self._record_recent_file(data.path)
+        if signature is not None:self._load_cache=(signature,data)
+        elapsed=f" · {time.perf_counter()-started:.2f} s" if started is not None else " · cache"
+        self.load_status.setText(f"Gata{elapsed}")
         for row,col in data.available_parameters:self.parameter.addItem(data.label(row,col),(row,col))
         detected=", ".join(data.label(row,col) for row,col in data.available_parameters)
         self.base_summary=f"{Path(data.path).name} · {len(data.frequency_hz)} puncte · {data.nports} porturi · Z0={data.z0:g} Ω · format {data.data_format.upper()} · detectate: {detected}"
+        validation=validate_sparameter_data(data.frequency_hz,data.values)
+        if validation['warnings']:
+            self.base_summary += " · ⚠ " + "; ".join(validation['warnings'])
         self.cursor_freq.setRange(float(np.min(data.frequency_hz)/1e9),float(np.max(data.frequency_hz)/1e9));self.cursor_freq.setValue(float(np.min(data.frequency_hz)/1e9))
         self.summary.setText(self.base_summary);self.render()
 

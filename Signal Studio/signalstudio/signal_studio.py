@@ -6,8 +6,10 @@ import csv
 import json
 import math
 import queue
+import re
 import sys
 import threading
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from dataclasses import asdict
@@ -18,7 +20,7 @@ from .localization import LocalizedComboBox, install_localization, tr
 from .appearance import install_appearance, style_figure
 from .settings_sections import SettingsSection
 from .table_view import TablePreferences, style_table, unavailable, MeasurementTable
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from matplotlib.figure import Figure
 from matplotlib.patches import Polygon, Rectangle
 from matplotlib.widgets import RectangleSelector
@@ -32,6 +34,7 @@ from .ui_controls import install_wheel_guard, readable_forms
 from .axis_scales import AxisScalesDialog, configure_ticks, ScaleSpinBox
 from .studio_theme import setup_native_theme, STYLESHEET, icon
 from .help_center import HelpCenter, attach_control_help
+from .qt_safety import SafeFigureCanvasQTAgg
 
 from .analysis_core import SignalData, load_signal, weighted_stats, waveform_metrics, align_first_edge, align_signal_start_to_zero, fold_points, eye_histogram, eye_metrics, mask_metrics, polygon_vertices, display_envelope
 from .mask_presets import PRESETS
@@ -54,7 +57,8 @@ from .eye_waveform import WaveformEyeSource
 from .characteristics_panel import CharacteristicsPanel
 from .ansys_eye_import import ansys_header
 from .convert_eye_csv_for_ansys import open_text, detect_delimiter, _kind, TIME_UNITS, VOLT_UNITS
-from .sparameter import load_sparameter_file,is_sparameter_file
+from .sparameter import load_sparameter_file,is_sparameter_file,validate_sparameter_data,deembed_2xthru
+from .version import __version__
 
 TIME_SCALES={"s":1.0,"ms":1e-3,"us":1e-6,"ns":1e-9,"ps":1e-12}
 VOLT_SCALES={"V":1.0,"mV":1e-3}
@@ -368,7 +372,9 @@ class Studio(Q.QMainWindow):
         cf.addRow(self.channel_color);sl.addWidget(channel_group)
         sparam_group=Q.QGroupBox("S-parameter — setări specifice")
         sp=Q.QFormLayout(sparam_group)
-        self.sparam_view=self.combo(sp,"Afișare",["Magnitudine (dB)","Fază (°)","Real / Imaginare"],"Magnitudine (dB)")
+        self.sparam_view=self.combo(sp,"Afișare",["Magnitudine (dB)","Fază (°)","Real / Imaginare","Smith Chart","Timp (IFFT)"],"Magnitudine (dB)")
+        self.sparam_deembed_button=Q.QPushButton('Aplică 2xThru…');self.sparam_deembed_button.clicked.connect(self.deembed_2xthru);sp.addRow(self.sparam_deembed_button)
+        self.sparam_reset_deembed_button=Q.QPushButton('Reset de-embedding');self.sparam_reset_deembed_button.clicked.connect(self.reset_deembedding);sp.addRow(self.sparam_reset_deembed_button)
         self.sparam_threshold=self.spin(sp,"Prag ghidaj (dB)",-20,-300,100,2)
         self.sparam_minimum=Q.QCheckBox("Arată punctul minim");self.sparam_minimum.setChecked(True);sp.addRow(self.sparam_minimum)
         self.sparam_marker=Q.QCheckBox("Marker custom pe frecvență");sp.addRow(self.sparam_marker)
@@ -423,7 +429,7 @@ class Studio(Q.QMainWindow):
             self.settings_sections[title]=section;sl.addWidget(section)
             return section.form
         view=tab("Vizualizare")
-        self.mode=self.combo(view,"Afisare",["Eye diagram","Semnal in timp"],"Semnal in timp")
+        self.mode=self.combo(view,"Afisare",["Eye diagram","Semnal in timp","FFT spectrum"],"Semnal in timp")
         self.xunit=self.combo(view,"Unitate X",list(TIME_SCALES),"ns")
         self.yunit=self.combo(view,"Unitate Y",list(VOLT_SCALES),"V")
         self.auto_view=Q.QCheckBox("Incadreaza automat"); self.auto_view.setChecked(True); view.addRow(self.auto_view)
@@ -556,7 +562,7 @@ class Studio(Q.QMainWindow):
         main=Q.QSplitter(QtCore.Qt.Vertical);self.plot_details_splitter=main; split.addWidget(main)
         plot=Q.QWidget();plot.setObjectName("plotCard"); pl=Q.QVBoxLayout(plot); pl.setContentsMargins(6,6,6,6)
         self.figure=Figure(figsize=(10,6),dpi=120,facecolor="#101722",layout="constrained")
-        self.canvas=FigureCanvasQTAgg(self.figure)
+        self.canvas=SafeFigureCanvasQTAgg(self.figure)
         self.toolbar=StudioToolbar(self.canvas,self)
         reset_action=self.toolbar.addAction(icon("reset"),"Reset zoom",self.reset_view)
         reset_action.setToolTip("Incadreaza canalul activ pe X si Y")
@@ -1035,12 +1041,50 @@ class Studio(Q.QMainWindow):
         row,col=parsed.available_parameters[0];values=parsed.values[:,row,col]
         label=parsed.label(row,col);freq=np.asarray(parsed.frequency_hz,dtype=float)
         magnitude=20*np.log10(np.maximum(np.abs(values),1e-15))
+        validation=validate_sparameter_data(freq,parsed.values)
+        stat=Path(path).stat()
+        source_signature=dict(path=str(Path(path).resolve()),size_bytes=int(stat.st_size),mtime_ns=int(stat.st_mtime_ns))
+        note=f"S-parameter detectat automat: {label}; domeniu {freq[0]/1e9:g}–{freq[-1]/1e9:g} GHz."
+        if validation['warnings']:
+            note += " Atenție: " + "; ".join(validation['warnings']) + "."
         data=SignalData(name=f"{Path(path).stem} — {label}",path=str(Path(path).resolve()),kind="sparameter",
-                        t=freq,v=magnitude,w=np.ones(len(freq)),note=f"S-parameter detectat automat: {label}; domeniu {freq[0]/1e9:g}–{freq[-1]/1e9:g} GHz.",
-                        import_options=dict(kind="sparameter",parameter=label),sparam_values=values,sparam_parameter=label,
+                        t=freq,v=magnitude,w=np.ones(len(freq)),note=note,
+                        import_options=dict(kind="sparameter",parameter=label,validation=validation,source_signature=source_signature,z0=float(parsed.z0)),sparam_values=values,sparam_matrix=parsed.values.copy(),sparam_raw_values=parsed.values.copy(),sparam_parameter=label,sparam_z0=float(parsed.z0),
                         sparam_marker_freq_ghz=float(freq[0]/1e9))
+        data.note=note
         data.initial_view={"mode":"Semnal in timp"}
         return data
+
+    def deembed_2xthru(self):
+        source=self.selected()
+        if source is None or source.kind!='sparameter':
+            self.statusBar().showMessage('Selectează un canal S-parameter înainte de de-embedding.');return
+        path,_=Q.QFileDialog.getOpenFileName(self,'Alege standardul 2xThru','','Touchstone (*.s*p *.S*P);;Toate (*)')
+        if not path:return
+        try:
+            parsed=load_sparameter_file(path)
+            if len(parsed.frequency_hz)!=len(source.t) or not np.allclose(parsed.frequency_hz,source.t,rtol=1e-8,atol=1e-3):
+                raise ValueError('2xThru trebuie să aibă aceeași grilă de frecvență ca măsurarea.')
+            match=re.search(r'S\s*([0-9]+)\s*([0-9]+)',source.sparam_parameter or '')
+            row,col=(int(match.group(1))-1,int(match.group(2))-1) if match else (1,0)
+            if (row,col) not in parsed.available_parameters:raise ValueError(f'2xThru nu conține parametrul S{row+1}{col+1}.')
+            if source.sparam_raw_values is None:source.sparam_raw_values=np.asarray(source.sparam_values,dtype=complex).copy()
+            corrected,info=deembed_2xthru(np.asarray(source.sparam_raw_values,dtype=complex),parsed.values,float(source.sparam_z0))
+            source.sparam_values=corrected[:,row,col];source.sparam_deembedding=dict(info,fixture_path=str(Path(path).resolve()),parameter=source.sparam_parameter)
+            source.sparam_matrix=corrected
+            source.import_options['deembedding']=source.sparam_deembedding.copy();self.cached_eye=None;self.schedule()
+            self.statusBar().showMessage(f"2xThru aplicat: {Path(path).name} | condiționare maximă {info['max_half_condition']:.3g}")
+        except Exception as exc:self.error(exc)
+
+    def reset_deembedding(self):
+        source=self.selected()
+        if source is None or source.kind!='sparameter' or source.sparam_raw_values is None:return
+        source.sparam_matrix=np.asarray(source.sparam_raw_values,dtype=complex).copy();source.sparam_values=source.sparam_matrix[:,self._sparam_indices(source.sparam_parameter)[0],self._sparam_indices(source.sparam_parameter)[1]];source.sparam_deembedding={};source.import_options.pop('deembedding',None);self.cached_eye=None;self.schedule();self.statusBar().showMessage('De-embedding resetat; se folosesc datele raw.')
+
+    @staticmethod
+    def _sparam_indices(label):
+        match=re.search(r'S\s*([0-9]+)\s*([0-9]+)',label or '')
+        return (int(match.group(1))-1,int(match.group(2))-1) if match else (1,0)
 
     def load_path(self,path,options=None,restore=None):
         self.loading+=1; self.statusBar().showMessage("Se incarca: "+str(path))
@@ -1590,9 +1634,30 @@ class Studio(Q.QMainWindow):
 
     def render_sparameter(self,data):
         from .sparameter_customization import render
-        render(self,data)
+        overlays=()
+        if self.overlay_channels:
+            overlays=tuple(source for source in self.signals
+                           if source is not data and source.visible and source.kind=='sparameter'
+                           and source.sparam_view==data.sparam_view)
+        render(self,data,overlay_sources=overlays)
         from .plot_presentation import apply_screen
         apply_screen(self.figure,self.plot_presentation.values())
+
+    def render_fft(self,data):
+        t=np.asarray(data.t,dtype=float);v=np.asarray(data.v,dtype=float);finite=np.isfinite(t)&np.isfinite(v);t=t[finite];v=v[finite]
+        if len(t)<8:raise ValueError('FFT necesită cel puțin 8 eșantioane finite.')
+        order=np.argsort(t,kind='stable');t=t[order];v=v[order];unique=np.concatenate(([True],np.diff(t)>0));t=t[unique];v=v[unique]
+        if len(t)<8:raise ValueError('FFT necesită cel puțin 8 timpi distincti.')
+        dt=float(np.median(np.diff(t)))
+        if not np.isfinite(dt) or dt<=0:raise ValueError('Pas temporal invalid pentru FFT.')
+        count=1<<(len(t)-1).bit_length();grid=np.arange(count)*dt+t[0];samples=np.interp(grid,t,v);samples-=np.mean(samples);window=np.hanning(count);spectrum=np.fft.rfft(samples*window);frequency=np.fft.rfftfreq(count,dt);amplitude=np.abs(spectrum)*2/max(float(np.sum(window)),1e-30);db=20*np.log10(np.maximum(amplitude,1e-15))
+        self.ax.plot(frequency/1e9,db,color=data.color,lw=data.line_width,ls=data.line_style,label=data.name)
+        self.ax.set_xlabel('Frecvență (GHz)',fontsize=self.xfont.value());self.ax.set_ylabel('Amplitudine FFT (dB)',fontsize=self.yfont.value());self.ax.set_title(self.title.text()+' — FFT',fontsize=self.title_font.value());self.ax.grid(True,which='both',alpha=.25)
+        if self.plot_presentation.values().get('legend',True):self.ax.legend(loc='best',fontsize=self.legend_font.value())
+        peak=int(np.argmax(amplitude[1:])+1) if len(amplitude)>1 else 0
+        self.metrics.update(fft_window='hann',fft_sample_rate_hz=1/dt,fft_frequency_resolution_hz=frequency[1]-frequency[0] if len(frequency)>1 else None,fft_peak_frequency_hz=float(frequency[peak]),fft_peak_amplitude=float(amplitude[peak]),fft_duration_s=float((len(t)-1)*dt))
+        self.validation_banner.setText('FFT spectrum · detrend DC și fereastră Hann; amplitudinea este spectrală, nu măsurătoare eye.')
+        self.ax._studio_limits=dict(x=tuple(self.ax.get_xlim()),y=tuple(self.ax.get_ylim()));self.update_metrics();style_figure(self.figure);self.toolbar.update();self.toolbar.push_current();self.canvas.draw_idle()
 
     def render(self):
         self.render_pending=False
@@ -1608,6 +1673,9 @@ class Studio(Q.QMainWindow):
                           "offset_s":data.offset}
             if data.kind=="sparameter":
                 self.render_sparameter(data);self.statusBar().showMessage(f"{data.name} | S-parameter | {len(data.t):,} puncte originale");return
+            if self.mode.currentText()=="FFT spectrum":
+                if data.kind!='waveform':raise ValueError('FFT spectrum necesită un waveform cronologic.')
+                self.render_fft(data);self.statusBar().showMessage(f"{data.name} | FFT | {len(data.t):,} puncte originale");return
             if data.kind!="waveform":self.metrics.update(weighted_stats(data.v,data.w))
             self.update_clock_controls()
             recovery=self.clock_recovery_report()
@@ -1995,6 +2063,11 @@ class Studio(Q.QMainWindow):
                   "eye_height_3sigma_v","eye_width_3sigma_s","eye_width_observed_s","eye_height_margin_v","eye_width_margin_s","mask_population_hits",
                   "mask_segment_hits","rms_v","frequency_hz","rise_10_90_s","fall_10_90_s"]
         if self.mode.currentText()=="Eye diagram":priority=list(EYE_KEYS)
+        elif self.selected() is not None and self.selected().kind=="sparameter":
+            priority=["minimum_db","minimum_frequency_hz","maximum_db","maximum_frequency_hz",
+                      "threshold_bandwidth_hz","insertion_loss_best_db","insertion_loss_worst_db",
+                      "return_loss_worst_db","group_delay_median_s","limit_pass","limit_failed_points",
+                      "limit_worst_margin_db","validation_warning_count"]
         ordered=[(key,metrics[key]) for key in priority if key in metrics]
         ordered += [(key,value) for key,value in metrics.items() if key not in priority]
         ordered=[(key,value) for key,value in ordered if self.table_preferences.accepts(key,value)]
@@ -2003,6 +2076,13 @@ class Studio(Q.QMainWindow):
                 "mask_segment_hits":"Segmente intersectate","frequency_hz":"Frecventa fronturilor",
                 "rise_10_90_s":"Rise time 10–90%","fall_10_90_s":"Fall time 90–10%",
                 "eye_height_margin_v":"Marja verticala observata","eye_width_margin_s":"Marja orizontala observata"}
+        labels.update({"minimum_db":"Minimum dB","minimum_frequency_hz":"Frecvența minimum",
+                       "maximum_db":"Maximum dB","maximum_frequency_hz":"Frecvența maximum",
+                       "threshold_bandwidth_hz":"Bandă la prag","insertion_loss_best_db":"Insertion loss minim",
+                       "insertion_loss_worst_db":"Insertion loss maxim","return_loss_worst_db":"Return loss minim",
+                       "group_delay_median_s":"Group delay median","limit_pass":"Limit line PASS/FAIL",
+                       "limit_failed_points":"Puncte în afara limitelor","limit_worst_margin_db":"Marja minimă limit line",
+                       "validation_warning_count":"Avertismente import"})
         labels.update(EYE_LABELS)
         self.metric_table.setRowCount(len(ordered))
         for i,(key,value) in enumerate(ordered):
@@ -2201,7 +2281,8 @@ class Studio(Q.QMainWindow):
 
     def report(self):
         self.save_active_view_state()
-        return dict(tool="Signal Studio",scope="Exploratory analysis; not standards certification",
+        return dict(tool="Signal Studio",app_version=__version__,generated_utc=datetime.now(timezone.utc).isoformat(),
+              scope="Exploratory analysis; not standards certification",
               metrics=self.metrics,markers=self.markers,regions=self.regions,ber_settings=self.ber_settings,
               sources=[dict(path=s.path,name=s.name,kind=s.kind,offset_s=s.offset,note=s.note,
                             import_options=s.import_options,channel=s.channel,color=s.color,
@@ -2269,7 +2350,7 @@ class Studio(Q.QMainWindow):
                         ycenter_v=self.ycenter.value(),volts_div=self.vdiv.value(),axis_tick_steps=self.axis_tick_steps.copy())
         obj["overlay_channels"]=self.overlay_channels
         for record,source in zip(obj['sources'],self.signals):
-            record.update({key:value for key,value in vars(source).items() if key.startswith('sparam_') and key!='sparam_values'})
+            record.update({key:value for key,value in vars(source).items() if key.startswith('sparam_') and key not in ('sparam_values','sparam_matrix','sparam_raw_values')})
             record['ab_cursors']=source.ab_cursors.copy()
         return obj
 

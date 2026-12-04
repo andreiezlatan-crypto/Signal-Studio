@@ -1,6 +1,7 @@
 """S-parameter axes, independent guides, and editable annotation collections."""
 import copy
 from contextlib import contextmanager
+import re
 import uuid
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Q
@@ -8,6 +9,7 @@ from matplotlib.ticker import AutoLocator, AutoMinorLocator, NullLocator, Format
 from .axis_scales import SafeStepLocator, ScaleSpinBox
 from .appearance import palette, style_figure
 from .export_settings import tag_artist as _tag_artist
+from .sparameter import sparameter_metrics, validate_sparameter_data, sparameter_impedance, sparameter_time_domain, evaluate_limit_line, apply_port_extension, time_gate
 from matplotlib.text import Text
 
 POSITIONS={'Automat':'best','Sus dreapta':'upper right','Sus stânga':'upper left',
@@ -57,6 +59,17 @@ def build_controls(s, form):
     check('sparam_threshold_enabled','Arată linia de prag (independent de minim)','minimum',True)
     check('sparam_threshold_legend','Include pragul în legendă','legend',True)
     color('sparam_threshold_color','Culoarea pragului','minimum','#ffbd66')
+    check('sparam_limit_enabled','Activează limit line PASS/FAIL','minimum',False)
+    check('sparam_limit_lower_enabled','Limită inferioară','minimum',True)
+    number('sparam_limit_lower_db','Limită inferioară (dB)','minimum',-40,-300,100,2)
+    check('sparam_limit_upper_enabled','Limită superioară','minimum',False)
+    number('sparam_limit_upper_db','Limită superioară (dB)','minimum',0,-300,100,2)
+    check('sparam_port_extension_enabled','Activează port extension scalar','axes',False)
+    number('sparam_port_extension_ps','Port extension (ps)','axes',0,-1e9,1e9,3)
+    check('sparam_gate_enabled','Activează time-gating','axes',False)
+    number('sparam_gate_start_ns','Gate start (ns)','axes',0,-1e9,1e9,3)
+    number('sparam_gate_stop_ns','Gate stop (ns)','axes',10,-1e9,1e9,3)
+    combo('sparam_gate_window','Fereastră gate','axes',['rectangular','hann','tukey'])
     number('sparam_guide_width','Grosime ghidaje automate','minimum',1,.2,8,2)
     combo('sparam_guide_style','Stil ghidaje automate','minimum',['--',':','-','-.'])
     check('sparam_sample_markers','Simboluri periodice pe curbă','markers',False)
@@ -120,9 +133,16 @@ def read_controls(s,source):
 
 def plotted_values(source):
     z=np.asarray(source.sparam_values)
+    if getattr(source,'sparam_port_extension_enabled',False):
+        z=apply_port_extension(source.t,z,float(source.sparam_port_extension_ps)*1e-12,*_parameter_indices(source.sparam_parameter))
     if source.sparam_view=='Magnitudine (dB)':return 20*np.log10(np.maximum(np.abs(z),1e-15)),'Magnitudine (dB)'
     if source.sparam_view=='Fază (°)':return (np.unwrap(np.angle(z)) if source.sparam_phase_unwrap else np.angle(z))*180/np.pi,'Fază (°)'
     return z.real,'Coeficient complex'
+
+
+def _parameter_indices(label):
+    match=re.search(r'S\s*([0-9]+)\s*([0-9]+)',label or '')
+    return (int(match.group(1))-1,int(match.group(2))-1) if match else (1,0)
 
 
 def ticks_and_grid(ax,source):
@@ -205,16 +225,101 @@ def legend_text(template,value,frequency=None):
     return text if text.strip() else '_nolegend_'
 
 
-def render(s,source):
+def _source_values(source):
+    values=np.asarray(source.sparam_values,dtype=complex)
+    row,col=_parameter_indices(source.sparam_parameter)
+    if getattr(source,'sparam_port_extension_enabled',False):
+        values=apply_port_extension(np.asarray(source.t,dtype=float),values,
+                                    float(source.sparam_port_extension_ps)*1e-12,row,col)
+    return values
+
+
+def _curve_label(source, suffix=''):
+    """Use the channel name in legends; an explicit custom label still wins."""
+    label=source.sparam_curve_label.strip() if isinstance(source.sparam_curve_label,str) else ''
+    label=label or source.name or source.sparam_parameter
+    return f'{label}{suffix}'
+
+
+def render(s,source,overlay_sources=()):
     ax=s.ax;freq=np.asarray(source.t,dtype=float)/1e9;y,ylabel=plotted_values(source)
     finite=np.isfinite(freq)&np.isfinite(y)
     if not np.any(finite):raise ValueError('Nu există puncte S-parameter finite.')
+    source_frequency_hz=np.asarray(source.t,dtype=float)
+    source_values=_source_values(source)
+    row,col=_parameter_indices(source.sparam_parameter)
+    if getattr(source,'sparam_port_extension_enabled',False):
+        source_values=apply_port_extension(source_frequency_hz,source_values,float(source.sparam_port_extension_ps)*1e-12,row,col)
+    diagnostics=validate_sparameter_data(source_frequency_hz,source_values.reshape(-1,1,1))
     marker=source.sparam_marker_style if source.sparam_sample_markers else None
-    curve_label=(source.sparam_curve_label or source.sparam_parameter) if source.sparam_curve_legend else '_nolegend_'
-    ax.plot(freq,y,color=source.color,lw=source.line_width,ls=source.line_style,alpha=source.opacity,marker=marker,markersize=source.sparam_marker_size,markevery=max(1,source.sparam_marker_stride),label=curve_label)
-    if source.sparam_view=='Real / Imaginare':
-        imag=np.asarray(source.sparam_values).imag;ax.plot(freq,imag,color='#ff9d5c',lw=source.line_width,ls=source.line_style,alpha=source.opacity,label=source.sparam_imaginary_label if source.sparam_curve_legend else '_nolegend_')
-    ax.relim();ax.autoscale_view();curve_ylim=ax.get_ylim()
+    curve_label=_curve_label(source) if source.sparam_curve_legend else '_nolegend_'
+    if source.sparam_view not in ('Smith Chart','Timp (IFFT)'):
+        ax.plot(freq,y,color=source.color,lw=source.line_width,ls=source.line_style,alpha=source.opacity,marker=marker,markersize=source.sparam_marker_size,markevery=max(1,source.sparam_marker_stride),label=curve_label)
+        if source.sparam_view=='Real / Imaginare':
+            imag=source_values.imag;ax.plot(freq,imag,color='#ff9d5c',lw=source.line_width,ls=source.line_style,alpha=source.opacity,label=_curve_label(source,' · '+source.sparam_imaginary_label) if source.sparam_curve_legend else '_nolegend_')
+        for other in overlay_sources:
+            other_freq=np.asarray(other.t,dtype=float)/1e9
+            other_values=_source_values(other)
+            other_y,_=plotted_values(other)
+            valid=np.isfinite(other_freq)&np.isfinite(other_y)
+            if not np.any(valid):continue
+            other_label=_curve_label(other) if other.sparam_curve_legend else '_nolegend_'
+            ax.plot(other_freq[valid],other_y[valid],color=other.color,lw=other.line_width,ls=other.line_style,alpha=other.opacity,marker=other.sparam_marker_style if other.sparam_sample_markers else None,markersize=other.sparam_marker_size,markevery=max(1,other.sparam_marker_stride),label=other_label)
+            if source.sparam_view=='Real / Imaginare':
+                ax.plot(other_freq[valid],other_values.imag[valid],color=other.color,lw=other.line_width,ls=':',alpha=other.opacity,label=_curve_label(other,' · '+other.sparam_imaginary_label) if other.sparam_curve_legend else '_nolegend_')
+        ax.relim();ax.autoscale_view();curve_ylim=ax.get_ylim()
+    if source.sparam_view=='Timp (IFFT)':
+        transformed=sparameter_time_domain(source_frequency_hz,source_values,window='hann')
+        response_complex=transformed['response'];gate_info=None
+        if source.sparam_gate_enabled:
+            response_complex,gate_info=time_gate(transformed['time_s'],response_complex,source.sparam_gate_start_ns*1e-9,source.sparam_gate_stop_ns*1e-9,source.sparam_gate_window)
+        time_ns=transformed['time_s']*1e9;response=response_complex.real
+        ax.plot(time_ns,response,color=source.color,lw=source.line_width,ls=source.line_style,alpha=source.opacity,label=_curve_label(source,' · band-pass IFFT'))
+        for other in overlay_sources:
+            transformed_other=sparameter_time_domain(np.asarray(other.t,dtype=float),_source_values(other),window='hann')
+            response_other=transformed_other['response']
+            if other.sparam_gate_enabled:
+                response_other,_=time_gate(transformed_other['time_s'],response_other,other.sparam_gate_start_ns*1e-9,other.sparam_gate_stop_ns*1e-9,other.sparam_gate_window)
+            ax.plot(transformed_other['time_s']*1e9,response_other.real,color=other.color,lw=other.line_width,ls=other.line_style,alpha=other.opacity,label=_curve_label(other,' · band-pass IFFT'))
+        ax.set_xlabel('Timp (ns)',fontsize=s.xfont.value());ax.set_ylabel('Răspuns real (coeficient)',fontsize=s.yfont.value());ax.set_title(s.title.text()+(' — '+source.name if source.sparam_title_source else ''),fontsize=s.title_font.value())
+        if source.sparam_grid_enabled:ax.grid(True,which='both',alpha=.25)
+        if source.sparam_legend_enabled:ax.legend(loc='best',fontsize=s.legend_font.value())
+        s.metrics.update(name=source.name,kind='sparameter',point_count=len(source_frequency_hz),time_transform='band-pass IFFT',time_window='hann',time_resolution_s=transformed['time_s'][1]-transformed['time_s'][0],time_bandwidth_hz=transformed['bandwidth_hz'],time_frequency_start_hz=transformed['source_frequency_start_hz'],time_frequency_stop_hz=transformed['source_frequency_stop_hz'],time_gate=gate_info,validation_valid=diagnostics['valid'],validation_warning_count=diagnostics['warning_count'],validation_warnings='; '.join(diagnostics['warnings']),offset_s=0.)
+        s.validation_banner.setText(('Timp (IFFT) · time-gating activ' if gate_info else 'Timp (IFFT)')+' · transformare band-pass; fără punct DC nu reprezintă un TDR low-pass complet')
+        s.ax._studio_limits=dict(x=tuple(ax.get_xlim()),y=tuple(ax.get_ylim()));s.update_metrics();style_figure(s.figure);s.toolbar.update();s.toolbar.push_current();s.canvas.draw_idle();return
+    if source.sparam_view=='Smith Chart':
+        z0=float(getattr(source,'sparam_z0',50.));impedance,admittance=sparameter_impedance(source_values,z0)
+        theta=np.linspace(0,2*np.pi,361)
+        grid_color=palette(plot=True)['grid']
+        ax.plot(np.cos(theta),np.sin(theta),color=grid_color,lw=.9)
+        for resistance in (0,.2,.5,1,2,5):
+            z=resistance+1j*np.linspace(-20,20,1200);gamma=(z-1)/(z+1);ax.plot(gamma.real,gamma.imag,color=grid_color,lw=.45,alpha=.65)
+        for reactance in (-5,-2,-1,-.5,0,.5,1,2,5):
+            z=np.linspace(0,8,1200)+1j*reactance;gamma=(z-1)/(z+1);ax.plot(gamma.real,gamma.imag,color=grid_color,lw=.45,alpha=.65)
+        ax.plot(source_values.real,source_values.imag,color=source.color,lw=source.line_width,ls=source.line_style,alpha=source.opacity,label=_curve_label(source))
+        for other in overlay_sources:
+            other_values=_source_values(other)
+            ax.plot(other_values.real,other_values.imag,color=other.color,lw=other.line_width,ls=other.line_style,alpha=other.opacity,label=_curve_label(other))
+        ax.axhline(0,color=grid_color,lw=.5);ax.axvline(0,color=grid_color,lw=.5)
+        ax.set_xlim(-1.05,1.05);ax.set_ylim(-1.05,1.05);ax.set_aspect('equal',adjustable='box')
+        ax.set_xlabel('Re(Γ)',fontsize=s.xfont.value());ax.set_ylabel('Im(Γ)',fontsize=s.yfont.value());ax.set_title(s.title.text()+(' — '+source.name if source.sparam_title_source else ''),fontsize=s.title_font.value())
+        ax.grid(False)
+        if source.sparam_legend_enabled:ax.legend(loc='best',fontsize=s.legend_font.value())
+        finite_impedance=np.isfinite(impedance.real)&np.isfinite(impedance.imag)
+        s.metrics.update(name=source.name,kind='sparameter',point_count=len(freq),smith_chart=True,smith_z0=z0,smith_finite_points=int(np.count_nonzero(finite_impedance)),offset_s=0.,validation_valid=diagnostics['valid'],validation_warning_count=diagnostics['warning_count'],validation_warnings='; '.join(diagnostics['warnings']))
+        s.validation_banner.setText(f'Smith Chart · Γ, impedanță normalizată la Z0={z0:g} Ω; pentru S11/S22 interpretarea este directă')
+        s.ax._studio_limits=dict(x=tuple(ax.get_xlim()),y=tuple(ax.get_ylim()));s.update_metrics();style_figure(s.figure);s.toolbar.update();s.toolbar.push_current();s.canvas.draw_idle();return
+    try:
+        metrics=sparameter_metrics(source_frequency_hz,source_values,row=row,col=col,threshold_db=source.sparam_threshold_db)
+        metrics.update(
+            validation_valid=diagnostics['valid'],
+            validation_warning_count=diagnostics['warning_count'],
+            validation_warnings='; '.join(diagnostics['warnings']),
+            frequency_order=diagnostics['frequency_order'],
+        )
+        s.metrics.update(metrics)
+    except ValueError as exc:
+        s.metrics.update(validation_valid=False,validation_warning_count=1,validation_warnings=str(exc))
     if source.sparam_view=='Magnitudine (dB)':
         index=int(np.nanargmin(np.where(finite,y,np.nan)));minimum=float(y[index]);x=float(freq[index])
         s.metrics.update(sparameter_minimum_db=minimum,sparameter_minimum_frequency_hz=x*1e9,sparameter_threshold_db=source.sparam_threshold_db)
@@ -227,6 +332,18 @@ def render(s,source):
         if source.sparam_threshold_enabled:
             label=legend_text(source.sparam_threshold_label,source.sparam_threshold_db) if source.sparam_threshold_legend else '_nolegend_'
             tag_artist(ax.axhline(source.sparam_threshold_db,color=source.sparam_threshold_color,ls=source.sparam_guide_style,lw=source.sparam_guide_width,label=label),'marker')
+        if source.sparam_limit_enabled and (source.sparam_limit_lower_enabled or source.sparam_limit_upper_enabled):
+            lower=source.sparam_limit_lower_db if source.sparam_limit_lower_enabled else None
+            upper=source.sparam_limit_upper_db if source.sparam_limit_upper_enabled else None
+            result=evaluate_limit_line(source_frequency_hz,y,lower=lower,upper=upper)
+            s.metrics.update(limit_pass=result['pass_'],limit_failed_points=result['failed_points'],limit_total_points=result['total_points'],limit_worst_margin_db=result['worst_margin_db'],limit_fail_segments=result['segments'])
+            limit_color='#78e08f' if result['pass_'] else '#ff6b6b'
+            if lower is not None:tag_artist(ax.axhline(lower,color=limit_color,ls='-.',lw=source.sparam_guide_width,label=f'Limit low {lower:g} dB'),'marker')
+            if upper is not None:tag_artist(ax.axhline(upper,color=limit_color,ls='-.',lw=source.sparam_guide_width,label=f'Limit high {upper:g} dB'),'marker')
+            for segment in result['segments']:
+                ax.axvspan(segment['start_hz']/1e9,segment['stop_hz']/1e9,color='#ff4d6d',alpha=.12,zorder=0)
+        elif source.sparam_limit_enabled:
+            s.metrics.update(limit_pass=None,limit_failed_points=None,limit_total_points=None,limit_worst_margin_db=None,limit_fail_segments=[])
     draw_annotations(s,source,freq,y)
     ax.set_xlim((float(freq[finite].min()),float(freq[finite].max())) if source.sparam_auto_x else (source.sparam_x_min_ghz,source.sparam_x_max_ghz))
     ax.set_ylim(curve_ylim if source.sparam_auto_y else (source.sparam_y_min,source.sparam_y_max))

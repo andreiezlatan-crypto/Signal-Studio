@@ -64,6 +64,285 @@ def frequency_order(frequency):
     return 1 if ascending else -1
 
 
+def validate_sparameter_data(frequency_hz, values):
+    """Return import-quality diagnostics without changing the source data.
+
+    The parser deliberately remains permissive so an unusual VNA export can
+    still be inspected.  These diagnostics make the assumptions visible in
+    the UI/report instead of silently treating a malformed sweep as a normal
+    one.
+    """
+    frequency = np.asarray(frequency_hz, dtype=float)
+    matrix = np.asarray(values)
+    warnings = []
+    if frequency.ndim != 1:
+        warnings.append('frecvența nu este un vector unidimensional')
+    if matrix.ndim != 3 or matrix.shape[0] != len(frequency):
+        warnings.append('dimensiunea matricii S nu corespunde frecvenței')
+    finite_frequency = np.isfinite(frequency)
+    nonfinite_frequency = int(np.count_nonzero(~finite_frequency))
+    if nonfinite_frequency:
+        warnings.append(f'{nonfinite_frequency} frecvențe nefinite')
+    finite_values = np.isfinite(matrix.real) & np.isfinite(matrix.imag) if matrix.ndim == 3 else np.empty(0, dtype=bool)
+    nonfinite_values = int(np.count_nonzero(~finite_values)) if finite_values.size else 0
+    if nonfinite_values:
+        warnings.append(f'{nonfinite_values} valori S nefinite')
+    order = frequency_order(frequency) if frequency.ndim == 1 and len(frequency) else 0
+    if order == 0:
+        warnings.append('frecvența nu este monotonă')
+    differences = np.diff(frequency[finite_frequency]) if frequency.ndim == 1 and np.count_nonzero(finite_frequency) > 1 else np.empty(0)
+    duplicate_count = int(np.count_nonzero(differences == 0))
+    if duplicate_count:
+        warnings.append(f'{duplicate_count} frecvențe duplicate')
+    return dict(
+        valid=not warnings,
+        warning_count=len(warnings),
+        warnings=warnings,
+        point_count=int(len(frequency)),
+        frequency_order={-1: 'descending', 0: 'non_monotonic', 1: 'ascending'}.get(order, 'invalid'),
+        duplicate_frequency_count=duplicate_count,
+        nonfinite_frequency_count=nonfinite_frequency,
+        nonfinite_value_count=nonfinite_values,
+    )
+
+
+def sparameter_metrics(frequency_hz, values, row=1, col=0, threshold_db=-3.0):
+    """Calculate stable, report-friendly metrics for one Sij trace.
+
+    All values are derived from the imported complex S-parameter.  No plot
+    decimation, interpolation or windowing is used, so exported reports can
+    be reproduced from the original source file.
+    """
+    frequency = np.asarray(frequency_hz, dtype=float)
+    trace = np.asarray(values, dtype=complex)
+    if frequency.ndim != 1 or trace.ndim != 1 or len(frequency) != len(trace):
+        raise ValueError('Frecvența și parametrul S trebuie să aibă aceeași lungime.')
+    finite = np.isfinite(frequency) & np.isfinite(trace.real) & np.isfinite(trace.imag)
+    if not np.any(finite):
+        raise ValueError('Parametrul S nu conține puncte finite.')
+    frequency = frequency[finite]
+    trace = trace[finite]
+    order = np.argsort(frequency, kind='stable')
+    frequency = frequency[order]
+    trace = trace[order]
+    magnitude_db = 20.0 * np.log10(np.maximum(np.abs(trace), 1e-15))
+    minimum_index = int(np.argmin(magnitude_db))
+    maximum_index = int(np.argmax(magnitude_db))
+    peak_db = float(magnitude_db[maximum_index])
+    passband = magnitude_db >= peak_db + float(threshold_db)
+    passband_indices = np.flatnonzero(passband)
+    if len(passband_indices):
+        breaks = np.flatnonzero(np.diff(passband_indices) > 1)
+        starts = np.r_[0, breaks + 1]
+        stops = np.r_[breaks, len(passband_indices) - 1]
+        longest = int(np.argmax(passband_indices[stops] - passband_indices[starts]))
+        passband_indices = passband_indices[starts[longest]:stops[longest] + 1]
+    passband_frequency = frequency[passband_indices]
+    result = dict(
+        parameter=f'S{row + 1}{col + 1}',
+        minimum_db=float(magnitude_db[minimum_index]),
+        minimum_frequency_hz=float(frequency[minimum_index]),
+        maximum_db=peak_db,
+        maximum_frequency_hz=float(frequency[maximum_index]),
+        threshold_db=float(threshold_db),
+        threshold_reference_db=peak_db + float(threshold_db),
+        threshold_band_start_hz=float(passband_frequency[0]) if len(passband_frequency) else None,
+        threshold_band_stop_hz=float(passband_frequency[-1]) if len(passband_frequency) else None,
+        threshold_bandwidth_hz=float(passband_frequency[-1] - passband_frequency[0]) if len(passband_frequency) > 1 else 0.0,
+        sample_count=int(len(frequency)),
+    )
+    if row == col:
+        result['return_loss_min_db'] = float(-peak_db)
+        result['return_loss_worst_db'] = float(-peak_db)
+    else:
+        result['insertion_loss_best_db'] = float(-peak_db)
+        result['insertion_loss_worst_db'] = float(-np.min(magnitude_db))
+    unique = np.concatenate(([True], np.diff(frequency) > 0))
+    frequency = frequency[unique]
+    trace = trace[unique]
+    if len(frequency) >= 3:
+        phase = np.unwrap(np.angle(trace))
+        group_delay = -np.gradient(phase, 2.0 * np.pi * frequency)
+        finite_delay = group_delay[np.isfinite(group_delay)]
+        if len(finite_delay):
+            result['group_delay_median_s'] = float(np.median(finite_delay))
+            result['group_delay_min_s'] = float(np.min(finite_delay))
+            result['group_delay_max_s'] = float(np.max(finite_delay))
+    return result
+
+
+def sparameter_impedance(values, z0=50.0):
+    """Convert a reflection coefficient to complex impedance and admittance."""
+    values = np.asarray(values, dtype=complex)
+    if not np.isfinite(z0) or z0 <= 0:
+        raise ValueError('Z0 trebuie să fie pozitiv și finit.')
+    denominator = 1.0 - values
+    impedance = np.full(values.shape, np.nan + 1j * np.nan, dtype=complex)
+    valid = np.abs(denominator) > 1e-15
+    impedance[valid] = z0 * (1.0 + values[valid]) / denominator[valid]
+    admittance = np.full(values.shape, np.nan + 1j * np.nan, dtype=complex)
+    valid_admittance = valid & (np.abs(impedance) > 1e-15)
+    admittance[valid_admittance] = 1.0 / impedance[valid_admittance]
+    return impedance, admittance
+
+
+def apply_port_extension(frequency_hz, values, delay_s, row=1, col=0):
+    """Move a reference plane by a scalar delay using the declared convention.
+
+    A positive delay removes that much propagation delay from the imported
+    trace.  Transmission terms receive exp(+j 2πfτ); reflection terms receive
+    exp(+j 2πf·2τ).  This is a scalar port extension, not a substitute for a
+    measured 2xThru or TRL calibration.
+    """
+    frequency = np.asarray(frequency_hz, dtype=float)
+    values = np.asarray(values, dtype=complex)
+    if frequency.shape != values.shape or not np.isfinite(delay_s):
+        raise ValueError('Frecvența, parametrul S și delay-ul trebuie să fie valide și compatibile.')
+    factor = 2.0 if row == col else 1.0
+    return values * np.exp(1j * 2.0 * np.pi * frequency * float(delay_s) * factor)
+
+
+def s_to_abcd(values, z0=50.0):
+    """Convert a 2-port S matrix to ABCD parameters, point by point."""
+    values=np.asarray(values,dtype=complex)
+    if values.ndim!=3 or values.shape[1:]!=(2,2):raise ValueError('Conversia ABCD necesită o matrice S de 2 porturi.')
+    if not np.isfinite(z0) or z0<=0:raise ValueError('Z0 trebuie să fie pozitiv și finit.')
+    s11,s12,s21,s22=values[:,0,0],values[:,0,1],values[:,1,0],values[:,1,1]
+    denominator=2*s21
+    if np.any(np.abs(denominator)<1e-15):raise ValueError('Conversia ABCD este singulară deoarece S21 este zero.')
+    abcd=np.empty_like(values)
+    abcd[:,0,0]=((1+s11)*(1-s22)+s12*s21)/denominator
+    abcd[:,0,1]=z0*((1+s11)*(1+s22)-s12*s21)/denominator
+    abcd[:,1,0]=((1-s11)*(1-s22)-s12*s21)/(z0*denominator)
+    abcd[:,1,1]=((1-s11)*(1+s22)+s12*s21)/denominator
+    return abcd
+
+
+def abcd_to_s(values, z0=50.0):
+    """Convert ABCD parameters to a 2-port S matrix, point by point."""
+    values=np.asarray(values,dtype=complex)
+    if values.ndim!=3 or values.shape[1:]!=(2,2):raise ValueError('Conversia S necesită o matrice ABCD de 2 porturi.')
+    a,b,c,d=values[:,0,0],values[:,0,1],values[:,1,0],values[:,1,1]
+    denominator=a+b/z0+c*z0+d
+    if np.any(np.abs(denominator)<1e-15):raise ValueError('Conversia S este singulară pentru cel puțin un punct.')
+    result=np.empty_like(values)
+    result[:,0,0]=(a+b/z0-c*z0-d)/denominator
+    result[:,1,0]=2/denominator
+    result[:,0,1]=2*(a*d-b*c)/denominator
+    result[:,1,1]=(-a+b/z0-c*z0+d)/denominator
+    return result
+
+
+def deembed_2xthru(measured, thru, z0=50.0):
+    """Remove a symmetric 2xThru fixture from a measured 2-port network.
+
+    The 2xThru is split into two identical halves using an eigenvalue matrix
+    square root in the ABCD domain.  This is deliberately labelled as a
+    2xThru method: it is not TRL, SOLT, or a replacement for a validated
+    calibration kit, and the returned diagnostics expose conditioning and
+    branch ambiguity.
+    """
+    measured=np.asarray(measured,dtype=complex);thru=np.asarray(thru,dtype=complex)
+    if measured.ndim!=3 or measured.shape[1:]!=(2,2) or thru.shape!=measured.shape:
+        raise ValueError('Măsurarea și 2xThru trebuie să fie matrici S de aceeași dimensiune (N,2,2).')
+    measured_abcd=s_to_abcd(measured,z0);thru_abcd=s_to_abcd(thru,z0);corrected=np.empty_like(measured)
+    condition=[]
+    for index,matrix in enumerate(thru_abcd):
+        eigenvalues,eigenvectors=np.linalg.eig(matrix)
+        if np.any(np.abs(eigenvalues)<1e-15):raise ValueError(f'2xThru singular la punctul {index}.')
+        half=eigenvectors@np.diag(np.sqrt(eigenvalues))@np.linalg.inv(eigenvectors)
+        condition.append(float(np.linalg.cond(half)))
+        corrected_abcd=np.linalg.inv(half)@measured_abcd[index]@np.linalg.inv(half)
+        corrected[index]=abcd_to_s(np.asarray([corrected_abcd]),z0)[0]
+    return corrected,dict(method='symmetric_2xthru_abcd_sqrt',z0=float(z0),points=int(len(corrected)),max_half_condition=float(np.max(condition)),mean_half_condition=float(np.mean(condition)),warning='Requires a valid symmetric 2xThru; not a TRL/SOLT calibration.')
+
+
+def evaluate_limit_line(frequency_hz, values_db, *, lower=None, upper=None):
+    """Evaluate scalar or frequency-dependent limit lines without plotting."""
+    frequency = np.asarray(frequency_hz, dtype=float)
+    values = np.asarray(values_db, dtype=float)
+    if frequency.ndim != 1 or values.shape != frequency.shape:
+        raise ValueError('Frecvența și valorile limit line trebuie să aibă aceeași formă.')
+    if lower is None and upper is None:
+        raise ValueError('Este necesară cel puțin o limită inferioară sau superioară.')
+    def line(value):
+        if value is None:return None
+        if np.isscalar(value):return np.full(len(frequency),float(value))
+        array_value=np.asarray(value,dtype=float)
+        if array_value.shape!=frequency.shape:raise ValueError('Limita dependentă de frecvență are dimensiune invalidă.')
+        return array_value
+    low,high=line(lower),line(upper)
+    finite=np.isfinite(frequency)&np.isfinite(values)
+    failing=np.zeros(len(frequency),dtype=bool)
+    if low is not None:failing|=finite&(values<low)
+    if high is not None:failing|=finite&(values>high)
+    margins=[]
+    if low is not None:margins.append(values-low)
+    if high is not None:margins.append(high-values)
+    margin=np.minimum.reduce(margins) if margins else np.full(len(values),np.nan)
+    failed_indices=np.flatnonzero(failing)
+    segments=[]
+    if len(failed_indices):
+        breaks=np.flatnonzero(np.diff(failed_indices)>1)
+        starts=np.r_[0,breaks+1];stops=np.r_[breaks,len(failed_indices)-1]
+        segments=[dict(start_hz=float(frequency[failed_indices[start]]),stop_hz=float(frequency[failed_indices[stop]]),points=int(stop-start+1)) for start,stop in zip(starts,stops)]
+    finite_margin=margin[np.isfinite(margin)]
+    return dict(pass_=not bool(np.any(failing)),failed_points=int(np.count_nonzero(failing)),total_points=int(np.count_nonzero(finite)),worst_margin_db=float(np.min(finite_margin)) if len(finite_margin) else None,segments=segments,lower=low,upper=high,failing=failing)
+
+
+def sparameter_time_domain(frequency_hz, values, *, window='hann', points=None):
+    """Create a band-pass time-domain trace from a frequency sweep.
+
+    The result is explicitly marked band-pass because a sweep that does not
+    start at DC cannot produce a true low-pass TDR response.  Missing or
+    irregular frequency samples are linearly resampled only for the FFT; the
+    original trace remains untouched.
+    """
+    frequency=np.asarray(frequency_hz,dtype=float); values=np.asarray(values,dtype=complex)
+    valid=np.isfinite(frequency)&np.isfinite(values.real)&np.isfinite(values.imag)
+    if frequency.ndim!=1 or values.ndim!=1 or frequency.shape!=values.shape or np.count_nonzero(valid)<4:
+        raise ValueError('Transformarea în timp necesită cel puțin 4 puncte complexe finite.')
+    frequency=frequency[valid];values=values[valid];order=np.argsort(frequency,kind='stable');frequency=frequency[order];values=values[order]
+    unique=np.concatenate(([True],np.diff(frequency)>0));frequency=frequency[unique];values=values[unique]
+    if len(frequency)<4:raise ValueError('Transformarea în timp necesită frecvențe distincte.')
+    count=max(4,len(frequency));target=int(points or 1<<(count-1).bit_length())
+    if target<4:target=4
+    uniform=np.linspace(float(frequency[0]),float(frequency[-1]),target)
+    real=np.interp(uniform,frequency,values.real);imag=np.interp(uniform,frequency,values.imag);trace=real+1j*imag
+    if window.lower() in ('hann','hanning'):weights=np.hanning(target)
+    elif window.lower() in ('blackman',):weights=np.blackman(target)
+    elif window.lower() in ('rectangular','rect','none'):weights=np.ones(target)
+    else:raise ValueError('Fereastra necunoscută. Folosește hann, blackman sau rectangular.')
+    spectrum=trace*weights;response=np.fft.ifft(spectrum);df=float(uniform[1]-uniform[0]);time_axis=np.arange(target,dtype=float)/(target*df)
+    return dict(time_s=time_axis,response=response,frequency_hz=uniform,window=window,df_hz=df,bandwidth_hz=float(uniform[-1]-uniform[0]),bandpass=True,source_frequency_start_hz=float(uniform[0]),source_frequency_stop_hz=float(uniform[-1]))
+
+
+def time_gate(time_s, response, start_s, stop_s, window='rectangular'):
+    """Apply a reversible display-time gate to a time-domain response."""
+    time_axis=np.asarray(time_s,dtype=float);values=np.asarray(response,dtype=complex)
+    if time_axis.ndim!=1 or values.shape!=time_axis.shape or not np.isfinite(start_s) or not np.isfinite(stop_s) or start_s>=stop_s:
+        raise ValueError('Fereastra temporală este invalidă.')
+    left,right=float(start_s),float(stop_s);weights=np.zeros(len(time_axis),dtype=float);inside=(time_axis>=left)&(time_axis<=right)
+    if window.lower() in ('rectangular','rect','none'):weights[inside]=1.
+    elif window.lower() in ('hann','hanning'):
+        span=max(right-left,np.finfo(float).eps);phase=(time_axis[inside]-left)/span;weights[inside]=.5-.5*np.cos(2*np.pi*phase)
+    elif window.lower()=='tukey':
+        span=max(right-left,np.finfo(float).eps);phase=(time_axis[inside]-left)/span;alpha=.25;weights[inside]=np.where(phase<alpha/2,.5*(1+np.cos(2*np.pi*(phase/alpha-.5))),np.where(phase>1-alpha/2,.5*(1+np.cos(2*np.pi*(phase/alpha-1/alpha+.5))),1.))
+    else:raise ValueError('Fereastră temporală necunoscută.')
+    return values*weights,dict(start_s=left,stop_s=right,window=window,retained_points=int(np.count_nonzero(weights)),retained_fraction=float(np.mean(weights>0)))
+
+
+def batch_sparameter_metrics(paths, parameter=(1,0), threshold_db=-3.0):
+    """Load multiple files and return comparable metric records."""
+    records=[]
+    for path in paths:
+        data=load_sparameter_file(path)
+        row,col=parameter
+        if (row,col) not in data.available_parameters:raise ValueError(f'{Path(path).name}: parametrul S{row+1}{col+1} lipsește.')
+        records.append(dict(path=str(Path(path).resolve()),name=Path(path).name,parameter=data.label(row,col),validation=validate_sparameter_data(data.frequency_hz,data.values),metrics=sparameter_metrics(data.frequency_hz,data.values[:,row,col],row=row,col=col,threshold_db=threshold_db)))
+    return records
+
+
 def visible_display_indices(frequency,*series,limits=None,max_points=8000,order=None):
     """Decimate only the visible frequency range and retain boundary neighbours."""
     frequency=np.asarray(frequency)

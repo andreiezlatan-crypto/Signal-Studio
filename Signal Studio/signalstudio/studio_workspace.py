@@ -4,6 +4,7 @@ from pathlib import Path
 import copy
 import json
 import math
+import sys
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from .localization import LocalizedComboBox, tr
 from .ansys_converter import AnsysConverter
@@ -37,7 +38,8 @@ class DragHandle(Q.QToolButton):
     def __init__(self,panel):
         super().__init__(panel);self.panel=panel;self.setIcon(icon("pan",size=16))
         self.setToolTip("Trage acest maner peste alt grafic pentru a schimba pozitiile")
-        self.setCursor(QtCore.Qt.OpenHandCursor);self.origin=None
+        if sys.platform != 'darwin': self.setCursor(QtCore.Qt.OpenHandCursor)
+        self.origin=None
 
     def mousePressEvent(self,event):
         self.origin=event.position().toPoint();super().mousePressEvent(event)
@@ -117,9 +119,9 @@ class GraphPanel(Q.QWidget):
     def sync_mode(self,*_):
         self.mode.blockSignals(True)
         source=self.studio.selected();sp=source is not None and source.kind=='sparameter'
-        items=['S-param'] if sp else ['Timp','Eye']
+        items=['S-param'] if sp else ['Timp','Eye','FFT']
         if [self.mode.itemText(i) for i in range(self.mode.count())]!=items:self.mode.clear();self.mode.addItems(items)
-        self.mode.setCurrentText('S-param' if sp else "Eye" if self.studio.mode.currentText()=="Eye diagram" else "Timp")
+        self.mode.setCurrentText('S-param' if sp else "Eye" if self.studio.mode.currentText()=="Eye diagram" else "FFT" if self.studio.mode.currentText()=="FFT spectrum" else "Timp")
         self.mode.setEnabled(not sp)
         self.mode.blockSignals(False)
 
@@ -131,7 +133,7 @@ class GraphPanel(Q.QWidget):
 
     def change_mode(self,text):
         self.workspace.activate(self)
-        self.studio.mode.setCurrentText("Eye diagram" if text=="Eye" else "Semnal in timp")
+        self.studio.mode.setCurrentText("Eye diagram" if text=="Eye" else "FFT spectrum" if text=="FFT" else "Semnal in timp")
 
     def change_overlay(self,checked):
         self.workspace.activate(self);self.studio.overlay_channels=checked
@@ -240,11 +242,11 @@ class StudioWorkspaceWindow(Q.QMainWindow):
         self.preferences_button=Q.QToolButton();self.preferences_button.setObjectName('applicationPreferencesButton')
         self.preferences_button.setDefaultAction(self.preferences_action)
         self.preferences_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.preferences_button.setCursor(QtCore.Qt.PointingHandCursor)
+        if sys.platform != 'darwin': self.preferences_button.setCursor(QtCore.Qt.PointingHandCursor)
         self.help_button=Q.QToolButton();self.help_button.setObjectName('applicationHelpButton')
         self.help_button.setDefaultAction(self.help_action)
         self.help_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.help_button.setCursor(QtCore.Qt.PointingHandCursor)
+        if sys.platform != 'darwin': self.help_button.setCursor(QtCore.Qt.PointingHandCursor)
         self.header_actions=Q.QWidget();header_layout=Q.QHBoxLayout(self.header_actions)
         header_layout.setContentsMargins(0,0,0,0);header_layout.setSpacing(4)
         header_layout.addWidget(self.help_button);header_layout.addWidget(self.preferences_button)
